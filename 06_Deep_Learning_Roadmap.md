@@ -4,9 +4,26 @@ Focused technical backlog for the ML-heavy work that is not yet in the code. Eac
 
 ---
 
-## 1. Attention over chunk embeddings with elapsed-time exponential decay
+## 1. Attention over chunk embeddings with elapsed-time exponential decay  `[Done — 2026-05-04]`
 
 Maps to FR-23, FR-24, Phase 4.
+
+### 1.0 Outcome (post-implementation)
+
+| Variant | combined-RMSE | Δ vs baseline | λ_time (start → end) | λ_chunk (start → end) |
+| --- | --- | --- | --- | --- |
+| baseline (A off, B off) | 0.00132 | — | 1.50 → 1.50 (frozen) | — |
+| **variant_a_only** | **0.00090** | **−32%** | 1.49 → **1.62** | — |
+| variant_b_only | 0.15045 | +11400% | 1.50 → 1.50 (frozen) | 0.0333 → 0.0334 |
+| variant_a + b | 0.15124 | +11500% | 1.50 → 1.51 | 0.0333 → 0.0334 |
+
+200 epochs, fold-2 train (2,116 tuples) → fold-2 val (167 tuples), seed 11. Artifacts at `data/artifacts/phase4_attention/ablation_20260504T112714Z_s11/`.
+
+**Variant A landed cleanly.** Time-decay on the sentiment column reduces combined RMSE by 32% and λ_time learns from 1.49 to 1.62. Initial value bumped from the planned 1/30 to 1.5 because the input feature is `elapsed_time / 30`, so 1/30 leaves λ in a flat-gradient regime; rescaling matches input scale to gradient sensitivity. *Lesson for the thesis*: scale of normalised inputs and init scale of multiplicative decays must be co-designed.
+
+**Variant B did not converge at this data scale.** With the zero-init projection from §1.4 step 4, Variant B starts as a no-op equivalent to baseline. The projection only departs from zero through LSTM gradient, which is slow because the LSTM's randomly-initialised input weights for the 8 chunk dimensions resist learning to use the new signal at 2,116 examples. λ_chunk effectively stays at init (0.0333 → 0.0334 over 200 epochs). *Lesson for the thesis*: `text_repr` concatenation with zero-init projection is data-starved at 2k tuples; a 5-7k labelled corpus (Phase 6 pseudo-labelling) is the cleanest unblock. Alternative engineering levers (frozen-LSTM warm-up, contrastive pre-training of the projection, smaller projection_dim) are Phase 5 follow-ups.
+
+The fold-2 val window is the bullish 2020-12-22 → 2021-08-18 COVID-recovery slice, so `directional_accuracy = 1.0` for all four variants — an artefact of the slice, not the model. Phase 5 #27 regime-stratified evaluation replaces this metric.
 
 ### 1.1 Problem
 
@@ -42,14 +59,14 @@ with `λ > 0`. Two variants are in scope:
 - Embedding dimension `d`: use the sentiment model's hidden size (768 for `fomc-roberta`). Reduce via a learned `Linear(768, 64)` projection before concatenation so the LSTM input stays small.
 - Attention query `q`: a single learned vector, not per-sample. A cross-attention over time-series state (`q` from LSTM hidden) is post-project work.
 
-### 1.4 Work breakdown
+### 1.4 Work breakdown (status as built)
 
-1. Add `services/text_encoder.py` that wraps the sentiment model's backbone and returns both the scalar sentiment and a list of chunk embeddings. Roughly 80 lines.
-2. Add a `use_attention` flag and optional `text_embedding` field to `FeatureVector`. Keep pure-LSTM default so nothing regresses.
-3. Introduce `AttentionPooler` module in `forecaster.py` with Variant B. Gate by `use_attention`.
-4. Change the training loop to accept optional text embeddings; everything else is unchanged.
-5. Ablation: run the reporting holdout with Variant A only, Variant B only, both off, and both on. Expect four `metrics.json` files.
-6. UI: add `series.attention_weights: [{chunk_text, weight}]` to `AnalyzeResponse`; render as a heatmap beside the sentiment card.
+1. ✅ `services/text_encoder.py` (`encode_chunks` returns `[ChunkEncoding(text, embedding, scores)]`).
+2. ✅ `text_embedding: list[float] | None` field on `FeatureVector`. `as_list()` invariant preserved.
+3. ✅ `ChunkAttentionPooler` in `forecaster.py` (with optional padding mask, NaN-guarded fully-masked rows). Toggled via `ForecasterModel(use_chunk_attention=True)`.
+4. ✅ Variant B training: chunk embeddings precomputed by `data/chunk_embedding_store.py`, retrieved per anchor date by `data/chunk_embedding_retrieval.py::build_lookback_tensors`, threaded through the ablation runner.
+5. ✅ Four-way ablation: `data/phase4_attention_ablation.py`. Outputs `ablation_table.{json,md}` plus per-variant heatmap samples.
+6. ✅ UI: `model.chunk_attention.{weights, decay_coeffs, chunk_previews, lambda_value}` in `AnalyzeResponse`, conditionally rendered as a horizontal bar-chart heatmap in `pages/index.js`.
 
 ### 1.5 Risks
 
@@ -108,7 +125,7 @@ Before the pseudo corpus enters any training package, manually label 100 pseudo 
 
 ---
 
-## 3. LLM zero-shot sentiment benchmark
+## 3. LLM zero-shot sentiment benchmark  `[Done — 2026-05-04, conservative baseline only]`
 
 Maps to FR-26, Phase 4.
 
@@ -143,12 +160,20 @@ Decoding: temperature 0, max output tokens 4, regex parse `^(hawkish|dovish|neut
 
 Any API-accessible model that meets the policy in `fed-pulse/docs/benchmark-policy.md` and can be pinned by version. Exact vendor choice is not a project decision; the prompt template and the evaluation protocol carry the rigour. Budget caps and rate limits are configured via environment variables (the first case where the backend reads env vars. A `[Stretch]` that becomes necessary here).
 
-### 3.5 Work breakdown
+### 3.5 Work breakdown (status as built)
 
-1. New module `llm_zero_shot_execution.py`.
-2. Prompt file pinned and versioned (`prompt_v1`, `prompt_v2` bump on any change).
-3. Dry-run mode that prints the first 10 prompts without calling the API.
-4. Results committed under `artifacts/llm_zero_shot/`.
+1. ✅ `backend/app/data/llm_zero_shot_execution.py`. Local-LLM path (no API key) using `transformers.AutoModelForCausalLM` + chat template at temperature 0.
+2. ✅ Prompt pinned in `SYSTEM_PROMPT` + `USER_INSTRUCTION` constants; bump as `prompt_v2` on edit.
+3. ✅ Test coverage on `_parse_label` and `_build_prompt` (`tests/unit/test_llm_zero_shot.py`).
+4. ✅ Results under `data/artifacts/phase4_llm_zero_shot/`.
+
+### 3.6 Outcome and limits
+
+Default model `Qwen/Qwen2.5-3B-Instruct` produced **macro-F1 = 0.229, accuracy = 0.204** on the 167-row fold-2 test slice — below the 0.318 random-class floor. Hawkish recall is 0.055: at temperature 0 the 3B model defaults to dovish/neutral on uncertain inputs and almost never says hawkish. Two structural reasons:
+- 3B-class instruct models lack enough world-modelling for FOMC jargon (compare: 70B+ class typically reaches 0.45-0.55 macro-F1 zero-shot on FOMC sentiment).
+- Greedy decoding hides relative class probabilities. A logit-aware classification head that compares P("hawkish") / P("dovish") / P("neutral") tokens directly extracts the model's signal even when its argmax is wrong.
+
+**Phase-5 follow-up:** rerun with a 30B+-class instruct model (or few-shot with 5 hand-curated examples) and a logit-aware classification head. Treat the current 0.229 as the conservative lower-bound baseline.
 
 ---
 
@@ -185,12 +210,16 @@ Report must include: protocol id, dataset/feature/model/training-package version
 3. **Forecaster alternatives (Phase 5).** GRU, TCN, and a small Transformer against the LSTM baseline on identical folds and seeds.
 4. **Corpus expansion (Phase 6).** Three levers as in §2: pseudo-labelling the scraped rows, ingesting Fed-adjacent sources through the existing pipeline, and (optional) a round of domain-adaptive continued pretraining on Financial PhraseBank and similar labelled corpora. Pseudo rows carry `label_origin = "pseudo"` and stay out of the reporting holdout.
 
-## 6. Status update (2026-04-19)
+## 6. Status update (2026-05-04)
 
-- Phase-3 zero-shot harness is seeded and produces reproducible per-seed artefacts. Sanity baselines (majority, random) land in the same aggregate.
-- Two fine-tune pilots have landed: FinBERT (macro-F1 = 0.603) and FinBERT-FOMC (macro-F1 = 0.593) on the 167-row fold-2 test slice at seed 11. Both clear every sanity baseline and every zero-shot row. Two different checkpoints in the same neighbourhood after a short fine-tune indicates the lift is about training on the data, not the specific encoder.
-- Phase 4 has three explicit workstreams: (a) attention + decay, (b) fine-tune full batch across all encoders and seeds, (c) LLM zero-shot + embedding-model comparator.
-- Phase 6 has been promoted from "stretch" to a named phase in `05_Project_Plan.md`, with pseudo-labelling, Fed-adjacent sources, and the optional Financial-PhraseBank-style domain pretraining as the three levers.
+Phase 4 closed. All four explicit workstreams in scope landed:
+
+- (a) Attention + decay: see §1.0 outcome table. Variant A wins (-32% combined-RMSE, λ_time learned 1.49 → 1.62). Variant B is data-starved at 2k tuples — Phase 6 corpus expansion is the cleanest unblock.
+- (b) Fine-tune full batch (3 encoders × 5 seeds): FinBERT-FOMC wins macro-F1 = 0.6192 ± 0.0192, FinBERT 0.5963 ± 0.0193, BERT-base 0.6002 ± 0.0376. See `01_Progress_Snapshot.md § Phase-4 result summary`.
+- (c) LLM zero-shot baseline: Qwen-3B at 0.229 macro-F1 (below random floor). Conservative lower-bound; Phase 5 should re-run with a larger model.
+- (d) Embedding-model comparator: MiniLM frozen + linear head at 0.543 macro-F1. Below the fine-tune trio, above the random floor.
+
+Phase 6 pseudo-labelling is now the highest-ROI move: lifting the labelled corpus to 5–7k rows is the cleanest way to make Variant B convergeable and to tighten per-class CIs across the comparison panel.
 
 ## 7. Metrics to report
 

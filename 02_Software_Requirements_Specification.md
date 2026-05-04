@@ -144,7 +144,7 @@ Provided via `fed-pulse/README.md`, the `docs/` folder inside `fed-pulse/`, and 
 - `IF-UI-2` Form controls: FOMC text (textarea, required), document date (ISO-date picker, required), symbol (dropdown of 10 tickers), runtime mode (`fast`/`quick_train`/`real_train`), horizon (`1d`/`3d`/`5d`/`10d`), realized-overlay toggle. `[Implemented]`
 - `IF-UI-3` Result layout: sentiment card, prediction cards (close, volatility, spread vs. current market), error-metric badge grid, model-diagnostics panel, dual line/area charts for close and volatility with history + forecast + realized series, market-context summary. `[Implemented]`
 - `IF-UI-4` Async jobs (`real_train`) show status transitions `queued → running → succeeded | failed` with poll interval ≤ 5 s. `[Implemented]`
-- `IF-UI-5` Attention-weight heatmap overlay for the input text. `[Planned]`
+- `IF-UI-5` Attention-weight heatmap overlay for the input text. `[Implemented]` (`frontend/pages/index.js`, conditional render of `model.chunk_attention.weights` with per-chunk decay coefficient overlay)
 - `IF-UI-6` Side-by-side model comparison panel. `[Planned]`
 
 #### 3.1.2 Hardware Interface
@@ -267,21 +267,21 @@ Source: `backend/app/main.py:48-81`.
 Output: `{"status": "ok"}`.
 Source: `backend/app/main.py:43-45`.
 
-**FR-23. Apply elapsed-time exponential decay to text-derived representation.** Priority: must. Status: `[Planned]`.
+**FR-23. Apply elapsed-time exponential decay to text-derived representation.** Priority: must. Status: `[Implemented]`.
 Trigger: feature-vector construction during inference and training.
-Behaviour: scale the text-side embedding (or the `sentiment_score` component, depending on design choice) by `α(Δt) = exp(-λ · Δt)` where `Δt` is the elapsed time in days and `λ` is a trainable or fixed hyperparameter. Design in `06_Deep_Learning_Roadmap.md §1`.
+Behaviour: scale the `sentiment_score` component (Variant A) or the chunk-attention values (Variant B) by `α(Δt) = exp(-λ · Δt)` where `λ` is a learnable scalar via `softplus(raw_lambda)`. Variant A: `backend/app/services/forecaster.py::TimeDecayAttention`. Variant B decay applied inside the chunk-attention pooler (FR-24). Default `λ` init bumped to 1.5 for Variant A and `1/30` for Variant B so each operates in a sensitive gradient regime.
 
-**FR-24. Attention layer over chunk-level text representations.** Priority: must. Status: `[Planned]`.
-Trigger: analyze pipeline when the attention-enabled model is selected.
-Behaviour: scaled-dot-product attention over chunk embeddings (one per 480-token window) with the elapsed-time decay applied to values. Attention weights surfaced to the UI under `IF-UI-5`. Design in `06 §1`.
+**FR-24. Attention layer over chunk-level text representations.** Priority: must. Status: `[Implemented]`.
+Trigger: forecaster forward pass when `use_chunk_attention=True`.
+Behaviour: scaled-dot-product attention with a learnable query token over chunk embeddings (one per 480-token window from past FOMC documents within the lookback window), values multiplicatively damped by `exp(-λ·|Δt|)` with optional padding mask. Pooled output projected (zero-init) to `chunk_projection_dim` and concatenated to LSTM input. Attention weights and decay coefficients surface via API under `IF-UI-5`. `backend/app/services/forecaster.py::ChunkAttentionPooler`, `backend/app/data/chunk_embedding_store.py`, `backend/app/data/chunk_embedding_retrieval.py`.
 
 **FR-25. Pseudo-label scraped FOMC text using a calibrated teacher.** Priority: should. Status: `[Planned]`.
 Trigger: offline pipeline extension.
 Behaviour: score scraped unlabelled passages with the best teacher model; keep only predictions with score ≥ configurable threshold; write as additional labelled rows with `label_origin = "pseudo"`; exclude from the final reporting holdout (per benchmark policy). Design in `06 §2`.
 
-**FR-26. LLM zero-shot sentiment baseline.** Priority: should. Status: `[Planned]`.
-Trigger: runner on the same `registry_normalized.jsonl`.
-Behaviour: call a hosted LLM with a fixed prompt template and parse its response into the canonical three-class set. Produce a `metrics.json` with the same schema as the Phase-3 runner. Design in `06 §3`.
+**FR-26. LLM zero-shot sentiment baseline.** Priority: should. Status: `[Implemented]`.
+Trigger: standalone harness on the same `registry_normalized.jsonl` and fold manifest.
+Behaviour: load a local instruct LLM (default `Qwen/Qwen2.5-3B-Instruct`), apply chat template with deterministic three-class prompt at temperature 0, parse first match of `{hawkish|dovish|neutral}` from the generated text, and emit aggregator-compatible `metrics.json`. `backend/app/data/llm_zero_shot_execution.py`.
 
 **FR-27. Multi-model comparison report.** Priority: should. Status: `[Planned]`.
 Trigger: after the Phase-3 batch completes.
@@ -294,12 +294,12 @@ Behaviour: auxiliary heads predicting CPI and unemployment from the shared encod
 **FR-29. On-demand model registry persistence.** Priority: could. Status: `[Stretch]`.
 Behaviour: promote `model_registry` and `experiment_runs` tables from `07_Data_Schema.md` into an actual database.
 
-**FR-30. Per-fold fine-tuning of the NLP baselines.** Priority: must. Status: `[Planned]`.
-Trigger: Phase-4 execution.
-Behaviour: fine-tune each evaluated encoder on the fold-specific train split. The Phase-3 fine-tune pilot (`backend/app/data/phase3_finetune_pilot.py`) already implements this for a single encoder, single fold, single seed. Phase 4 extends it to all five seeds and all three encoders. Keep the zero-shot rows alongside for comparison.
+**FR-30. Per-fold fine-tuning of the NLP baselines.** Priority: must. Status: `[Implemented]`.
+Trigger: Phase-4 batch execution.
+Behaviour: `backend/app/data/phase3_finetune_batch.py` extends the pilot to fine-tune `bert-base-uncased`, `ProsusAI/finbert`, and `ZiweiChen/FinBERT-FOMC` on fold-2 train split (~2,116 rows) at all five official seeds `{11, 29, 47, 71, 97}`, three epochs, learning rate `2e-5`. Aggregates mean ± std macro-F1 per encoder. Zero-shot rows from FR-20 remain available for comparison.
 
-**FR-31. Chunk-level transformer hidden states feeding the forecaster.** Priority: should. Status: `[Planned]`.
-Behaviour: replace the single-scalar `sentiment_score` component of the feature vector with a fixed-dimension pooled chunk representation, consumed by the attention-with-decay layer of FR-24.
+**FR-31. Chunk-level transformer hidden states feeding the forecaster.** Priority: should. Status: `[Implemented]`.
+Behaviour: chunk-level CLS embeddings precomputed for every FOMC document via `backend/app/data/chunk_embedding_store.py` (writes parquet keyed by `doc_id, event_date, chunk_index, chunk_preview, embedding`). At forecaster forward time, `ChunkAttentionPooler` (FR-24) pools embeddings retrieved within the lookback window into a single context vector, projected and concatenated to the per-step LSTM input alongside the existing 6-dim feature vector.
 
 **FR-32. Majority-class and random-class sanity baselines.** Priority: must. Status: `[Implemented]`.
 Behaviour: the Phase-3 harness emits a majority-class row (always predicts the most frequent class in the training registry) and a random-class row (uniform over `{hawkish, dovish, neutral}`, seeded) alongside the model rows. Reader can see what the classifiers are beating.
@@ -312,8 +312,8 @@ Metrics: close RMSE, volatility RMSE, directional accuracy, empirical 80%-band c
 Behaviour: both the Phase-3 evaluation runner and the fine-tune pilot read `HF_TOKEN` (or `HUGGINGFACE_HUB_TOKEN`) from the environment and pass it to `AutoTokenizer`, `AutoModelForSequenceClassification`, and `pipeline()`. Unlocks gated checkpoints when access is granted; silences the unauthenticated-request warning.
 Source: `backend/app/data/phase3_training_execution.py`, `backend/app/data/phase3_finetune_pilot.py`.
 
-**FR-35. Embedding-model comparator on the NLP row.** Priority: should. Status: `[Planned]`.
-Behaviour: add an embedding-based classifier (e.g. sentence-transformers with a small logistic-regression head) to the Phase-3 aggregate, on identical folds and seeds. Target for Phase 4.
+**FR-35. Embedding-model comparator on the NLP row.** Priority: should. Status: `[Implemented]`.
+Behaviour: `backend/app/data/embedding_comparator.py` encodes train + test rows with `sentence-transformers/all-MiniLM-L6-v2` (mean-pooled, L2-normalised), trains a small linear-softmax head (20 epochs, lr 5e-3) on the fold-2 train split, and emits aggregator-compatible classification metrics on the same 167-row test slice as the fine-tune batch.
 
 **FR-36. Forecaster-model alternatives beyond LSTM.** Priority: should. Status: `[Planned]`.
 Behaviour: evaluate GRU, Temporal Convolutional Network, and a small Transformer against the LSTM baseline on the reporting holdout under identical folds and seeds. Target for Phase 5.

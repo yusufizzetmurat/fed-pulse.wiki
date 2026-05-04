@@ -25,13 +25,15 @@ Coverage is smoke-level. There is no calibration test, no regime-stratified test
 
 Priority order: tests that produce numbers the project will cite come first.
 
-1. **Phase-3 NLP aggregate.** The seeded zero-shot batch already produces per-run `metrics.json` files across three encoders and two sanity baselines. The Phase-3 fine-tune pilot extends it with one deep-model row. Phase 4 will expand the fine-tune batch to all encoders and seeds.
-2. **Forecaster reporting holdout runs** in all three runtime modes across seeds `{11, 29, 47, 71, 97}`. Emit one `metrics.json` per `(mode, seed)`.
-3. **Attention + decay ablation.** Four runs on the reporting holdout. Variant A only, Variant B only, both off, both on (see `06_Deep_Learning_Roadmap.md §1.4`).
-4. **Calibration of 80% confidence bands.** On the reporting holdout, compute empirical coverage; require `|coverage - 0.8| ≤ 0.05`.
-5. **Regime-stratified evaluation.** Same metrics, faceted by three windows defined below.
-6. **Fault-injection tests.** Primary sentiment model unavailable → fallback loads; yfinance returns empty → HTTP 500 with structured message.
-7. **Latency budget tests.** Tag a small test set and assert p95 under the NFR thresholds on the reference hardware.
+1. **Phase-3 NLP aggregate.** ✅ Phase-4 batch (`phase3_finetune_batch.py`) extends to all three encoders × five seeds. FinBERT-FOMC wins macro-F1 = 0.6192 ± 0.0192. Sanity baselines (majority, random) and zero-shot rows from the original Phase-3 harness remain alongside in `data/artifacts/phase3/finetune_batch_20260504T101548Z/aggregate.json`. **Phase-5 follow-up:** rerun with relaxed fold layout once folds 1/3/5 carry labelled rows.
+2. **Forecaster reporting holdout runs** in all three runtime modes across seeds `{11, 29, 47, 71, 97}`. Emit one `metrics.json` per `(mode, seed)`. **[Pending — Phase 5 #29.]** Phase 4 evaluated on fold-2 val only.
+3. **Attention + decay ablation.** ✅ Four runs at seed 11 on fold-2 val: Variant A only (combined RMSE 0.00090), Variant B only (0.15045), both off (0.00132), both on (0.15124). Artifacts at `data/artifacts/phase4_attention/ablation_20260504T112714Z_s11/`. Variant A wins by 32% combined-RMSE; Variant B is data-starved at 2k tuples. **Phase-5 follow-up:** rerun across all five seeds and on the reporting-holdout fold.
+4. **LLM zero-shot baseline (FR-26).** ✅ Qwen-3B-Instruct, deterministic 3-class prompt at temperature 0. macro-F1 = 0.229 (below random floor 0.318). Artifacts at `data/artifacts/phase4_llm_zero_shot/`. **Phase-5 follow-up:** rerun with a 30B+-class model and/or few-shot prompt.
+5. **Embedding-model comparator (FR-35).** ✅ MiniLM-L6 mean-pooled + linear-softmax head. macro-F1 = 0.543 with majority-class bias (hawkish recall 0.901). Artifacts at `data/artifacts/phase4_embedding_comparator/`.
+6. **Calibration of 80% confidence bands.** **[Pending — Phase 5 #28.]** On the reporting holdout, compute empirical coverage; require `|coverage - 0.8| ≤ 0.05`.
+7. **Regime-stratified evaluation.** **[Pending — Phase 5 #27.]** Same metrics faceted by three windows defined below. Replaces the misleading `directional_accuracy = 1.0` artifact in the Phase-4 ablation (fold-2 val is the bullish 2020-12-22 → 2021-08-18 COVID-recovery slice).
+8. **Fault-injection tests.** Primary sentiment model unavailable → fallback loads; yfinance returns empty → HTTP 500 with structured message.
+9. **Latency budget tests.** Tag a small test set and assert p95 under the NFR thresholds on the reference hardware.
 
 ## 3. Evaluation protocol
 

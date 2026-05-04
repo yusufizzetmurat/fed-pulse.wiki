@@ -83,6 +83,22 @@ Defined at `forecaster.py:145-193`. Built for a record list by `build_feature_ve
 
 **Checkpoint contract.** `.pt` file with `{model_state_dict, best_loss, metrics, model_config, training_summary, input_size, sequence_length, close_scale}`. Reloading preserves the `model_config` so that historical checkpoints trained with different `hidden_size` can still be consumed. Source: `forecaster.py:316-345`.
 
+#### 3.2.1 Attention + elapsed-time decay (FR-23, FR-24, FR-31, Phase 4)
+
+The forecaster carries two attention primitives, each toggled independently via constructor flags on `ForecasterModel`. Both primitives share the same shape — multiplicative `exp(-λ·|Δt|)` decay where `λ = softplus(raw_lambda)` is a learnable scalar — but operate on different inputs and timescales.
+
+**Variant A — `TimeDecayAttention` (`forecaster.py::TimeDecayAttention`).** Sits at the head of `ForecasterModel.forward`. Reads `elapsed_time` from feature index 5 of the LSTM input (already normalised by `/30` upstream), multiplies the sentiment column (feature index 0) by `exp(-λ·|elapsed|)`, and leaves all other columns unchanged. Toggled by `use_time_decay` (default `True`). λ initialised at `DEFAULT_INITIAL_DECAY_RATE = 1.5` so that, given the normalised input range `[0, ~0.5]`, decay sits in `[0.5, 1.0]` — a regime where `dL/dλ` is non-negligible. Earlier `λ = 0.1` init left λ effectively non-trainable (ablation v1 showed Δλ ≈ 1e-4 over 40 epochs); the rescaled init lifted that to ~0.13 over 200 epochs and Variant A now beats baseline by 32% combined-RMSE.
+
+**Variant B — `ChunkAttentionPooler` (`forecaster.py::ChunkAttentionPooler`).** A standalone `nn.Module` that performs scaled-dot-product attention over chunk embeddings retrieved from the chunk embedding store within the lookback window. Forward signature `(embeddings: [N, D] | [B, N, D], elapsed_days: [N] | [B, N], mask: [N] | [B, N] | None) → (pooled, weights, decay_coeffs)`. A learnable query token attends over the chunk-level keys; values are multiplicatively damped by `exp(-λ_chunk·|elapsed_days|)` *before* the weighted sum. The padding mask sets attention scores at masked positions to `-∞` and zeros their decay; fully-masked rows are NaN-guarded with `nan_to_num`.
+
+Pooled output (dim 768 = FOMC-RoBERTa hidden size) is passed through `chunk_projection: nn.Linear(768, chunk_projection_dim, bias=True)` and broadcast across the 5-step LSTM input via `unsqueeze(1).expand(-1, seq_len, -1)`, then concatenated to the 6-dim feature vector along the last axis. The LSTM's `input_size` becomes `6 + chunk_projection_dim` (default 8). Toggled by `use_chunk_attention` (default `False`).
+
+**Zero-init projection.** `chunk_projection.weight` and `bias` are zero-initialised, so Variant B starts as a no-op equivalent to baseline. The projection only departs from zero if the LSTM gradient through the chunk dimensions reduces loss; this avoids drowning the 6 base features in 8 dimensions of random-init noise on a small training set. The trade-off is a slow warm-up phase: on step 1 `dL/d(pooled) = projection^T · dL/d(z) = 0` so the pooler's `λ_chunk` and projections receive no gradient. The Phase-4 ablation showed this warm-up is too slow at 2,116 training tuples × 200 epochs; Phase 6 corpus expansion is the cleanest unblock.
+
+**Forward signature.** `ForecasterModel.forward(x, chunks=None, elapsed_days=None, chunk_mask=None) -> (close, volatility)`. When `use_chunk_attention=True`, `chunks` and `elapsed_days` are required. `attention_diagnostics(...)` exposes the same `(weights, decay_coeffs)` tuple without running the rest of the LSTM, used by `get_model_artifact_metadata` to populate the `chunk_attention` field of the API response.
+
+**Persistence layer.** `data/chunk_embedding_store.py` precomputes per-document CLS embeddings once per training package and writes a parquet keyed by `(doc_id, event_date, chunk_index, chunk_preview, embedding)`. `data/chunk_embedding_retrieval.py::build_lookback_tensors(store, anchor_date, lookback_days, max_chunks)` returns `(embeddings, elapsed_days, mask)` tensors padded to `max_chunks`, with chunks ordered by event_date and the most recent kept under the cap.
+
 ### 3.3 Market data service
 
 **Responsibility.** Single source of truth for OHLC and rolling volatility. Source: `backend/app/services/market_data.py`.

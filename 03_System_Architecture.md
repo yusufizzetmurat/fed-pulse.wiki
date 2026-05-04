@@ -2,7 +2,7 @@
 
 Diagrams-first view. Paired with `04_Software_Design_Document.md`, which carries the design rationale in prose.
 
-Reference commit: `fed-pulse` @ `840b886` on `main`, 2026-04-18.
+Reference commit: `fed-pulse` @ working tree on `dev`, 2026-05-04 (post-Phase-4 closure: chunk attention pooler + variant flags integrated into the forecaster, attention diagnostics surfaced via the API, attention heatmap rendered in the dashboard).
 
 ---
 
@@ -80,8 +80,9 @@ flowchart TB
     end
 
     subgraph Services
-        sent[services/sentiment.py<br/>FOMC-RoBERTa classifier]
-        fcst[services/forecaster.py<br/>LSTM + feature vectors]
+        enc[services/text_encoder.py<br/>chunked embeddings + scores]
+        sent[services/sentiment.py<br/>thin delegate to text_encoder]
+        fcst[services/forecaster.py<br/>LSTM + TimeDecayAttention + ChunkAttentionPooler]
         mkt[services/market_data.py<br/>yfinance client]
         scr[services/scraper.py<br/>FOMC page parser]
     end
@@ -92,7 +93,13 @@ flowchart TB
         quality[data/quality_validation.py<br/>quality_checks.py]
         pkg[data/training_package_builder.py]
         specs[data/baseline_spec_generator.py]
-        phase3[data/phase3_training_execution.py]
+        phase3[data/phase3_training_execution.py<br/>zero-shot harness]
+        ftbatch[data/phase3_finetune_batch.py<br/>3 enc x 5 seeds]
+        llmzs[data/llm_zero_shot_execution.py<br/>FR-26]
+        embcmp[data/embedding_comparator.py<br/>FR-35]
+        chunkstore[data/chunk_embedding_store.py<br/>chunk parquet]
+        chunkretr[data/chunk_embedding_retrieval.py<br/>lookback windowing]
+        ablation[data/phase4_attention_ablation.py<br/>4-way ablation]
         prep[data/pipeline_data_prep.py<br/>orchestrator]
     end
 
@@ -273,11 +280,19 @@ Notes:
 - Only one of the two backend variants is started at a time. `make dev-cpu` brings up `backend`; `make dev-gpu` brings up `backend-gpu`.
 - The `down` target always uses the `gpu` profile so it catches both variants.
 
-## 9. Planned extensions on the same diagrams
+## 9. Phase-4 extensions (now landed) and remaining planned hooks
 
-The locations where `[Planned]` features will plug in:
+### Now landed (2026-05-04)
 
-- **Attention + elapsed decay (FR-23, FR-24).** Sits between Sentiment Service and Feature Vector Builder in §5. The attention module consumes the per-chunk embeddings produced by the sentiment service and emits a single pooled text representation already scaled by `exp(-λ · Δt)`. The LSTM input feature `sentiment_score` is either augmented with or replaced by this representation.
-- **Pseudo-labelling (FR-25).** Sits upstream of `source_ingestion` in §6. Consumes `raw/` scraped text, writes a new source `pseudo_scraped_fed` into `raw/phase2/source_registry.jsonl` with `label_origin="pseudo"`.
-- **LLM zero-shot runner (FR-26).** A sibling of `phase3_training_execution.py` called `llm_zero_shot_execution.py`. Emits the same `metrics.json` schema so the aggregator in FR-27 treats it as just another model key.
-- **Attention-weight UI (IF-UI-5).** A new panel in the dashboard consuming a new field `series.attention_weights: [{chunk_text, weight}]` added to `AnalyzeResponse`.
+- **Variant A — `TimeDecayAttention` (FR-23).** Sits at the head of `ForecasterModel.forward`, scales the sentiment column of the LSTM input by `exp(-λ·|elapsed|)` where `λ = softplus(raw_lambda)` is learnable. Default init bumped from 0.1 to 1.5 so the gradient through `λ` is in a sensitive regime given the `elapsed/30` input scaling.
+- **Variant B — `ChunkAttentionPooler` (FR-24, FR-31).** New `nn.Module` in `services/forecaster.py`. Scaled-dot-product attention with a learnable query token over chunk embeddings retrieved from `chunk_embedding_store.parquet` within a 252-day lookback; values multiplicatively damped by `exp(-λ·|Δt|)` with optional padding mask. Output projected (zero-init) to `chunk_projection_dim` and concatenated to the per-step LSTM input. λ_chunk init `1/30` (half-life ~21 days). Toggled by `ForecasterModel(use_chunk_attention=True)`.
+- **Chunk embedding store + retrieval.** `data/chunk_embedding_store.py` writes per-document CLS embeddings to parquet; `data/chunk_embedding_retrieval.py` returns padded `(embeddings, elapsed_days, mask)` tensors keyed on an anchor date and lookback.
+- **Attention diagnostics on `AnalyzeResponse` (IF-UI-5).** `ChunkAttentionDiagnostics` Pydantic model with `weights`, `decay_coeffs`, `chunk_previews`, `lambda_value`. Surfaced as `model.chunk_attention` and `model.decay_rate`. Frontend renders a horizontal BarChart (Recharts) when populated.
+- **Phase-4 deliverable runners.** `data/phase3_finetune_batch.py` (FR-30 full batch), `data/llm_zero_shot_execution.py` (FR-26), `data/embedding_comparator.py` (FR-35), `data/phase4_attention_ablation.py` (4-way A×B grid).
+
+### Remaining planned hooks (Phase 5/6)
+
+- **Pseudo-labelling (FR-25).** Sits upstream of `source_ingestion` in §6. Consumes `raw/` scraped text, writes a new source `pseudo_scraped_fed` into `raw/phase2/source_registry.jsonl` with `label_origin="pseudo"`. Phase 6 #31.
+- **Forecaster alternatives (FR-36).** GRU, TCN, small Transformer plug into the same `ForecasterModel` swap point. Phase 5 #26.
+- **Regime-stratified evaluation.** Wraps the existing ablation runner with calendar-window slicing of the val set. Phase 5 #27.
+- **Stronger LLM baseline.** Either swap `Qwen/Qwen2.5-3B-Instruct` for a 30B+-class model or add a few-shot prompt path to `llm_zero_shot_execution.py`. Phase 5.

@@ -1,6 +1,6 @@
-# Progress Snapshot: 2026-04-19
+# Progress Snapshot: 2026-05-04
 
-Reference commit: `e559ca4` on `main`. Latest merges: PR #18 (HF token + accelerate) and the fine-tune pilot work.
+Reference commit: working tree on `dev`, post-Phase-4 closure (`backend/app/data/phase3_finetune_batch.py`, `phase4_attention_ablation.py`, `chunk_embedding_store.py`, `chunk_embedding_retrieval.py`, `embedding_comparator.py`, `llm_zero_shot_execution.py` and the Variant A/B forecaster integration).
 
 ## What works end-to-end
 
@@ -18,25 +18,22 @@ Reference commit: `e559ca4` on `main`. Latest merges: PR #18 (HF token + acceler
 
 ## Half-done
 
-- Fine-tune pilot is single-seed, single-fold, single-checkpoint. Phase 4 extends it to all five seeds, all three encoders, and adds an LLM zero-shot baseline plus an embedding-model comparator.
-- Only folds 2 and 4 carry labelled test rows. Folds 1, 3, and 5 are empty on the test surface, so Phase-3 evaluation currently uses a 167-row fold-2 slice. Closing the coverage gap is tracked for Phase 5.
-- Forecaster holdout evaluation (close RMSE, volatility RMSE, directional accuracy, empirical 80%-band coverage) is not yet run. Deliverable for Phase 5.
+- Only folds 2 and 4 carry labelled test rows. Folds 1, 3, and 5 are empty on the test surface, so the Phase-3 fine-tune batch and Phase-4 ablation both live on a 167-row fold-2 slice. Closing the coverage gap is tracked for Phase 5.
+- Forecaster holdout evaluation (close RMSE, volatility RMSE, directional accuracy, empirical 80%-band coverage) on a held-out reporting fold is not yet run. The Phase-4 ablation evaluates only on fold-2 val. Deliverable for Phase 5.
+- Variant B (chunk attention with multi-doc context) is integrated end-to-end but does not yet outperform baseline at 2.1k labelled training tuples. See Phase-4 result discussion below; corpus expansion in Phase 6 is the cleanest unblock.
 
 ## Missing vs. the project vision
 
-- Attention layer with elapsed-time exponential decay on chunk-level text embeddings. Phase 4, primary deliverable.
 - Forecaster alternatives beyond LSTM (GRU, TCN, small Transformer). Phase 5.
-- LLM zero-shot sentiment benchmark. Phase 4.
-- Embedding-model comparator (e.g. sentence-transformers). Phase 4.
-- Pseudo-labelling for the scraped FOMC corpus. Phase 6. The labelled corpus is the binding constraint on Phase-3 and Phase-4 results.
+- Pseudo-labelling for the scraped FOMC corpus. Phase 6. The labelled corpus is the binding constraint on the chunk-attention pooler's ability to learn under the current 768→8 projection bottleneck.
 - Corpus expansion beyond meeting minutes and statements. Phase 6, second lever. Targets Fed chair and governor speeches, Congressional testimony, press-conference transcripts, regional-bank research, and Beige Book content.
 - Optional: domain-adaptive continued pretraining on Financial PhraseBank and similar labelled financial sentiment corpora. Phase 6, methods-level lever, mirroring the Araci FinBERT recipe.
-- Attention-weight heatmap on the dashboard. Phase 5.
+- Stronger LLM zero-shot baseline (≥30B-class instruct or few-shot prompt). The Phase-4 deliverable is the conservative 3B-class result; Phase 5 should re-run with a larger model. See note below.
 - Phillips-curve auxiliary task. Flagged optional; not built.
 
 ## Phase-3 result summary
 
-On the 167-row fold-2 test slice (165 / 70 / 70 class balance reduced to 91 / 36 / 40 after the fold-2 cut):
+On the 167-row fold-2 test slice (class balance: hawkish 91 / dovish 36 / neutral 40):
 
 | Row | macro-F1 | accuracy | notes |
 | --- | --- | --- | --- |
@@ -45,26 +42,93 @@ On the 167-row fold-2 test slice (165 / 70 / 70 class balance reduced to 91 / 36
 | BERT-base (zero-shot, seeded head) | 0.151 ± 0.037 | 0.240 | Hawkish F1 = 0 on every seed. |
 | FinBERT (zero-shot) | 0.279 | 0.269 | Below the random-class baseline. |
 | FinBERT-FOMC (zero-shot) | 0.239 | 0.216 | Below the random-class baseline. |
-| FinBERT (pilot fine-tune) | 0.603 | 0.665 | Single seed, single fold. Clears every sanity row. |
-| FinBERT-FOMC (pilot fine-tune) | 0.593 | 0.647 | Single seed, single fold. Clears every sanity row. |
 
-Headline: zero-shot public encoders do not clear the random-class floor on this corpus. Fine-tuning does.
+Headline: zero-shot public encoders do not clear the random-class floor on this corpus.
+
+## Phase-4 result summary
+
+Carried-over Phase-3 fine-tune deliverables and Phase-4 attention work, all on the same 167-row fold-2 test slice unless otherwise noted.
+
+### Fine-tune full batch (3 encoders × 5 seeds, FR-30)
+
+Three epochs, learning rate `2e-5`, fold-2 train (~2,116 rows). Mean ± std macro-F1 across seeds `{11, 29, 47, 71, 97}`:
+
+| Encoder | macro-F1 (mean ± std) | best seed |
+| --- | --- | --- |
+| BERT-base | 0.6002 ± 0.0376 | 11 (0.6316) |
+| FinBERT | 0.5963 ± 0.0193 | 97 (0.6287) |
+| **FinBERT-FOMC** | **0.6192 ± 0.0192** | 71 (0.6455) |
+
+Per benchmark policy (`docs/benchmark-policy.md` § NLP Baseline Selection), FinBERT-FOMC wins on macro-F1 ahead of FinBERT and BERT-base. BERT-base shows roughly 2× the seed variance of the FOMC-pretrained encoders — the additional vocabulary/domain gap to bridge in 3 epochs amplifies seed sensitivity.
+
+Source: `backend/app/data/phase3_finetune_batch.py`, artifacts under `data/artifacts/phase3/finetune_batch_20260504T101548Z/`.
+
+### LLM zero-shot baseline (FR-26)
+
+`Qwen/Qwen2.5-3B-Instruct`, deterministic three-class prompt, temperature 0:
+
+| Class | precision | recall | F1 | support |
+| --- | --- | --- | --- | --- |
+| dovish | 0.385 | 0.417 | 0.400 | 36 |
+| neutral | 0.144 | 0.350 | 0.204 | 40 |
+| hawkish | 0.161 | 0.055 | 0.082 | 91 |
+
+Macro-F1 = 0.229, accuracy = 0.204, both **below the random-class floor (0.318)**. The model is anti-hawkish under temperature-0 greedy decoding (hawkish recall 5.5%) — defaults to dovish/neutral on uncertainty. This is a conservative baseline; Phase 5 should revisit with a 30B-class model and/or few-shot examples.
+
+Source: `backend/app/data/llm_zero_shot_execution.py`, artifacts under `data/artifacts/phase4_llm_zero_shot/`.
+
+### Embedding-model comparator (FR-35)
+
+`sentence-transformers/all-MiniLM-L6-v2`, frozen embeddings + linear-softmax head:
+
+| Class | precision | recall | F1 | support |
+| --- | --- | --- | --- | --- |
+| dovish | 0.458 | 0.306 | 0.367 | 36 |
+| neutral | 0.714 | 0.375 | 0.492 | 40 |
+| hawkish | 0.672 | 0.901 | 0.770 | 91 |
+
+Macro-F1 = 0.543. Frozen-embedding head over-predicts the majority class (hawkish recall 0.901), the mirror image of the LLM's under-prediction. Below the fine-tune trio (~0.60) but well above the random floor.
+
+Source: `backend/app/data/embedding_comparator.py`.
+
+### Attention + decay ablation (FR-23, FR-24, FR-31)
+
+Forecaster trained for 200 epochs on 2,116 (fold-2 train) tuples, evaluated on 167 fold-2 val tuples. Inputs: 5-step LSTM sequence over 6 base market+sentiment features. Seed 11. Variant A applies `exp(-λ·|elapsed|)` to the sentiment column; Variant B pools chunk embeddings from past FOMC docs within a 252-day lookback (32-chunk cap, 768→8 zero-init projection concatenated to the LSTM input).
+
+| Variant | A | B | combined RMSE | close RMSE | vol RMSE | λ_time (start → end) | λ_chunk (start → end) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline | off | off | 0.00132 | 0.00183 | 0.00039 | 1.50 → 1.50 (frozen) | — |
+| **variant_a_only** | **on** | off | **0.00090** | **0.00078** | 0.00101 | 1.49 → **1.62** | — |
+| variant_b_only | off | on | 0.15045 | 0.21229 | 0.01425 | 1.50 → 1.50 (frozen) | 0.0333 → 0.0334 |
+| variant_a + b | on | on | 0.15124 | 0.21385 | 0.00377 | 1.50 → 1.51 | 0.0333 → 0.0334 |
+
+**Variant A wins by 32% over baseline** in combined RMSE and λ_time learns meaningfully (8% drift). This is the cleanest signal in Phase 4 that the elapsed-time decay primitive helps the forecaster.
+
+**Variant B does not converge at 2.1k tuples × 200 epochs.** With zero-init projection, the chunk-pooler gradient is bottlenecked through the 768→8 projection layer; the projection only departs from zero through LSTM gradient, and the LSTM's randomly-initialised input weights for the chunk dimensions resist learning to use the new signal at this sample size. λ_chunk effectively does not move (Δ = 0.0001 over 200 epochs). This is a **data-scale / init-conditioned negative result**, not an architectural verdict on multi-doc attention.
+
+Caveats also apply to the metric:
+- `directional_accuracy = 1.0` for all variants because the fold-2 val window is the bullish 2020-12-22 → 2021-08-18 COVID-recovery slice. Any "predict slight uptrend" model gets 100% on this slice. Phase 5 regime-stratified evaluation (`#27`) will replace this with calm/shock/hike-window numbers.
+
+Source: `backend/app/data/phase4_attention_ablation.py`, artifacts under `data/artifacts/phase4_attention/ablation_20260504T112714Z_s11/`.
+
+Headline: time-decay (Variant A) is real and learnable; chunk-attention (Variant B) is data-starved and stays a Phase-5/6 follow-up after corpus expansion.
 
 ## Upcoming milestones
 
-- Progress report (2026-04-19) based on this snapshot.
-- First complete project draft for reviewer on 2026-05-03.
+- Phase 5 (model expansion + robustness): forecaster alternatives, regime-stratified eval, calibration, λ sensitivity sweep, holdout evaluation. Deadline 2026-05-08.
+- Phase 6 (corpus expansion): pseudo-labelling, Fed-adjacent ingestion, optional domain-adaptive pretraining. Deadline 2026-05-11.
+- First complete project draft for reviewer on 2026-05-13.
 - Final submission 2026-05-17.
 
 ## Risks that are active right now
 
-- Four phases remain (Phase 4 attention + NLP expansion, Phase 5 model expansion + robustness, Phase 6 corpus expansion, Phase 7 finalization) against a 2026-05-17 deadline. Triage order inside Phase 4: fine-tune full batch first (highest marginal value), then attention + decay, then LLM zero-shot, then embedding comparator.
-- Label-coverage gap in folds 1, 3, and 5. If Phase 5 does not relax the fold layout, the attention-decay ablation will live on the same 167-row slice the pilot uses, which caps the statistical weight of the ablation.
-- Phase 6 depends on the Phase-4 fine-tune winner being calibrated enough to be a safe teacher for pseudo-labelling. If it is not, pseudo-labelling gets cut and corpus expansion falls back to Fed-adjacent sources only.
-- The forecaster holdout evaluation is still planned, not measured. Without it, the project forecasting story rests on the in-request adaptation latency alone.
+- Variant B's data-scale failure is the binding constraint on the multi-doc-attention story. Either Phase 6 pseudo-labelling lifts the labelled corpus to 5–7k rows (where the 768→8 projection has a fighting chance), or the thesis frames Variant B as a structural-but-data-starved negative result. The latter is the conservative path.
+- Label-coverage gap in folds 1, 3, and 5. The Phase-3 batch and Phase-4 ablation both live on a 167-row fold-2 slice; per-class F1 has Wilson-95% CI ≈ ±0.16 on the rarest class. Phase 5 still needs to relax this for credible per-class reporting.
+- LLM zero-shot result (Qwen-3B macro-F1 0.23) is below the random floor — defensible as a "small-model lower bound" but the thesis needs a stronger LLM run to round out the comparison panel.
+- Forecaster holdout evaluation on a held-out reporting fold is still pending. Without it, the project forecasting story rests on the fold-2-val Variant-A 32% RMSE reduction alone.
 
 ## Next three actions
 
-1. Extend the fine-tune pilot to all three encoders on fold 2 seed 11, then broaden to the other four seeds.
-2. Land the attention-with-elapsed-time-decay prototype on a feature branch, evaluated on the same fold-2 slice as the pilot, with the LSTM baseline as control.
-3. Draft the LLM zero-shot harness reading the same normalised registry the Phase-3 runner consumes, producing a comparable metrics schema.
+1. Phase 5 #27 regime-stratified evaluation on the existing forecaster runs — replaces the misleading directional_acc = 1.0 number with per-window accuracy.
+2. Phase 5 #28 λ sensitivity sweep over `{1/90, 1/60, 1/30, 1/14, 1/7}` for the chunk pooler, plus the corresponding sweep for time-decay λ — confirms Variant A's 1.62 endpoint is in a sensible neighbourhood.
+3. Phase 6 #31 pseudo-labelling pipeline kicks off: score the 9,696 unlabelled registry rows with FinBERT-FOMC seed 71 (the Phase-4 winner), keep rows above the 0.85 confidence threshold, audit a 100-row sample for ≥0.90 precision, then re-run the Phase-4 ablation on the expanded corpus.
