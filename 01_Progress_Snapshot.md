@@ -143,5 +143,6 @@ Final-submission anchor moved to 2026-06-05 (was 2026-05-17). Open work for the 
 - LangSmith as the evaluation observability layer for all LLM-based work — judge inference, zero-shot baseline rerun, embedding-API precompute. (#42, `06 §2.6`)
 - Source-type stratified analysis on the expanded fine-tune batch. Tests whether the FOMC-pretrained encoder generalises from minutes/statements to chair speeches, testimony, press conferences, and Beige Book. (#40)
 - Stronger LLM zero-shot baseline rerun replacing the Phase-4 Qwen-3B 0.229 lower-bound, using the same Gemini model that serves as judge. One model, two uses. (#38)
+- Fed-adjacent ingestion adapter framework lands first source (Chair speeches) via `backend/app/services/scraper_speeches.py` and `chair_speeches.json`. Issue #32 stays open for the remaining 5 sources (governor speeches, Congressional testimony, press conferences, regional research, Beige Book).
 
 Dependency ordering is now Phase 6 first (corpus expansion + audit + retraining) → Phase 5 (forecaster eval on the expanded corpus + Variant C + alternatives) → Phase 7 (project document + submission package). The "Next three actions" list above will be replaced when the implementation plan lands.
