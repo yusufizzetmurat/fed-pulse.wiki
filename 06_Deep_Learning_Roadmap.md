@@ -144,6 +144,40 @@ The grid is 6 cells, not 8: `ForecasterModel` raises `ValueError` if both `use_c
 
 ---
 
+## 1.8 Forecaster alternatives: GRU, TCN, Small Transformer  `[Done — 2026-05-05, code lands; production benchmark pending]`
+
+Maps to FR-36, Phase 5 (issue #26).
+
+### 1.8.1 What landed
+
+`ForecasterModel.__init__` gains a `model_type: Literal["lstm", "gru", "tcn", "transformer"]` keyword (default `"lstm"`). The recurrent core is built via a `_build_recurrent_core` factory so swapping cores does not touch the rest of `ForecasterModel`. All four cores produce identical `(batch, output_size)` predictions on the existing forward pass.
+
+| model_type | params (input_size=6, hidden_size=32) |
+| --- | --- |
+| `lstm` | 14,755 |
+| `gru` | 11,363 |
+| `tcn` | 5,123 |
+| `transformer` | 18,499 |
+
+### 1.8.2 Architecture notes
+
+- **GRU** is interface-compatible with LSTM (same `(output, hidden_state)` return signature, same `output.shape == [batch, seq, hidden_size]`). The factory swap is a one-liner.
+- **TCN** (`TemporalConvNet`) stacks two dilated 1D convolutions (kernel 3, dilations 1 and 2) with a residual connection. Causal padding via right-crop preserves seq_len without leaking future information.
+- **SmallTransformer** uses two `nn.TransformerEncoderLayer`s with 4 heads, dim_feedforward = 2 × hidden_size, sinusoidal positional encoding, batch_first. Constructor raises `ValueError` if `hidden_size % num_heads != 0`.
+
+All three return `(output, None)` so `ForecasterModel.forward`'s existing `output, _ = self.lstm(x)` destructuring works unchanged. `self.lstm` is now an alias to whichever core the factory built.
+
+### 1.8.3 Risks
+
+- TCN's causal padding is asymmetric (left-pad, right-crop). If seq_len is longer than 5, verify the crop math holds; the smoke uses seq_len=5 (project default) where it does.
+- Transformer encoder is order-equivariant before the positional encoding — sinusoidal PE must be active or the model degenerates to a set-of-tokens estimator.
+
+### 1.8.4 Production benchmark
+
+Full benchmark: 4 architectures × 5 official seeds × the reporting holdout, comparable to the Phase-4 fine-tune-batch protocol. Workflow operation; not part of this plan. The architectures are now ready for the next ablation runner.
+
+---
+
 ## 2. Expanding the training corpus (labelled breadth + pseudo-labels + domain pretraining)
 
 Maps to FR-25, Phase 6.
