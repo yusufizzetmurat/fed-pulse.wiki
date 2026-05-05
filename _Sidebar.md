@@ -5,6 +5,7 @@
 - [Progress Snapshot](01_Progress_Snapshot)
 - [Project Plan](05_Project_Plan)
 - [DL Roadmap](06_Deep_Learning_Roadmap)
+- [ML Lifecycle](11_ML_Lifecycle)
 
 **Specification**
 - [Requirements](02_Software_Requirements_Specification)

@@ -82,6 +82,54 @@ with `λ > 0`. Two variants are in scope:
 
 ---
 
+## 1.7 Variant C: LLM embeddings as forecaster text feature  `[Phase 5]`
+
+Maps to FR-23, FR-31, Phase 5 (issue N6).
+
+### 1.7.1 Problem
+
+Variant B did not converge at 2.1k tuples. The first explanation is data scarcity. The second is encoder-specific: FinBERT chunk embeddings may be too narrow a representation for a small forecaster sample size to learn over. Variant C decouples those two by swapping the embedding source while keeping the rest of the architecture identical.
+
+### 1.7.2 Formulation
+
+Same retrieval and pooling shape as Variant B (`§1.2 Variant B`):
+
+- Document embeddings come from an external embedding API. Default: Gemini `text-embedding-004` (free tier, 768-dim output).
+- Per anchor date, a 252-day lookback retrieves the document set; the embedding store is keyed on document id (mirrors `chunk_embedding_store.parquet`).
+- Scaled-dot-product attention with a learnable query token, `exp(-λ·Δt)` decay applied to values, and a zero-init projection to `text_repr_dim` concatenated to the per-step LSTM input.
+
+The only architectural difference from Variant B is the embedding source — same pooling, same decay, same projection plumbing. This is deliberate: holding everything else fixed makes the cross-encoder comparison clean.
+
+### 1.7.3 Why this matters
+
+Three things become reportable that Variant B alone cannot answer:
+
+1. Whether the multi-document text signal is fundamentally data-starved (both variants fail) or encoder-specific (Variant C succeeds where B fails).
+2. Whether sentence-level embeddings from a much larger pretrained model carry enough signal to compensate for the small forecaster sample.
+3. A clean cross-encoder ablation where everything except the embedding source is held fixed.
+
+### 1.7.4 Work breakdown
+
+1. New module `backend/app/data/llm_embedding_store.py` mirroring `chunk_embedding_store.py` with a configurable backend and a Gemini default.
+2. Update `chunk_embedding_retrieval.build_lookback_tensors` to accept an embedding-source argument.
+3. Add `use_llm_embeddings` flag to `ForecasterModel`; reuse `ChunkAttentionPooler` plumbing.
+4. Extend `phase4_attention_ablation.py` to an 8-way grid over `{A on/off} × {B on/off} × {C on/off}`.
+5. Diagnostics surface as `AnalyzeResponse.model.llm_embedding_attention.{weights, decay_coeffs, document_previews, lambda_value}`.
+
+### 1.7.5 Risks
+
+- Embedding-API rate limits during precompute. Mitigation: one-shot offline job, batch with back-off.
+- Bias inheritance from the embedding model. Mitigation: report Variant C per-class behaviour alongside Variant B for symmetry.
+- LangSmith dependency for tracing the embedding calls (see §2.6).
+
+### 1.7.6 Evidence needed in the project
+
+- Table: combined RMSE and directional accuracy for the eight ablation cells.
+- Figure: attention heatmap for 2–3 representative documents under Variant C.
+- Discussion: cross-encoder comparison Variant B vs Variant C at the post-expansion corpus size.
+
+---
+
 ## 2. Expanding the training corpus (labelled breadth + pseudo-labels + domain pretraining)
 
 Maps to FR-25, Phase 6.
@@ -122,6 +170,96 @@ Before the pseudo corpus enters any training package, manually label 100 pseudo 
 1. `backend/app/data/pseudo_labeling.py` with CLI `python -m app.data.pseudo_labeling --teacher <model_version> --threshold 0.85`.
 2. Extend `training_package_builder` to propagate `label_origin` into the quality report.
 3. Audit sheet template under `docs/pseudo-label-audit-template.md`.
+
+## 2.5 LLM-as-judge for pseudo-labelling  `[Phase 6]`
+
+Maps to FR-25, Phase 6 (issue N2).
+
+### 2.5.1 Why a judge
+
+The §2.1–§2.3 pipeline ships teacher-only pseudo-labelling with a 100-row human precision audit. Audit precision is the only gate, and it depends on a single human pass over a small sample. Adding an architecturally distinct second annotator (an LLM judge) gives three things at once:
+
+1. *Inter-annotator agreement reporting.* Cohen's κ between (teacher, judge), (teacher, human), and (judge, human) on the audit set. This is a standard NLP-dataset reliability metric.
+2. *A second gating signal at scale.* The judge can label all unlabelled rows, not just the audit sample, so a teacher–judge conjunction policy filters the pseudo set without any extra human time.
+3. *A reusable model.* The same judge model is the stronger LLM zero-shot baseline (§3 follow-up), so one model has two uses.
+
+### 2.5.2 Roles
+
+- **Teacher** (under audit): the Phase-4 fine-tune winner, currently FinBERT-FOMC seed 71 (macro-F1 0.6455 on fold-2 test).
+- **Judge** (independent): an architecturally distinct, much larger instruction LLM. Default: Gemini 2.5 Pro (free tier covers ~10k inferences). Critical: not FinBERT-derived. Two correlated annotators give fake independence.
+- **Human** (gold): the project author, on the same 100 audit rows.
+
+### 2.5.3 Three gating policies
+
+| Policy | Rule | Trade-off |
+| --- | --- | --- |
+| `confidence_only` | teacher max ≥ τ | yields the most rows; precision relies entirely on the teacher |
+| `confidence_and_judge` | teacher max ≥ τ AND judge_label = teacher_label | tighter pseudo set; precision lifted by independent agreement |
+| `judge_only` | judge label is `hawkish`/`dovish`/`neutral` (parsed cleanly) | upper bound on judge contribution; cheaper to evaluate |
+
+τ defaults to 0.85 and is swept over `{0.75, 0.85, 0.95}` for the precision/recall trade paragraph in the project document.
+
+### 2.5.4 Audit shape
+
+100 rows sampled from the post-teacher pseudo set, stratified by teacher predicted class so per-class precision is estimable. On those 100 rows:
+
+- Teacher precision vs. human gold (the policy gate, ≥0.90 to publish).
+- Judge precision vs. human gold (sanity-checks the judge itself).
+- Cohen's κ for (teacher, judge), (teacher, human), (judge, human).
+- Per-class precision tables for both teacher and judge, so any inherited bias (e.g. anti-hawkish skew, cf. Qwen-3B in §3.6) is visible.
+
+### 2.5.5 Work breakdown
+
+1. New module `backend/app/data/llm_judge.py`. CLI: `python -m app.data.llm_judge --judge-model gemini-2.5-pro --input <pseudo_set>`.
+2. Persist `judge_label`, `judge_confidence`, `judge_model_id`, `judge_model_version` on each scored row.
+3. Compute the three gating-policy outputs and persist alongside the original confidence-only set.
+4. Audit metrics computed on the 100-row gold set; emit `audit.json` with the full agreement table.
+5. Threshold × policy sweep table for §2.5.3.
+
+### 2.5.6 Risks
+
+- Judge inherits its own bias. Mitigation: report per-class precision, not just aggregate.
+- Free-tier rate limits during the full-corpus pass. Mitigation: batch with back-off; the pass is one-shot offline work.
+- Vendor specificity. Mitigation: the module is configurable; a second judge can be swapped in for a robustness check.
+
+## 2.6 LangSmith evaluation infrastructure  `[Phase 6]`
+
+Maps to Phase 6 (issue N7).
+
+### 2.6.1 Why an eval layer
+
+At ~10k judge inferences, ~150 zero-shot baseline runs across the official seed set, and the audit set under three gating policies, ad-hoc CSV-and-print reporting will not produce a clean appendix table. LangSmith gives:
+
+- Distributed traces over the judge inference pass and the zero-shot baseline rerun.
+- Versioned evaluation datasets (the 100-row audit set as a LangSmith dataset).
+- Custom auto-evaluators (macro-F1, per-class F1, exact-match correctness, agreement-with-gold).
+- An annotation queue so the human-gold pass on the audit set runs in a UI rather than a CSV.
+- Cost telemetry per run.
+
+The output goes into the project appendix as exported tables.
+
+### 2.6.2 What it instruments
+
+| Workstream | LangSmith use |
+| --- | --- |
+| Pseudo-labelling judge (§2.5) | trace each judge call, persist judge metrics on the audit dataset |
+| Stronger LLM zero-shot baseline (§3 follow-up) | trace the official-seed runs, attach per-seed evaluation results |
+| LLM embeddings precompute (§1.7) | trace the embedding-API calls, monitor rate-limit and cost |
+| Audit (§2.5.4) | annotation queue for the human-gold pass, auto-evaluator runs against the dataset |
+
+### 2.6.3 Work breakdown
+
+1. Provision a LangSmith project (`fed-pulse-eval`) and pin the API key as `LANGSMITH_API_KEY` (existing env-var pattern).
+2. Wrap the judge call site (§2.5) and the zero-shot baseline call site (§3) with LangSmith tracing.
+3. Create the 100-row audit dataset as a LangSmith dataset.
+4. Configure auto-evaluators against the audit dataset.
+5. Use the annotation queue for the human-gold pass.
+6. Export evaluation results to `data/artifacts/langsmith_exports/` for the appendix.
+
+### 2.6.4 Risks
+
+- Free-tier limits on number of traces. Mitigation: 10k judge calls × small token counts is well within the free tier as of the planning date.
+- Vendor lock-in. Mitigation: traces and evaluation datasets are exported to local artefacts; the LangSmith project is a viewer over portable JSON.
 
 ---
 
@@ -220,6 +358,21 @@ Phase 4 closed. All four explicit workstreams in scope landed:
 - (d) Embedding-model comparator: MiniLM frozen + linear head at 0.543 macro-F1. Below the fine-tune trio, above the random floor.
 
 Phase 6 pseudo-labelling is now the highest-ROI move: lifting the labelled corpus to 5–7k rows is the cleanest way to make Variant B convergeable and to tighten per-class CIs across the comparison panel.
+
+## 6.1 Scope extension (2026-05-05)
+
+Final-submission anchor moved to 2026-06-05. The extension opens the following workstreams, all linked from issue #12:
+
+- **N1**: `source_type` schema across the data pipeline. Prerequisite for #32.
+- **N2**: LLM-as-judge for pseudo-labelling. See §2.5 above.
+- **N3**: stronger LLM zero-shot baseline rerun. Replaces the conservative Qwen-3B Phase-4 result with a Gemini 2.5 Pro run on the official seed set.
+- **N4**: Variant B chunk-attention re-run on the post-expansion corpus. Decisive test of the data-starvation hypothesis from §1.0.
+- **N5**: source-type stratified analysis on the expanded fine-tune batch.
+- **N6**: Variant C — LLM embeddings as forecaster text feature. See §1.7 above.
+- **N7**: LangSmith evaluation infrastructure. See §2.6 above.
+- **N8**: encoder fine-tune battery extended to 5–6 encoders, including `gtfintechlab/FOMC-RoBERTa` (access granted 2026-05-05).
+
+Phase 6 corpus expansion is now first in the dependency order so that Phase 5 retraining and evaluation runs on the post-expansion corpus.
 
 ## 7. Metrics to report
 

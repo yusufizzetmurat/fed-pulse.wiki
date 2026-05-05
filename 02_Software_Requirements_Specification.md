@@ -45,7 +45,7 @@ Out of scope: real-time streaming inference, authenticated multi-user access, ma
 
 Section 2 describes the product in overall terms. Section 3 gives the specific requirements, grouped into external interfaces, functional (numbered `FR-*`), non-functional (numbered `NFR-*`), and system features. Section 4 lists how each requirement will be verified. Appendices hold a glossary extension and a traceability matrix mapping every `FR` to the source file and test that covers it.
 
-Status tags: `[Implemented]` means present in the code at the reference commit; `[Planned]` means on the roadmap before 2026-05-17; `[Stretch]` means desirable but cut from the project scope if the calendar slips.
+Status tags: `[Implemented]` means present in the code at the reference commit; `[Planned]` means on the roadmap before 2026-06-05; `[Stretch]` means desirable but cut from the project scope if the calendar slips.
 
 ---
 

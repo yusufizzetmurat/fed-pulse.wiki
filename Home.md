@@ -6,9 +6,10 @@ Code: [yusufizzetmurat/fed-pulse](https://github.com/yusufizzetmurat/fed-pulse).
 
 ## Start here
 
-- [Progress Snapshot](01_Progress_Snapshot) — current status, Phase-3 results, open risks.
-- [Project Plan](05_Project_Plan) — seven-phase roadmap anchored at 2026-05-17.
-- [Deep Learning Roadmap](06_Deep_Learning_Roadmap) — technical backlog for attention, corpus expansion, LLM zero-shot.
+- [Progress Snapshot](01_Progress_Snapshot) — current status, Phase-4 results, open risks.
+- [Project Plan](05_Project_Plan) — seven-phase roadmap anchored at 2026-06-05.
+- [Deep Learning Roadmap](06_Deep_Learning_Roadmap) — technical backlog for attention, corpus expansion, LLM-as-judge, Variant C, LangSmith.
+- [ML Lifecycle](11_ML_Lifecycle) — end-to-end view of the data, training, and evaluation flow.
 
 ## Specification
 

@@ -115,10 +115,10 @@ Headline: time-decay (Variant A) is real and learnable; chunk-attention (Variant
 
 ## Upcoming milestones
 
-- Phase 5 (model expansion + robustness): forecaster alternatives, regime-stratified eval, calibration, λ sensitivity sweep, holdout evaluation. Deadline 2026-05-08.
-- Phase 6 (corpus expansion): pseudo-labelling, Fed-adjacent ingestion, optional domain-adaptive pretraining. Deadline 2026-05-11.
-- First complete project draft for reviewer on 2026-05-13.
-- Final submission 2026-05-17.
+- Phase 6 (corpus expansion): pseudo-labelling, LLM-as-judge augmentation, Fed-adjacent ingestion, encoder battery extension, LangSmith eval infra, optional domain-adaptive pretraining. Deadline 2026-05-22.
+- Phase 5 (model expansion + robustness): forecaster alternatives, Variant C, regime-stratified eval, calibration + λ sweep, holdout evaluation, stronger LLM zero-shot baseline. Deadline 2026-05-29.
+- First complete project draft for reviewer on 2026-06-02.
+- Final submission 2026-06-05.
 
 ## Risks that are active right now
 
@@ -132,3 +132,16 @@ Headline: time-decay (Variant A) is real and learnable; chunk-attention (Variant
 1. Phase 5 #27 regime-stratified evaluation on the existing forecaster runs — replaces the misleading directional_acc = 1.0 number with per-window accuracy.
 2. Phase 5 #28 λ sensitivity sweep over `{1/90, 1/60, 1/30, 1/14, 1/7}` for the chunk pooler, plus the corresponding sweep for time-decay λ — confirms Variant A's 1.62 endpoint is in a sensible neighbourhood.
 3. Phase 6 #31 pseudo-labelling pipeline kicks off: score the 9,696 unlabelled registry rows with FinBERT-FOMC seed 71 (the Phase-4 winner), keep rows above the 0.85 confidence threshold, audit a 100-row sample for ≥0.90 precision, then re-run the Phase-4 ablation on the expanded corpus.
+
+## Scope extension (2026-05-05)
+
+Final-submission anchor moved to 2026-06-05 (was 2026-05-17). Open work for the extended scope is tracked in `05_Project_Plan.md` and `06_Deep_Learning_Roadmap.md`, and in the roadmap issue #12. Headline additions:
+
+- LLM-as-judge augmentation of pseudo-labelling: independent second annotator (Gemini 2.5 Pro on the free tier), three gating policies (confidence-only, teacher–judge conjunction, judge-only), Cohen's κ inter-annotator agreement reporting on the 100-row audit set. (N2, `06 §2.5`)
+- Variant C — LLM embeddings as forecaster text feature, alongside the existing Variant A (time-decay sentiment) and Variant B (FinBERT chunk-attention pooler). Default embedding source: Gemini `text-embedding-004`, free tier. (N6, `06 §1.7`)
+- Encoder fine-tune battery extended to 5–6 encoders, now including `gtfintechlab/FOMC-RoBERTa` (access granted 2026-05-05) and `distilbert-base-uncased`. (N8)
+- LangSmith as the evaluation observability layer for all LLM-based work — judge inference, zero-shot baseline rerun, embedding-API precompute. (N7, `06 §2.6`)
+- Source-type stratified analysis on the expanded fine-tune batch. Tests whether the FOMC-pretrained encoder generalises from minutes/statements to chair speeches, testimony, press conferences, and Beige Book. (N5)
+- Stronger LLM zero-shot baseline rerun replacing the Phase-4 Qwen-3B 0.229 lower-bound, using the same Gemini model that serves as judge. One model, two uses. (N3)
+
+Dependency ordering is now Phase 6 first (corpus expansion + audit + retraining) → Phase 5 (forecaster eval on the expanded corpus + Variant C + alternatives) → Phase 7 (project document + submission package). The "Next three actions" list above will be replaced when the implementation plan lands.
