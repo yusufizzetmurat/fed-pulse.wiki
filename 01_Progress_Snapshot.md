@@ -137,11 +137,11 @@ Headline: time-decay (Variant A) is real and learnable; chunk-attention (Variant
 
 Final-submission anchor moved to 2026-06-05 (was 2026-05-17). Open work for the extended scope is tracked in `05_Project_Plan.md` and `06_Deep_Learning_Roadmap.md`, and in the roadmap issue #12. Headline additions:
 
-- LLM-as-judge augmentation of pseudo-labelling: independent second annotator (Gemini 2.5 Pro on the free tier), three gating policies (confidence-only, teacher–judge conjunction, judge-only), Cohen's κ inter-annotator agreement reporting on the 100-row audit set. (N2, `06 §2.5`)
-- Variant C — LLM embeddings as forecaster text feature, alongside the existing Variant A (time-decay sentiment) and Variant B (FinBERT chunk-attention pooler). Default embedding source: Gemini `text-embedding-004`, free tier. (N6, `06 §1.7`)
-- Encoder fine-tune battery extended to 5–6 encoders, now including `gtfintechlab/FOMC-RoBERTa` (access granted 2026-05-05) and `distilbert-base-uncased`. (N8)
-- LangSmith as the evaluation observability layer for all LLM-based work — judge inference, zero-shot baseline rerun, embedding-API precompute. (N7, `06 §2.6`)
-- Source-type stratified analysis on the expanded fine-tune batch. Tests whether the FOMC-pretrained encoder generalises from minutes/statements to chair speeches, testimony, press conferences, and Beige Book. (N5)
-- Stronger LLM zero-shot baseline rerun replacing the Phase-4 Qwen-3B 0.229 lower-bound, using the same Gemini model that serves as judge. One model, two uses. (N3)
+- LLM-as-judge augmentation of pseudo-labelling: independent second annotator (Gemini 2.5 Pro on the free tier), three gating policies (confidence-only, teacher–judge conjunction, judge-only), Cohen's κ inter-annotator agreement reporting on the 100-row audit set. (#37, `06 §2.5`)
+- Variant C — LLM embeddings as forecaster text feature, alongside the existing Variant A (time-decay sentiment) and Variant B (FinBERT chunk-attention pooler). Default embedding source: Gemini `text-embedding-004`, free tier. (#41, `06 §1.7`)
+- Encoder fine-tune battery extended to 5–6 encoders, now including `gtfintechlab/FOMC-RoBERTa` (access granted 2026-05-05) and `distilbert-base-uncased`. (#43)
+- LangSmith as the evaluation observability layer for all LLM-based work — judge inference, zero-shot baseline rerun, embedding-API precompute. (#42, `06 §2.6`)
+- Source-type stratified analysis on the expanded fine-tune batch. Tests whether the FOMC-pretrained encoder generalises from minutes/statements to chair speeches, testimony, press conferences, and Beige Book. (#40)
+- Stronger LLM zero-shot baseline rerun replacing the Phase-4 Qwen-3B 0.229 lower-bound, using the same Gemini model that serves as judge. One model, two uses. (#38)
 
 Dependency ordering is now Phase 6 first (corpus expansion + audit + retraining) → Phase 5 (forecaster eval on the expanded corpus + Variant C + alternatives) → Phase 7 (project document + submission package). The "Next three actions" list above will be replaced when the implementation plan lands.

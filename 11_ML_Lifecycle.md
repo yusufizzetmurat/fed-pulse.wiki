@@ -126,21 +126,21 @@ flowchart TB
 
 ## Where each work item plugs in
 
-- N1 — `source_type` schema → step 2.
+- #36 — `source_type` schema → step 2.
 - #31 — pseudo-labelling pipeline → step 3, teacher arm.
-- N2 — LLM-as-judge → step 3, judge arm and gating policies.
-- N7 — LangSmith → step 7, instruments steps 3, 5 (Variant C precompute), 6 (LLM zero-shot).
+- #37 — LLM-as-judge → step 3, judge arm and gating policies.
+- #42 — LangSmith → step 7, instruments steps 3, 5 (Variant C precompute), 6 (LLM zero-shot).
 - #32 — Fed-adjacent ingestion → step 1 with new sources, step 2 with new `source_type` values.
-- N8 — encoder battery → step 5, fine-tune branch.
+- #43 — encoder battery → step 5, fine-tune branch.
 - #33 — domain-adaptive pretraining → step 4, optional branch.
-- N6 — Variant C → step 5, forecaster branch.
+- #41 — Variant C → step 5, forecaster branch.
 - #26 — forecaster alternatives (GRU / TCN / Transformer) → step 5, forecaster branch.
-- N4 — Variant B re-run on the expanded corpus → step 5, forecaster branch.
+- #39 — Variant B re-run on the expanded corpus → step 5, forecaster branch.
 - #27 — regime-stratified eval → step 6.
 - #28 — calibration and λ sweep → step 6.
 - #29 — forecaster holdout → step 6.
-- N5 — source-type stratified analysis → step 6, depends on N1 and N8.
-- N3 — stronger LLM zero-shot baseline → step 6, second use of the judge model from step 3.
+- #40 — source-type stratified analysis → step 6, depends on #36 and #43.
+- #38 — stronger LLM zero-shot baseline → step 6, second use of the judge model from step 3.
 
 ## Reference
 

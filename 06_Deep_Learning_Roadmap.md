@@ -84,7 +84,7 @@ with `λ > 0`. Two variants are in scope:
 
 ## 1.7 Variant C: LLM embeddings as forecaster text feature  `[Phase 5]`
 
-Maps to FR-23, FR-31, Phase 5 (issue N6).
+Maps to FR-23, FR-31, Phase 5 (issue #41).
 
 ### 1.7.1 Problem
 
@@ -173,7 +173,7 @@ Before the pseudo corpus enters any training package, manually label 100 pseudo 
 
 ## 2.5 LLM-as-judge for pseudo-labelling  `[Phase 6]`
 
-Maps to FR-25, Phase 6 (issue N2).
+Maps to FR-25, Phase 6 (issue #37).
 
 ### 2.5.1 Why a judge
 
@@ -224,7 +224,7 @@ The §2.1–§2.3 pipeline ships teacher-only pseudo-labelling with a 100-row hu
 
 ## 2.6 LangSmith evaluation infrastructure  `[Phase 6]`
 
-Maps to Phase 6 (issue N7).
+Maps to Phase 6 (issue #42).
 
 ### 2.6.1 Why an eval layer
 
@@ -363,14 +363,14 @@ Phase 6 pseudo-labelling is now the highest-ROI move: lifting the labelled corpu
 
 Final-submission anchor moved to 2026-06-05. The extension opens the following workstreams, all linked from issue #12:
 
-- **N1**: `source_type` schema across the data pipeline. Prerequisite for #32.
-- **N2**: LLM-as-judge for pseudo-labelling. See §2.5 above.
-- **N3**: stronger LLM zero-shot baseline rerun. Replaces the conservative Qwen-3B Phase-4 result with a Gemini 2.5 Pro run on the official seed set.
-- **N4**: Variant B chunk-attention re-run on the post-expansion corpus. Decisive test of the data-starvation hypothesis from §1.0.
-- **N5**: source-type stratified analysis on the expanded fine-tune batch.
-- **N6**: Variant C — LLM embeddings as forecaster text feature. See §1.7 above.
-- **N7**: LangSmith evaluation infrastructure. See §2.6 above.
-- **N8**: encoder fine-tune battery extended to 5–6 encoders, including `gtfintechlab/FOMC-RoBERTa` (access granted 2026-05-05).
+- **#36**: `source_type` schema across the data pipeline. Prerequisite for #32.
+- **#37**: LLM-as-judge for pseudo-labelling. See §2.5 above.
+- **#38**: stronger LLM zero-shot baseline rerun. Replaces the conservative Qwen-3B Phase-4 result with a Gemini 2.5 Pro run on the official seed set.
+- **#39**: Variant B chunk-attention re-run on the post-expansion corpus. Decisive test of the data-starvation hypothesis from §1.0.
+- **#40**: source-type stratified analysis on the expanded fine-tune batch.
+- **#41**: Variant C — LLM embeddings as forecaster text feature. See §1.7 above.
+- **#42**: LangSmith evaluation infrastructure. See §2.6 above.
+- **#43**: encoder fine-tune battery extended to 5–6 encoders, including `gtfintechlab/FOMC-RoBERTa` (access granted 2026-05-05).
 
 Phase 6 corpus expansion is now first in the dependency order so that Phase 5 retraining and evaluation runs on the post-expansion corpus.
 
