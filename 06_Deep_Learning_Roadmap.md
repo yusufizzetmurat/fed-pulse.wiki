@@ -171,7 +171,7 @@ Before the pseudo corpus enters any training package, manually label 100 pseudo 
 2. Extend `training_package_builder` to propagate `label_origin` into the quality report.
 3. Audit sheet template under `docs/pseudo-label-audit-template.md`.
 
-## 2.5 LLM-as-judge for pseudo-labelling  `[Phase 6]`
+## 2.5 LLM-as-judge for pseudo-labelling  `[Done — 2026-05-05, 10-row smoke; 43-row production pending free-tier RPM]`
 
 Maps to FR-25, Phase 6 (issue #37).
 
@@ -222,7 +222,22 @@ The §2.1–§2.3 pipeline ships teacher-only pseudo-labelling with a 100-row hu
 - Free-tier rate limits during the full-corpus pass. Mitigation: batch with back-off; the pass is one-shot offline work.
 - Vendor specificity. Mitigation: the module is configurable; a second judge can be swapped in for a robustness check.
 
-## 2.6 LangSmith evaluation infrastructure  `[Phase 6]`
+### 2.5.7 Smoke outcome (2026-05-05)
+
+10-row live smoke against the post-Plan-3 pseudo set with `gemini-2.5-flash` (the default `gemini-2.5-pro` had hit the Google Cloud project's daily free-tier quota; `judge_model_id` records which model ran). Headline numbers:
+
+- Judge–teacher disagreement: 3/10 (30%). Confidence range 0.90–0.99, mean ~0.95. Zero parse failures.
+- Policy sweep at τ ∈ {0.75, 0.85, 0.95}:
+  - τ=0.75: `confidence_only` 10/10, `confidence_and_judge` 7/10 (3 disagreement rows drop), `judge_only` 10/10.
+  - τ=0.85: `confidence_only` 0, `confidence_and_judge` 0 (teacher confidence ceiling <0.85, matches the Plan-3 finding), `judge_only` 10/10.
+  - τ=0.95: same as τ=0.85.
+- Audit set (`audit_set.csv` + `audit_set.jsonl`, 10 rows) written and ready for offline human labelling.
+
+Two follow-ups:
+1. **Production run on the full 43-row pseudo set** is gated on Gemini free-tier rate limits (2 req/min for `gemini-2.5-flash`). Either enable billing on the Google Cloud project or add a configurable `--request-interval-seconds` flag to `app.data.llm_judge` plus exponential backoff. Tracked separately.
+2. **Audit-precision gate** (`≥0.90` teacher precision per `benchmark-policy.md`) cannot fire until the human pass on `audit_set.csv` is complete. When done, save the filled rows as `audit_set_filled.jsonl` and re-run the judge — `audit_metrics.json` materialises with teacher / judge accuracy, three Cohen's κ scores, and per-class precision tables.
+
+## 2.6 LangSmith evaluation infrastructure  `[Partial — 2026-05-05, judge call site traced; #38 zero-shot rerun and #41 Variant C precompute will extend coverage]`
 
 Maps to Phase 6 (issue #42).
 
@@ -260,6 +275,10 @@ The output goes into the project appendix as exported tables.
 
 - Free-tier limits on number of traces. Mitigation: 10k judge calls × small token counts is well within the free tier as of the planning date.
 - Vendor lock-in. Mitigation: traces and evaluation datasets are exported to local artefacts; the LangSmith project is a viewer over portable JSON.
+
+### 2.6.5 Smoke outcome (2026-05-05)
+
+`@traced("gemini.score_passage")` lit up under project `fed-pulse-eval` during the 10-row judge smoke (silent on success — no error output from the container). The decorator becomes a no-op when `LANGSMITH_API_KEY` is unset, so unit tests run without credentials. Wider integration (audit dataset upload, auto-evaluators, annotation queue) lands when the zero-shot baseline rerun (#38) and Variant C precompute (#41) need it.
 
 ---
 
