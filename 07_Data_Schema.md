@@ -28,6 +28,7 @@ erDiagram
         string doc_id PK
         string source
         string document_type
+        string source_type
         text   text
         date   published_date
         date   meeting_date
