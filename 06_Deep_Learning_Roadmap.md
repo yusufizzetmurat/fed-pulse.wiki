@@ -82,7 +82,7 @@ with `λ > 0`. Two variants are in scope:
 
 ---
 
-## 1.7 Variant C: LLM embeddings as forecaster text feature  `[Phase 5]`
+## 1.7 Variant C: LLM embeddings as forecaster text feature  `[Done — 2026-05-05, 5-epoch smoke; production 8-cell ablation pending]`
 
 Maps to FR-23, FR-31, Phase 5 (issue #41).
 
@@ -122,7 +122,21 @@ Three things become reportable that Variant B alone cannot answer:
 - Bias inheritance from the embedding model. Mitigation: report Variant C per-class behaviour alongside Variant B for symmetry.
 - LangSmith dependency for tracing the embedding calls (see §2.6).
 
-### 1.7.6 Evidence needed in the project
+### 1.7.6 Smoke outcome (2026-05-05)
+
+20-document live precompute via `gemini-embedding-001` (3072-dim, free tier on the gemini API; `text-embedding-004` returned 404 with the current `google-genai` SDK). Single Variant C ablation cell on fold-2 train (2,116 tuples) → fold-2 val (167 tuples), 5 epochs, seed 11:
+
+| Variant | A | B | C | combined_rmse | close_rmse | vol_rmse |
+| --- | --- | --- | --- | --- | --- | --- |
+| variant_c_only | off | off | on | 0.0700 | 0.0979 | 0.0154 |
+
+Numbers are NOT comparable to the Plan-4 200-epoch Variant A (combined_rmse 0.00090) or Variant B (0.15045) results — this is a 5-epoch smoke that just confirms the cell trains end-to-end. The full 6-cell × 200-epoch ablation runs as a workflow operation.
+
+Two ablation bugs surfaced and were fixed in commit `71d2e41`: `_build_dataset` hardcoded the LLM zero-fill to 768-dim regardless of the active embedding model (3072 for gemini-embedding-001), and `_heatmap_samples` always read chunk embeddings even for Variant C. Both threaded through `llm_embedding_size` / `use_llm_embeddings` correctly now.
+
+The grid is 6 cells, not 8: `ForecasterModel` raises `ValueError` if both `use_chunk_attention` and `use_llm_embeddings` are set, since they share the same LSTM input slot. So `B+C` and `A+B+C` are structurally excluded.
+
+### 1.7.7 Evidence needed in the project
 
 - Table: combined RMSE and directional accuracy for the eight ablation cells.
 - Figure: attention heatmap for 2–3 representative documents under Variant C.
