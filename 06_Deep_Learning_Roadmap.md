@@ -285,6 +285,32 @@ Two follow-ups:
 1. **Production run on the full 43-row pseudo set** is gated on Gemini free-tier rate limits (2 req/min for `gemini-2.5-flash`). Either enable billing on the Google Cloud project or add a configurable `--request-interval-seconds` flag to `app.data.llm_judge` plus exponential backoff. Tracked separately.
 2. **Audit-precision gate** (`≥0.90` teacher precision per `benchmark-policy.md`) cannot fire until the human pass on `audit_set.csv` is complete. When done, save the filled rows as `audit_set_filled.jsonl` and re-run the judge — `audit_metrics.json` materialises with teacher / judge accuracy, three Cohen's κ scores, and per-class precision tables.
 
+### 2.5.8 Audit outcome (2026-05-05, closes #31)
+
+10-row human audit completed against the Plan-3 pseudo set (τ=0.75 on the existing scraped FOMC minutes). Numbers:
+
+| Metric | Value |
+| --- | --- |
+| audit_size | 10 |
+| teacher_accuracy | 0.30 |
+| judge_accuracy | 0.60 |
+| Cohen's κ (teacher, human) | 0.00 |
+| Cohen's κ (judge, human) | 0.344 |
+| Cohen's κ (teacher, judge) | 0.00 |
+| Teacher precision (hawkish / dovish / neutral) | 0.30 / 0.00 / 0.00 |
+| Judge precision (hawkish / dovish / neutral) | 0.43 / **1.00** / 0.00 |
+
+**Audit gate (`≥0.90` teacher precision per `benchmark-policy.md`) FAILS DECISIVELY at 0.30**. Pseudo-labels from this teacher cannot enter any published training package without a structural fix.
+
+**Why the teacher fails:** FinBERT-FOMC seed 71 was fine-tuned on per-sentence Trillion Dollar Words labels but is being applied here to whole FOMC minutes documents (60–100k characters). The transformers pipeline truncates at ≈256–512 tokens, so the teacher only sees the boilerplate intro / data-series listings / inflation mentions — never the substantive Committee Policy Action section. It collapses to "hawkish" on inflation-keyword surface features. The label distribution on the audit set is teacher-{10 hawkish, 0 dovish, 0 neutral}, vs human-{3 hawkish, 6 dovish, 1 neutral}, vs judge-{7 hawkish, 3 dovish, 0 neutral}.
+
+**Structural fixes for follow-on work:**
+1. Fine-tune the teacher on per-document labels (e.g. one label per minutes from manual or semi-automated curation), not per-sentence Trillion Dollar Words labels.
+2. Chunk-aggregation: score each chunk, then aggregate (max-pool / mean / classifier-on-top) into a document label. The chunk_embedding_store from Plan 4 already produces the per-chunk artefacts.
+3. Use the Gemini judge alone for pseudo-labels under the `judge_only` gating policy. The judge has perfect precision on `dovish` (1.00) and fair κ-agreement (0.344) with human. This is the most pragmatic immediate path.
+
+**Methodological caveat** worth flagging in the discussion chapter: the audit's gold labels follow the *signal-based* FOMC sentiment convention (Trillion Dollar Words / Shah et al. 2023) — classify the *language of policy direction*. A *real-rate-based* framework (nominal rate minus expected inflation) is academically defensible and would systematically shift labels in 2021-2022: under that framework every meeting in this window is progressively more dovish as the Fed sat still while inflation surged from 1.4% to 8.5% (real rate from -1.3% to -8.1% over 14 months). The project adopts the signal convention for compatibility with the Trillion Dollar Words pretrained models; the real-rate angle is an open methodology dimension noted as future work.
+
 ## 2.6 LangSmith evaluation infrastructure  `[Partial — 2026-05-05, judge call site traced; #38 zero-shot rerun and #41 Variant C precompute will extend coverage]`
 
 Maps to Phase 6 (issue #42).
