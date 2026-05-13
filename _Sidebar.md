@@ -20,5 +20,8 @@
 **Decisions**
 - [Architecture Decision Records](12_Architecture_Decision_Records)
 
+**Research artefacts**
+- [External Corpora Inventory](13_External_Corpora_Inventory)
+
 **References**
 - [Bibliography](10_References_and_Citations)
