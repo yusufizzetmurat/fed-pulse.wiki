@@ -17,5 +17,8 @@
 - [Test Plan](08_Test_and_Verification_Plan)
 - [Risk Register](09_Risk_Register)
 
+**Decisions**
+- [Architecture Decision Records](12_Architecture_Decision_Records)
+
 **References**
 - [Bibliography](10_References_and_Citations)
