@@ -1,12 +1,16 @@
 # External corpora inventory
 
-_Probed: 2026-05-13. Re-probed and partly downloaded: 2026-05-14._
+_Probed: 2026-05-13. Re-probed and partly downloaded: 2026-05-14. Hub-wide rescan: 2026-05-15._
 
 Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion pending · ✗ access blocked (URL dead or login wall) · ⊘ probed and abandoned (publication ships methodology only, no data series) · ? not yet probed.
 
 | Status | Name | Kind | Axes covered | Rows | License | URL |
 | --- | --- | --- | --- | --- | --- | --- |
 | ✓ | FOMC Communication (Trillion Dollar Words) | hf_dataset | stance | 2,476 sentences (2,421 after dedup) | cc-by-nc-4.0 | [link](https://huggingface.co/datasets/gtfintechlab/fomc_communication) |
+| ✓ | gtfintechlab/federal_reserve_system | hf_dataset | stance, time (forward-looking), certainty | 3,000 sentences | research_only | [link](https://huggingface.co/datasets/gtfintechlab/federal_reserve_system) |
+| ? | gtfintechlab cross-bank pool (ECB / BoJ / BoE / BoC / RBA / PBOC / etc.) | hf_dataset | stance, time, certainty | 3,000 sentences each, ~30 banks | research_only | [link](https://huggingface.co/gtfintechlab) |
+| ? | samchain/BIS_speeches_97_23_MLM | hf_dataset | continued-pretraining substrate (NSP+MLM ready) | 909,877 sentence-pair rows | unknown | [link](https://huggingface.co/datasets/samchain/BIS_speeches_97_23_MLM) |
+| ? | alea-institute/kl3m-data-dotgov-www.federalreserve.gov | hf_dataset | full federalreserve.gov scrape (statements, minutes, speeches, FEDS papers, Beige Books) | 169,279 rows / 3.15 GB | check on Hub | [link](https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov) |
 | ✓ | Op-Fed (Keith et al. 2025) | github_repo | stance, opinion, monetary-policy | 1,044 sentences (159 stance-labelled) | mit | [link](https://github.com/kakeith/op-fed) |
 | ✓ | Gürkaynak–Sack–Swanson (GSS) factor decomposition | paper_replication | factor | 138 FOMC meetings (1990-02-08 to 2004-12-14); 60 with explanatory statements | research_only | IJCB 2005 data appendix PDF (manual download) |
 | ⬇ | Financial PhraseBank | hf_dataset | sentiment (positive/negative/neutral on company news, NOT FOMC) | 4,846 / 4,217 / 3,453 / 2,264 sentences across four agreement thresholds | cc-by-nc-sa-3.0 | [link](https://huggingface.co/datasets/takala/financial_phrasebank) |
@@ -28,6 +32,46 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Axes covered:** stance
 - **Notes:** Primary labelled source; already ingested under the TDW alias.
 - **Last-modified:** 2024-12-16T23:55:12.000Z
+
+### gtfintechlab/federal_reserve_system
+
+- **Kind:** hf_dataset
+- **Status:** ingestion-ready 2026-05-15. Loader lives in `backend/app/data/ingest_sources.py::_iter_gtfintechlab_federal_reserve_records`; enabled via `python -m app.data.ingest_sources --include-gtfintechlab-fed` (or `--all-sources`).
+- **URL:** https://huggingface.co/datasets/gtfintechlab/federal_reserve_system
+- **Citation:** Shah et al. (gtfintechlab, 2024). Same annotation team as Trillion Dollar Words; extends the FOMC sentence corpus to multi-axis labels.
+- **Schema:** `sentences, stance_label, time_label, certain_label, year`. Stance maps directly to canonical hawkish/dovish/neutral. `time_label` (forward-looking vs not) and `certain_label` (certain vs uncertain) populate `multi_axis_extras` for downstream temporal-certainty heads.
+- **Configs:** two configs on the Hub repo (`5768`, `78516`). The loader iterates both plus every split (train/test/val) and dedupes by `text_hash`. First-seen split wins in collisions.
+- **Provenance:** peer_reviewed.
+- **Notes:** more than doubles the labelled-sentence pool (was 2,421 TDW rows; this adds ~3,000 sentences with two additional axes). Some TDW overlap is likely; dedup catches exact text matches but near-duplicates between the two datasets are not currently filtered.
+
+### gtfintechlab cross-bank pool
+
+- **Kind:** hf_dataset (~30 sibling datasets under the gtfintechlab org)
+- **Status:** inventoried 2026-05-15, **loaders pending** (sprint 1C). Examples: `gtfintechlab/european_central_bank`, `gtfintechlab/bank_of_japan`, `gtfintechlab/bank_of_england`, `gtfintechlab/bank_of_canada`, `gtfintechlab/reserve_bank_of_australia`, `gtfintechlab/peoples_bank_of_china`, `gtfintechlab/swiss_national_bank`, `gtfintechlab/reserve_bank_of_india`, `gtfintechlab/bank_of_mexico`, `gtfintechlab/central_reserve_bank_of_peru`, etc.
+- **Schema:** identical to `federal_reserve_system` (sentences + stance + time + certain + year). Each dataset has 3,000 rows.
+- **Total:** ~90,000 multi-axis sentences across 30 central banks under one annotation protocol.
+- **Intended use:** held-out cross-bank generalization study — train FOMC-only on `federal_reserve_system` ∪ TDW, evaluate zero-shot on the other banks to test whether monetary-policy stance recognition transfers. Tag `provenance="peer_reviewed_cross_bank"` so they don't contaminate the FOMC headline training pool.
+- **Loader pattern:** the federal_reserve_system loader is parameter-ready; the cross-bank loader just enumerates a fixed list of `(bank_key, hf_id)` tuples and routes each through the same path.
+
+### samchain/BIS_speeches_97_23_MLM
+
+- **Kind:** hf_dataset
+- **Status:** inventoried 2026-05-15, **continued-pretraining ingestion pending** (sprint 1B).
+- **URL:** https://huggingface.co/datasets/samchain/BIS_speeches_97_23_MLM
+- **Schema:** NSP-formatted pairs `sequenceA, sequenceB, next_sentence_label`. Pre-chunked, pre-tokenized for MLM+NSP continued pretraining.
+- **Size:** 909,877 rows / 365 MB. The MLM-substrate ceiling jumps from the previous 5.8M tokens (44 local docs) to ~365M tokens of central-bank-speech language. Closes the corpus-scale gap with Araci's original FinBERT substrate (4.9B tokens) within ~2 orders of magnitude.
+- **Intended use:** primary substrate for the FinBERT-FedAdjacent continued-pretraining run. Replaces the document-level JSON loader currently in `continued_pretraining.py`.
+
+### alea-institute/kl3m-data-dotgov-www.federalreserve.gov
+
+- **Kind:** hf_dataset (web-scrape archive)
+- **Status:** inventoried 2026-05-15, **filtered subset pending** (sprint 1D).
+- **URL:** https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov
+- **Size:** 169,279 rows / 3.15 GB. ~1B tokens of raw federalreserve.gov text.
+- **Coverage:** the full federalreserve.gov website (statements, minutes, press conferences, speeches, FEDS papers, Beige Books, regional research, FAQ pages, archived content).
+- **Intended use:**
+  1. **Credibility module** (Phase 4.4): filter rows whose URL matches `/monetarypolicy/fomc*` to assemble the full FOMC-statement archive (1994-present, ~250 statements). This closes the §4.4 corpus-richness blocker.
+  2. **Auxiliary continued-pretraining substrate**: the non-FOMC slices (FEDS papers, governor speeches at scale) can supplement the BIS speeches corpus.
 
 ### Op-Fed (Keith et al. 2025)
 
