@@ -260,3 +260,5 @@ Eleven more PRs landed between the 2026-05-14 morning snapshot and the close of 
 | Frontend `/history` drill-in | flat list, no detail page | `/history/[id]` + clickable rows + Compare deep-link |
 | Frontend run comparison | not started | `/compare?a=&b=` with Δ summary card |
 | XAI panel empty-state | disappeared silently | renders an explicit placeholder card |
+
+**Audit pipeline rerun artefacts landed (post-merge).** The chunk-aggregated teacher × judge pass produced a 91-row `data/artifacts/pseudo_label_audits/audit_set.csv` and `policy_sweep.json` (see §2.5.8 of `06_Deep_Learning_Roadmap.md` for the per-threshold kept/dropped counts). `audit_metrics.json` still reports the May 5 10-row numbers because `audit_set_filled.jsonl` is unchanged — the 91-row audit re-run is gated on a human gold-label pass over the new CSV. Three gate paths remain open (kill LLM-as-judge teacher, drop neutral class for binary retrain, proceed with `confidence_and_judge` 59-row set); the decision waits on the row-level review.

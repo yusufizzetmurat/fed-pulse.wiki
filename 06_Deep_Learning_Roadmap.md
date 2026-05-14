@@ -336,6 +336,26 @@ Two follow-ups:
 
 **Methodological caveat** worth flagging in the discussion chapter: the audit's gold labels follow the *signal-based* FOMC sentiment convention (Trillion Dollar Words / Shah et al. 2023) — classify the *language of policy direction*. A *real-rate-based* framework (nominal rate minus expected inflation) is academically defensible and would systematically shift labels in 2021-2022: under that framework every meeting in this window is progressively more dovish as the Fed sat still while inflation surged from 1.4% to 8.5% (real rate from -1.3% to -8.1% over 14 months). The project adopts the signal convention for compatibility with the Trillion Dollar Words pretrained models; the real-rate angle is an open methodology dimension noted as future work.
 
+**Pipeline rerun outcome (2026-05-14 evening).** Structural fixes #2 (chunk-aggregation) and #3 (judge-only confirmation) above produced the first chunk-aggregated + judge-scored audit set against the 92-row scraped corpus. `data/artifacts/pseudo_label_audits/policy_sweep.json` at three confidence thresholds:
+
+| τ | confidence_only | confidence_and_judge | judge_only |
+| --- | --- | --- | --- |
+| 0.75 | 91 kept (10 dovish / 53 neutral / 28 hawkish) | 59 kept (8 / 33 / 18) | 91 kept (10 / 53 / 28) |
+| 0.85 | 91 kept (10 / 53 / 28) | 59 kept (8 / 33 / 18) | 91 kept (10 / 53 / 28) |
+| 0.95 | 85 kept (7 / 53 / 25) | 56 kept (5 / 33 / 18) | 91 kept (10 / 53 / 28) |
+
+The `confidence_and_judge` policy drops 32 of 91 rows (35%) where the chunk-aggregated teacher and the Gemini judge disagree on the document-level label — a useful disagreement signal, because the May 5 doc-truncated teacher was collapsed onto "hawkish" for every row, so any 91-row judge disagreement rate above zero confirms the chunk aggregation is no longer reading only the boilerplate intro. The neutral-heavy mix (53/91 ≈ 58%) reflects the corpus's actual skew toward holding-pattern meeting language, not a class-remap bias (the TDW canonical class integers were re-verified post #126).
+
+**Audit re-run is gated on human re-labeling of `data/artifacts/pseudo_label_audits/audit_set.csv` (91 rows + header).** The May 5 `audit_set_filled.jsonl` (10 rows) is still the only gold file on disk, so `audit_metrics.json` continues to report the original 10-row numbers from §2.5.8 above. Once a human gold pass is filled into a new `audit_set_filled.jsonl` covering the 91 rows, re-running `make pseudo-labels-audit-metrics-judge` materialises updated teacher / judge accuracy, three Cohen's κ scores, and per-class precision tables. Wilson-95% CI on 91 is ±0.10 vs ±0.30 on 10 — the original audit's confidence interval was wider than its precision gate (`≥0.90`), which is what made the May 5 decision unreliable and motivated the 100-row resample in the first place.
+
+**Gate decision deferred.** Three paths remain on the table after the row-level review of `audit_set.csv`:
+
+1. **Kill the LLM-as-judge teacher entirely.** Record as a negative result and lean on the external corpora pipeline (TDW + Op-Fed + GSS adapters) for labelled volume. Cleanest defense story if the 91-row judge precision lands below the 0.90 gate.
+2. **Drop the neutral class and retrain binary hawk-vs-dove.** Recovers the high-precision dovish class (1.00 in the May 5 10-row pass) at the cost of an interpretability axis. Risky if the 91-row neutral precision lands above the May 5 zero — that would be the wrong class to drop.
+3. **Proceed with `confidence_and_judge` on the 59-row tighter set.** Treats the 32-row teacher/judge disagreement as the de-facto filter. Only viable if the 91-row human-judge agreement (Cohen's κ_{judge,human}) clears the 0.6 threshold conventionally required for ML training labels.
+
+The choice is held until the human pass on `audit_set.csv` completes. An ADR (`docs/adr/0006-llm-as-judge-pseudo-labeling.md`) is drafted but not yet committed — the decision section is filled in once the 91-row metrics land.
+
 ## 2.6 LangSmith evaluation infrastructure  `[Partial — 2026-05-05, judge call site traced; #38 zero-shot rerun and #41 Variant C precompute will extend coverage]`
 
 Maps to Phase 6 (issue #42).
