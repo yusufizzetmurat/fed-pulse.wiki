@@ -96,10 +96,12 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 ### Lucca–Trebbi communication index
 
 - **Kind:** paper_replication
-- **URL:** https://ftrebbi.com/research/lt.pdf (PDF only, 407 KB, downloaded 2026-05-14)
+- **URLs (both downloaded 2026-05-14):**
+  - https://ftrebbi.com/research/lt.pdf — main paper, 407 KB, SHA-256 `294e2dda…`
+  - https://ftrebbi.com/research/lt_Appendix.pdf — methodology appendix, 237 KB, SHA-256 `348119fb…`
 - **Citation:** Lucca, D., Trebbi, F. (2009). 'Measuring Central Bank Communication.' NY Fed Staff Report 357 / NBER w15367.
 - **Axes covered:** stance (continuous index, not categorical).
-- **Notes:** PDF downloaded under `data/external/lucca_trebbi/lt.pdf` (SHA-256 294e2dda…). The per-meeting index lives in Table A.1 of the paper (and in the journal supplement). Trebbi's homepage data page does not list this dataset (the page covers his other papers). Path forward: extract Table A.1 to `lt_index.csv` with columns `{meeting_date: YYYY-MM-DD, hawkish_dovish_index: float}`. The ingestion adapter `_iter_lucca_trebbi_records` in `backend/app/data/ingest_sources.py` reads that CSV and bins `|score| ≥ 0.5` to hawkish/dovish; smaller magnitudes stay un-categorical-but-numerically-anchored on `multi_axis_extras`. Once `lt_index.csv` lands, run `python -m app.data.ingest_sources --include-lucca-trebbi`.
+- **Notes after PDF extraction pass (2026-05-14):** the per-meeting hawkish-dovish index is NOT published as a numerical table in either PDF. The main paper shows GSOe / GSOh / FSOe / FSOh only as Figures 1-3 on pages 30-31 (plotted lines, no underlying data). The appendix is methodology only — chunking pipeline (pages 4-9), antonymy lists (Table 4, page 10), and a single worked example (Table 3, page 9). A pdfplumber sweep across both PDFs returns 0 data tables. Path forward: either (a) email David O. Lucca (NY Fed Research) and Francesco Trebbi (UBC) for the underlying FSOe / FSOh per-meeting CSV; (b) replicate the methodology against the Factiva corpus following the appendix recipe (a separate research project, not a 1-day adapter); or (c) accept LT as unavailable. The ingestion adapter `_iter_lucca_trebbi_records` is already wired and reads `data/external/lucca_trebbi/lt_index.csv` once that file lands.
 
 ### Shapiro–Wilson FOMC tone series
 
