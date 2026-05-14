@@ -2,6 +2,7 @@
 
 **Start here**
 - [Home](Home)
+- [Pipelines at a Glance](14_Pipelines_at_a_Glance)
 - [Progress Snapshot](01_Progress_Snapshot)
 - [Project Plan](05_Project_Plan)
 - [DL Roadmap](06_Deep_Learning_Roadmap)
