@@ -153,3 +153,20 @@ Pseudo-labels are not used as fine-tune targets anywhere in the v2 architecture.
 ### Why this is recorded
 
 This decision reverses a previously approved design that consumed two PRs and ~2k lines. Recording it as an ADR makes the reasoning durable for thesis defence and prevents a future contributor from re-introducing pseudo-labels under the same justification.
+
+### Post-decision confirmation (2026-05-14)
+
+The May 13 decision rested on the truncation-collapsed teacher producing κ=0.00. After PR #120 landed a chunk-aggregated teacher and PR #129/#130 made the LLM-judge pass resilient enough to run end-to-end, a follow-up audit re-ran the pipeline against the 92-row scraped corpus. The headline metrics (10-row human gold, May 5 labels) are in §2.5.8 of `06_Deep_Learning_Roadmap.md`:
+
+| Metric | Value |
+| --- | --- |
+| judge_accuracy | 0.60 |
+| Cohen's κ (judge, human) | 0.344 |
+| Judge precision (hawkish / dovish / neutral) | 0.43 / 1.00 / 0.00 |
+| `policy_sweep.json` kept @ τ=0.75 | 91 confidence_only · 59 confidence_and_judge · 91 judge_only |
+
+The chunk-aggregated teacher recovered useful per-doc signal (no longer collapsed on "hawkish" for every row), but the judge itself fails systematically on the dovish-with-hawkish-forward-guidance subset (the 2021 June/July/September minutes where the dot-plot pivot is forward guidance while operative policy remains accommodative). All three of those rows were called hawkish by Gemini against human-gold dovish. The judge's `neutral` precision is structurally zero — it produced no neutral predictions on the 10-row gold set.
+
+κ=0.34 is "fair" on Landis-Koch; conventional ML-label threshold is ≥0.6 ("substantial"). The 91-row Wilson-95% CI would tighten the bound but cannot rescue the class-conditional failure pattern visible in the 10-row data. The decision stands.
+
+The 91-row `audit_set.csv` and `policy_sweep.json` remain on disk under `data/artifacts/pseudo_label_audits/` as the audit-trail evidence. Code under `app/data/llm_judge.py` stays in-tree so the finding is reproducible.
