@@ -8,7 +8,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 | --- | --- | --- | --- | --- | --- | --- |
 | ✓ | FOMC Communication (Trillion Dollar Words) | hf_dataset | stance | 2,476 sentences (2,421 after dedup) | cc-by-nc-4.0 | [link](https://huggingface.co/datasets/gtfintechlab/fomc_communication) |
 | ✓ | gtfintechlab/federal_reserve_system | hf_dataset | stance, time (forward-looking), certainty | 3,000 sentences | research_only | [link](https://huggingface.co/datasets/gtfintechlab/federal_reserve_system) |
-| ? | gtfintechlab cross-bank pool (ECB / BoJ / BoE / BoC / RBA / PBOC / etc.) | hf_dataset | stance, time, certainty | 3,000 sentences each, ~30 banks | research_only | [link](https://huggingface.co/gtfintechlab) |
+| ✓ | gtfintechlab cross-bank pool (ECB / BoJ / BoE / BoC / RBA — 5 banks ingested) | hf_dataset | stance, time, certainty | 3,000 sentences each (15,000 total); ~30 more banks available on the org | research_only | [link](https://huggingface.co/gtfintechlab) |
 | ? | samchain/BIS_speeches_97_23_MLM | hf_dataset | continued-pretraining substrate (NSP+MLM ready) | 909,877 sentence-pair rows | unknown | [link](https://huggingface.co/datasets/samchain/BIS_speeches_97_23_MLM) |
 | ⊘ | alea-institute/kl3m-data-dotgov-www.federalreserve.gov | hf_dataset | n/a | 169,279 rows / 3.15 GB | check on Hub | [link](https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov) — abandoned 2026-05-15: payload is pre-tokenized with a KL3M-specific tokenizer, no raw text field. Decoding would require their non-AutoTokenizer-compatible tokenizer (0-download HF artifacts), adding fragility for a corpus where `vtasca/fomc-statements-minutes` ships clean text. |
 | ✓ | vtasca/fomc-statements-minutes | hf_dataset | full FOMC statement + minutes archive (unlabelled, credibility-only) | 463 documents | check on Hub | [link](https://huggingface.co/datasets/vtasca/fomc-statements-minutes) |
@@ -48,11 +48,12 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 ### gtfintechlab cross-bank pool
 
 - **Kind:** hf_dataset (~30 sibling datasets under the gtfintechlab org)
-- **Status:** inventoried 2026-05-15, **loaders pending** (sprint 1C). Examples: `gtfintechlab/european_central_bank`, `gtfintechlab/bank_of_japan`, `gtfintechlab/bank_of_england`, `gtfintechlab/bank_of_canada`, `gtfintechlab/reserve_bank_of_australia`, `gtfintechlab/peoples_bank_of_china`, `gtfintechlab/swiss_national_bank`, `gtfintechlab/reserve_bank_of_india`, `gtfintechlab/bank_of_mexico`, `gtfintechlab/central_reserve_bank_of_peru`, etc.
-- **Schema:** identical to `federal_reserve_system` (sentences + stance + time + certain + year). Each dataset has 3,000 rows.
-- **Total:** ~90,000 multi-axis sentences across 30 central banks under one annotation protocol.
-- **Intended use:** held-out cross-bank generalization study — train FOMC-only on `federal_reserve_system` ∪ TDW, evaluate zero-shot on the other banks to test whether monetary-policy stance recognition transfers. Tag `provenance="peer_reviewed_cross_bank"` so they don't contaminate the FOMC headline training pool.
-- **Loader pattern:** the federal_reserve_system loader is parameter-ready; the cross-bank loader just enumerates a fixed list of `(bank_key, hf_id)` tuples and routes each through the same path.
+- **Status:** ingestion-ready 2026-05-15 for the five-bank pilot (ECB, BoJ, BoE, BoC, RBA). The remaining ~25 banks are inventoried but not yet routed through a loader.
+- **Loader:** `backend/app/data/ingest_sources.py::_iter_gtfintechlab_cross_bank_records` walks the `GTFINTECHLAB_CROSS_BANK_DATASETS` tuple of `(bank_key, hf_id, document_type)` triples and routes each through the generic `_iter_gtfintechlab_records(...)`. Enabled via `python -m app.data.ingest_sources --include-gtfintechlab-cross-bank`.
+- **Pilot banks:** `gtfintechlab/european_central_bank`, `gtfintechlab/bank_of_japan`, `gtfintechlab/bank_of_england`, `gtfintechlab/bank_of_canada`, `gtfintechlab/reserve_bank_of_australia` (3,000 sentences each = 15,000 multi-axis labels).
+- **Remaining inventory:** `gtfintechlab/peoples_bank_of_china`, `gtfintechlab/swiss_national_bank`, `gtfintechlab/reserve_bank_of_india`, `gtfintechlab/bank_of_mexico`, `gtfintechlab/central_reserve_bank_of_peru`, `central_bank_of_china_taiwan`, `bank_negara_malaysia`, `bank_of_thailand`, `central_bank_of_the_russian_federation`, `central_bank_of_brazil`, `bank_of_israel`, `central_bank_republic_of_turkey`, `bank_of_the_republic_colombia`, `central_bank_of_egypt`, `central_bank_of_chile`, `central_bank_of_the_philippines`, etc. — adding any of these is a one-line append to `GTFINTECHLAB_CROSS_BANK_DATASETS`.
+- **Schema:** identical to `federal_reserve_system` (sentences + stance + time + certain + year).
+- **Provenance:** `peer_reviewed_cross_bank` (new class, weight 0.0 in `data/schema/labels.yaml`). Cross-bank rows enter the source registry but are *excluded from the FOMC training loss* by sample_weight=0. The cross-CB evaluation harness (sprint 3) opts them in explicitly.
 
 ### samchain/BIS_speeches_97_23_MLM
 
