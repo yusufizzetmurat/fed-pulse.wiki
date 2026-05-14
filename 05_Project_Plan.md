@@ -128,6 +128,17 @@ A running list of things that will **not** be built for the project unless Phase
 
 Moving any of these into scope requires an updated exit criterion in the relevant phase.
 
+## 5.1 Status update (2026-05-14)
+
+Two PR batches landed on `dev` since the 2026-05-05 entry (#67–#71 on 2026-05-13 and #106–#110 on 2026-05-14). Net effect on the phase roadmap above:
+
+- **Phase 6 frontend track is foundation-complete.** Items 6.1, 6.2, 6.3, 6.4, 6.5 (keyword-salience baseline; Integrated-Gradients deferred), 6.7, 6.9, 6.10 (filters; compare page still pending), 6.12, 6.13 (watchlist landed; performance tracker deferred), 6.15 are live on `dev`. Items still to ship: 6.6 (counterfactual click-to-strike), 6.8 frontend label switch (backend already ships conformal bands), 6.10 compare page, 6.11 PDF/CSV export, 6.14 Lighthouse/a11y pass.
+- **Phase 5 prerequisites are in place.** The embedding adapter (4.1), conformal bands (4.9), block-bootstrap CIs (5.6), and credibility-features module (4.4 partial) all landed. What is still pending for Phase 5 closure: the GPU runs themselves — forecaster-alternatives production benchmark, Variant C 6-cell × 200-epoch ablation, regime-stratified eval slicer over the wf_fold_3 holdout, stronger LLM zero-shot rerun with Gemini 2.5 Pro, λ sensitivity sweep, calibration plot from `evaluation.calibration.coverage_curve`.
+- **Phase 6 corpus expansion is unchanged.** The 92-row scraped pool ships unlabeled (`label_origin="pseudo"` with empty `label`) in `data/raw/phase2/source_registry.jsonl`. The audit gate failed at teacher precision 0.30; three structural fixes are documented in §2.5.8 of `06_Deep_Learning_Roadmap.md` but none are implemented. The labelled corpus stays at 2,421 rows (Trillion Dollar Words / `hf_fomc_communication`) plus 9,696 unlabelled rows from `kaggle_fed_statements_minutes` + scraped Fed text, for a 12,117-row primary training package (`tp_ds_hf_kaggle_scraped_2026-05-04_v1.0_fv_sentiment_market_core_v1.0_epv1_v1.0`).
+- **Phase 7 SE hardening is partially complete.** structlog (7.7), Pydantic strict on `AnalyzeRequest` + frozen everywhere (7.8 partial), error middleware + audit log (7.13), RNG state in checkpoint (7.4 slice), lifespan classifier warmup (7.11 partial), and a first CI hygiene pass (7.14 partial) all landed. Still deferred: forecaster decomposition (7.1), phase-named module deletion (7.2), mypy strict on services (7.3), per-fold scaler + 2 pm ET cutoff (7.4 remainder), content-addressable training packages (7.5), multi-stage Dockerfile with pinned digests (7.6), Pandera at stage boundaries (7.9), Schemathesis + perf regression (7.10), arq worker for `real_train` (7.12), REPO_TOUR + flamegraph (7.15).
+
+Deadlines unchanged: Phase 6 2026-05-22, Phase 5 2026-05-29, project draft 2026-06-02, final submission 2026-06-05.
+
 ## 6. Open questions for the review checkpoint
 
 - Confirm which reporting holdout slice is the official one for the project (last fold of the expanding walk-forward, or a fixed calendar cutoff?).

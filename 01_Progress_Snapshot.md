@@ -1,6 +1,6 @@
-# Progress Snapshot: 2026-05-04
+# Progress Snapshot: 2026-05-14
 
-Reference commit: working tree on `dev`, post-Phase-4 closure (`backend/app/data/phase3_finetune_batch.py`, `phase4_attention_ablation.py`, `chunk_embedding_store.py`, `chunk_embedding_retrieval.py`, `embedding_comparator.py`, `llm_zero_shot_execution.py` and the Variant A/B forecaster integration).
+Reference commit: `b1c7996` on `dev` (post v2-foundation merge batches #67–#71 and #106–#110). The frontend cutover, history persistence, FOMC calendar, embedding adapter, conformal bands, structlog + middleware, document ingestion, credibility feature module, keyword-salience XAI, and CI hygiene scaffolding all land in this window. The headline v1 numbers (Variant A fold-3 holdout) are unchanged; v2 architecture is now foundation-complete and ready for the Phase 5 evaluation runs.
 
 ## What works end-to-end
 
@@ -115,8 +115,8 @@ Headline: time-decay (Variant A) is real and learnable; chunk-attention (Variant
 
 ## Upcoming milestones
 
-- Phase 6 (corpus expansion): pseudo-labelling, LLM-as-judge augmentation, Fed-adjacent ingestion, encoder battery extension, LangSmith eval infra, optional domain-adaptive pretraining. Deadline 2026-05-22.
-- Phase 5 (model expansion + robustness): forecaster alternatives, Variant C, regime-stratified eval, calibration + λ sweep, holdout evaluation, stronger LLM zero-shot baseline. Deadline 2026-05-29.
+- Phase 6 (corpus expansion + frontend product): foundation landed 2026-05-14 — see "Status update (2026-05-14)" below. Remaining items: corpus expansion past current 92-row scraped pool, decision on pseudo-label structural fix (audit failed at teacher-precision 0.30, three structural fixes proposed in §2.5.8 of `06_Deep_Learning_Roadmap.md`), counterfactual click-to-strike (#87), compare page (#84), PDF/CSV export (#88), Lighthouse pass (#92).
+- Phase 5 (model expansion + robustness): prerequisites in place — embedding adapter (#69), conformal bands (#70), credibility feature module (#109), text-channel flag (#69). Pending: forecaster-alternatives production benchmark, Variant C 6-cell × 200-epoch ablation, regime-stratified eval slicer, stronger LLM zero-shot rerun, λ sensitivity sweep.
 - First complete project draft for reviewer on 2026-06-02.
 - Final submission 2026-06-05.
 
@@ -161,3 +161,60 @@ Dependency ordering is now Phase 6 first (corpus expansion + audit + retraining)
 
 - **Audit completed (#31, closes)**: 10-row human audit on the Plan-3 pseudo set produced verdict numbers — teacher accuracy 0.30 (3/10), judge accuracy 0.60 (6/10), Cohen's κ (teacher, human) = 0.00 (the teacher is a degenerate one-class predictor on whole-document FOMC minutes — 10/10 hawkish), Cohen's κ (judge, human) = 0.344 (fair agreement), per-class judge precision: dovish **1.00**, hawkish 0.43, neutral 0.00. **The audit-precision gate (≥0.90 teacher precision per `benchmark-policy.md`) fails decisively at 0.30** — pseudo-labels from this teacher cannot enter a published training package. The structural cause is that the teacher was fine-tuned on per-sentence Trillion Dollar Words labels but is being applied to whole FOMC minutes (60–100k chars). The pipeline truncates at ≈256–512 tokens, so the teacher only sees the boilerplate intro and never the Committee Policy Action section. Per-document fine-tuning or chunk-aggregation is the structural fix; the judge is a viable alternative annotator (perfect precision on dovish; over-predicts hawkish but nonzero discrimination). Audit metrics live at `data/artifacts/pseudo_label_audits/audit_metrics.json`.
 - **Methodological note for the project document**: the audit's gold labels follow the *signal-based* FOMC sentiment convention (Trillion Dollar Words / Shah et al. 2023) — classify the language of policy direction. A *real-rate-based* framework (nominal rate minus expected inflation) is academically defensible and would systematically shift labels in 2021-2022: under that framework every meeting in the audit period is progressively more dovish (real rate falling from -1.3% in Jan 2021 to -8.1% in Mar 2022). The project adopts the signal convention to remain compatible with the Trillion Dollar Words pretrained models and the existing teacher; the real-rate angle is an open methodology dimension worth flagging in the discussion chapter as future work.
+
+## Status update (2026-05-14)
+
+Two PR batches of five PRs each landed on `dev` since the 2026-05-05 entry: the v2-foundation batch (#67–#71) on 2026-05-13 and the v2-extensions batch (#106–#110) on 2026-05-14. Together they take the project from "v1 reference numbers locked" to "v2 architecture foundation-complete; ready for Phase 5 evaluation runs". The v1 numerical regression in `tests/regression/test_plan13_variant_a.py` still passes within ±1e-4 of the seed-11 wf_fold_3 reference — none of these merges touched the trained-checkpoint behaviour.
+
+**Frontend cutover (#67).** Legacy `pages/index.js` retired to `/legacy`; new `/` redirects to `/analyze` on the shadcn shell. Multi-axis cards (stance / factor / certainty / topic), keyword-salience XAI panel, and credibility panel ship as fixture-driven scaffolds that auto-promote to real data when the API returns the v2 fields. Lazy-loaded via `next/dynamic` so the fixture module does not bundle into the default analyze chunk.
+
+**History persistence + FOMC calendar + watchlist (#68).** SQLAlchemy 2.0 + SQLite at `data/db/fed_pulse.db`; `AnalysisRun` / `AnalysisResult` tables; `_run_analyze` writes a row on success. `GET /history`, `GET /history/{id}`, `DELETE /history/{id}` with date / asset / horizon / stance filters. `GET /fomc/calendar` returns the hardcoded Federal Reserve schedule 2023–2026 (past 6 months + next 12 months). Frontend ships `/history`, `/calendar`, and a `WatchlistChips` localStorage helper on `/analyze`.
+
+**Embedding adapter + text-channel flag + ablation configs (#69).** `backend/app/models/embedding_adapter.py` replaces the `768→8` zero-init bottleneck with a `768→128` projection + LayerNorm + GELU (Phase 4.1). `ModelConfig.text_channel: Literal["scalar", "embeddings"]` defaults to `scalar` to preserve v1 numbers; `--text-channel=embeddings` flips the forward path. `configs/ablation_no_text.yaml` + `configs/ablation_calendar_only.yaml` + `backend/app/training/config_loader.py` wire ablation rows into `phase3_training_execution` via `--ablation-config`.
+
+**Conformal bands + bootstrap CIs (#70).** `backend/app/evaluation/conformal.py` ships split-conformal calibration with the Lei–Wasserman finite-sample correction; manifest persisted at `forecaster_best.conformal.json` next to the checkpoint. `_build_confidence_bands` uses conformal residuals when the manifest is present, else falls back to the existing `CONFIDENCE_Z_SCORE = 1.2816`. `ForecastSeriesResponse` gains `forecast_band_source` (`gaussian_z` | `conformal`) and `conformal_coverage` fields; frontend tolerates absence. `regime_aggregator.py` emits `ci_lo` / `ci_hi` columns via `evaluation.bootstrap.block_bootstrap_ci` (6-month blocks, 1000 resamples).
+
+**SE hardening (#71).** structlog with `run_id` `ContextVar` bound in `RunIdMiddleware` and inside `_run_real_train_job`. Every request and every training-job log line carries a stable id. `AnalyzeRequest` is `extra="forbid"`, `strict=True`, `frozen=True` (unknown fields → 422; wrong types → 422); response models stay `frozen=True` only to keep the OpenAPI snapshot stable. New `middleware/errors.py` maps `RequestValidationError` → 422, `ValueError` → 422, bare `Exception` → 500 with `{code, detail, run_id}`. Append-only `data/artifacts/audit.log` JSONL hooks on checkpoint write, training-job finalization, and benchmark publish. Checkpoint save/load now persists `torch.get_rng_state()`, `np.random.get_state()`, `random.getstate()`. Lifespan replaces the ad-hoc startup.
+
+**Lifespan classifier warmup + threadpool (#107).** `services/text_encoder.py` exposes `warmup_classifier()`; lifespan calls it once on startup so the HF model loads once across the process. `/analyze` is now `async def`; cold-start bootstrap, response building, and history-record write are wrapped in `fastapi.concurrency.run_in_threadpool` so the event loop is not blocked by the synchronous forecaster.
+
+**Document ingestion (#108).** `backend/app/services/document_parser.py` + `POST /documents/parse` accept paste / PDF / DOCX (lazy `pdfplumber`, lazy `python-docx`) / URL (async `httpx.AsyncClient` + BeautifulSoup, strips script/style/nav/footer, prefers `<article>` or `<main>`, 10 MB ceiling, 20 s timeout). Frontend `DocumentIngestionTabs.tsx` replaces the bare textarea on `/analyze`.
+
+**Credibility feature module (#109).** `backend/app/features/credibility.py` ships the `CredibilityVector` dataclass and helpers: `cosine_distance`, `drift_vs_prior` (cosine vs mean of prior embeddings), `months_since_last_reversal` (12-month window), `realized_vs_stated_gap` (90-day Pearson on tone-vs-effective-funds), `market_implied_gap` (SEP-vs-OIS terminal-rate gap, scaled to ±1). Aggregator `compute_credibility_vector(...)` degrades to 0.0 on missing inputs. Frontend credibility panel currently consumes fixture; backend wiring into the forecaster input pipeline is the Phase 4.4 follow-up.
+
+**Keyword-salience XAI (#110).** `backend/app/evaluation/xai.py` ships `attribute_text(text)` over hawkish/dovish weight dictionaries (tighten, raise, restrictive, hike(s), persistent … and ease, easing, cut(s), accommodative, transitory …) returning per-sentence + per-token attributions. `AnalyzeRequest.include_xai: bool = False` (frontend defaults to `True`); response carries `XaiResponse(method="keyword_salience_v1", sentences=[…])`. This is a lightweight baseline; Integrated-Gradients via `captum` stays deferred.
+
+**CI hygiene (#106).** New jobs `vuln-python` (pip-audit, third-party deps only — the local package is unpublished) and `vuln-npm` (`--audit-level=critical --omit=dev`). Dependabot weekly on pip / npm / GitHub Actions with grouping (`torch-stack`, `web-stack`, `next-stack`, `radix-stack`, `testing-stack`). gitlint enforces Conventional Commits at commit-msg. git-cliff config drives `CHANGELOG.md`. Next 14.2.x DoS-class advisories and the suppressed pip-audit CVE are documented in `docs/security-acceptance.md` with mitigation owners.
+
+**v2 architecture readiness as of 2026-05-14:**
+
+| Phase 4 / 5 / 6 / 7 work item | Pre-batch state | Post-batch state |
+| --- | --- | --- |
+| 4.1 Embedding adapter | scalar path only, zero-init `768→8` bottleneck | `768→128` adapter + LN + GELU live; `text_channel="embeddings"` flag flips forward path |
+| 4.2 Variant C as primary text channel | comparator only | adapter-routed forward path lands; default stays `scalar` to preserve v1 reference numbers |
+| 4.4 CB credibility features | not started | feature module + dataclass + helpers live; wiring into forecaster input is the next bundle |
+| 4.9 Conformal bands | hardcoded z=1.2816 | split-conformal with Lei–Wasserman correction, manifest persisted next to checkpoint |
+| 4.10 Permanent ablation rows | not started | `configs/ablation_*.yaml` + loader + `--ablation-config` flag |
+| 5.6 Block-bootstrap CIs | not started | `evaluation/bootstrap.py` + `ci_lo`/`ci_hi` columns in regime aggregator |
+| 6.1–6.2 App Router foundation | shadcn shell only | full shell + dialog/tooltip/progress/tabs primitives |
+| 6.3 Document ingestion | not started | paste / PDF / DOCX / URL all live |
+| 6.4 / 6.5 / 6.7 Multi-axis + XAI + credibility panels | not started | fixture-driven scaffolds auto-promote to live data |
+| 6.8 Conformal-bands chart | not started | backend ships `forecast_band_source`; frontend label switch is a one-liner follow-up |
+| 6.9 / 6.10 / 6.12 / 6.13 History + calendar + watchlist | not started | history persistence + FOMC calendar widget + watchlist chips |
+| 7.7 / 7.8 / 7.13 structlog + Pydantic strict + error middleware | not started | live (response-side strict deferred to avoid OpenAPI snapshot churn) |
+| 7.11 (partial) HF cache lifespan | not started | classifier preloaded in lifespan; threadpool offload on `/analyze` |
+| 7.14 (partial) CI hygiene | not started | pip-audit + npm audit + Dependabot + gitlint + git-cliff |
+
+**What is unblocked next:**
+
+- Phase 4.4 CB-credibility wiring (module + dataclass exist; needs hook into forecaster input pipeline).
+- Phase 4.3 time-decay-over-embeddings sweep (embedding adapter + chunk pooler are in place; sweep is a config change).
+- Phase 5 evaluation runs against the v2 stack with conformal bands and bootstrap CIs.
+- Phase 6.5 Integrated-Gradients backend (`captum`) lifts XAI past the keyword-salience baseline.
+- Phase 7.1 forecaster decomposition (the file is 1,635 lines, well-tested, mechanically safe to split).
+
+**Known threats to validity that remain unchanged:**
+
+- Labelled corpus is still capped at the 2,421 TDW rows; the 92-row scraped pool ships unlabeled in `data/raw/phase2/source_registry.jsonl` (all rows carry `label_origin="pseudo"` with empty `label` — the teacher gate failed audit at 0.30 precision, so no production pseudo-label sweep has run). Three structural fixes are documented in §2.5.8 of `06_Deep_Learning_Roadmap.md`; none have been implemented yet.
+- gtfintechlab/FOMC-RoBERTa data-contamination flag stays open — encoder kept in registry for completeness, suspect for the comparison panel.
+- Phase 4 holdout still rests on `wf_fold_3` (138 test tuples). Directional-accuracy std is large (0.49–0.55 across seeds); combined-RMSE remains the reliable ranking metric.

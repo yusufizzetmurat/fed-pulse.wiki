@@ -490,6 +490,43 @@ Final-submission anchor moved to 2026-06-05. The extension opens the following w
 
 Phase 6 corpus expansion is now first in the dependency order so that Phase 5 retraining and evaluation runs on the post-expansion corpus.
 
+## 6.2 v2 architecture foundation (2026-05-14)
+
+Two PR batches landed on `dev`: #67–#71 on 2026-05-13 and #106–#110 on 2026-05-14. Together they take Phase 4 from "Variant A wins fold-3 holdout at v1 numbers" to "v2 architecture foundation-complete; ready for the Phase 5 evaluation runs". The v1 regression test still passes within ±1e-4. Status against the roadmap items above:
+
+**§1.7 Variant C primary text channel.** `[Done — 2026-05-14, foundation]`. PR #69 added `backend/app/models/embedding_adapter.py` (`768→128` + LayerNorm + GELU) and a `text_channel: Literal["scalar", "embeddings"]` flag on `ModelConfig`. Default stays `scalar` to preserve v1 reference numbers; `--text-channel=embeddings` flips the forward path. The full 6-cell × 200-epoch Variant C ablation against the post-expansion corpus is still pending and remains the Phase 5 deliverable.
+
+**§1 Time-decay attention.** No regression; the integration point is unchanged. The `ChunkAttentionPooler` now consumes embedding-adapter output instead of the zero-init `768→8` bottleneck, so the Phase 4.3 sweep (time-decay over real 128-d embeddings rather than scalars) is now a config change instead of an architectural change.
+
+**§2 Corpus expansion — pseudo-labelling pipeline.** No new pseudo rows have entered the corpus. The §2.5.8 audit conclusion stands: teacher precision 0.30 fails the ≥0.90 gate. The 92-row scraped pool is on disk (`data/raw/phase2/source_registry.jsonl`) but all rows still carry `label_origin="pseudo"` with empty `label` field — the registry is the pre-teacher pool, never re-written after the audit. None of the three structural fixes from §2.5.8 (per-document fine-tuning, chunk aggregation, judge-only annotation) have been implemented.
+
+**Conformal prediction (new in this window; was Phase 5 #28 follow-up).** `[Done — 2026-05-14]`. PR #70 added `backend/app/evaluation/conformal.py` with the Lei–Wasserman finite-sample correction and per-target residual quantile estimator. Manifest persisted alongside the checkpoint at `forecaster_best.conformal.json`. `_build_confidence_bands` reads the manifest when present and falls back to the existing `CONFIDENCE_Z_SCORE = 1.2816` otherwise. `ForecastSeriesResponse` gained `forecast_band_source` (`gaussian_z` | `conformal`) + `conformal_coverage` fields. Open follow-up: actually fit and persist a manifest for the wf_fold_3 holdout so the API can return conformal bands on the live `/analyze` call.
+
+**Block-bootstrap CIs (new; closes §5.6 of strategic plan).** `[Done — 2026-05-14]`. `backend/app/evaluation/bootstrap.py` ships `block_bootstrap_ci()` with 6-month blocks and 1000 resamples. `regime_aggregator.py` now emits `ci_lo` / `ci_hi` columns. Every aggregator the thesis cites will gain bootstrap CIs once the Phase 5 production runs land.
+
+**Credibility feature module (new; foundation for §4.4 of strategic plan).** `[Partial — 2026-05-14, module + dataclass; backend wiring pending]`. PR #109 added `backend/app/features/credibility.py` with cosine-drift, realized-vs-stated gap (Pearson on tone-vs-effective-funds), SEP-vs-OIS market-implied gap, and months-since-reversal helpers, aggregated by `compute_credibility_vector()`. Frontend panel still consumes fixture; wiring into the forecaster input pipeline is the next Phase 4 bundle.
+
+**Keyword-salience XAI (new; lightweight Phase 6.5 baseline).** `[Done — 2026-05-14, baseline]`. PR #110 added `backend/app/evaluation/xai.py` with hawkish/dovish weight dictionaries and `attribute_text()` returning per-sentence + per-token attributions. `AnalyzeRequest.include_xai: bool` toggles inclusion. Captum Integrated-Gradients is still deferred as the stronger XAI method.
+
+**Document ingestion.** `[Done — 2026-05-14]`. PR #108 added `POST /documents/parse` with paste / PDF (pdfplumber) / DOCX (python-docx) / URL (httpx + BeautifulSoup, 10 MB ceiling, 20 s timeout) modes. Frontend `DocumentIngestionTabs.tsx` replaces the bare textarea.
+
+**History persistence + FOMC calendar + watchlist.** `[Done — 2026-05-14]`. PR #68 added SQLAlchemy 2.0 + SQLite at `data/db/fed_pulse.db`, `AnalysisRun` / `AnalysisResult` tables, `/history` / `/history/{id}` / `DELETE /history/{id}` with filters, `/fomc/calendar` (hardcoded 2023–2026 schedule), and a `WatchlistChips` localStorage helper.
+
+**SE hardening (structlog + run_id + strict Pydantic + audit log + RNG state in checkpoint).** `[Done — 2026-05-14, partial]`. PR #71 added `structlog` with a `run_id` `ContextVar` bound in `RunIdMiddleware`, `extra="forbid" + strict=True + frozen=True` on `AnalyzeRequest` (response models stay `frozen=True` only to keep the OpenAPI snapshot stable), a typed error middleware mapping known exceptions to `{code, detail, run_id}` JSON, an append-only `data/artifacts/audit.log` JSONL, and `torch.get_rng_state()` + `np.random.get_state()` + `random.getstate()` in the checkpoint payload. Lifespan replaces the ad-hoc startup. Per-fold scaler and the 14:00 ET cutoff stay deferred.
+
+**Lifespan classifier warmup + threadpool.** `[Done — 2026-05-14]`. PR #107 added `warmup_classifier()` on the HF text encoder and made `/analyze` `async def` with `run_in_threadpool` around the synchronous forecaster calls so the event loop stays responsive during cold-start bootstrap.
+
+**CI hygiene.** `[Done — 2026-05-14, partial]`. PR #106 added `vuln-python` (pip-audit on third-party deps, local package skipped because it is unpublished) and `vuln-npm` (`--audit-level=critical --omit=dev`) jobs, weekly Dependabot with grouped pip / npm / GitHub-Actions ecosystems, gitlint enforcing Conventional Commits at commit-msg, and a git-cliff config seeding `CHANGELOG.md`. Schemathesis fuzz, performance regression locks, and pinned image digests stay deferred.
+
+**Next Phase 4 / 5 bundles to open against this foundation:**
+
+1. CB-credibility wiring into the forecaster input pipeline (closes §4.4 of strategic plan).
+2. Surprise-residual encoder + CB memory cross-attention (closes §4.5–§4.6 of strategic plan).
+3. Multi-task head + three-stream fusion (closes §4.7–§4.8 of strategic plan).
+4. Phase 5 v2 evaluation: embedding bake-off, forecaster alternatives on v2, multi-axis macro-F1 table, cross-source transfer matrix, Variant B re-run, block-bootstrap CIs everywhere.
+
+---
+
 ## 7. Metrics to report
 
 Across all items in this roadmap, the project will report:

@@ -2,7 +2,7 @@
 
 Diagrams-first view. Paired with `04_Software_Design_Document.md`, which carries the design rationale in prose.
 
-Reference commit: `fed-pulse` @ working tree on `dev`, 2026-05-04 (post-Phase-4 closure: chunk attention pooler + variant flags integrated into the forecaster, attention diagnostics surfaced via the API, attention heatmap rendered in the dashboard).
+Reference commit: `fed-pulse` @ `b1c7996` on `dev`, 2026-05-14 (post v2-foundation merges #67–#71 and #106–#110: embedding adapter, conformal bands, structlog + run_id middleware, history persistence + FOMC calendar, document ingestion, credibility feature module, keyword-salience XAI, lifespan classifier warmup + threadpool, CI hygiene scaffolding). The C4 diagrams below still describe the live deployment; §10 lists the new components introduced in this window.
 
 ---
 
@@ -296,3 +296,55 @@ Notes:
 - **Forecaster alternatives (FR-36).** GRU, TCN, small Transformer plug into the same `ForecasterModel` swap point. Phase 5 #26.
 - **Regime-stratified evaluation.** Wraps the existing ablation runner with calendar-window slicing of the val set. Phase 5 #27.
 - **Stronger LLM baseline.** Either swap `Qwen/Qwen2.5-3B-Instruct` for a 30B+-class model or add a few-shot prompt path to `llm_zero_shot_execution.py`. Phase 5.
+
+## 10. v2 foundation components (2026-05-14)
+
+Two merge batches (#67–#71 and #106–#110) added the following components. The container diagram in §2 still holds; the additions are inside `swe599-backend` (and the frontend container for the UI pieces).
+
+### Backend modules added
+
+- `backend/app/models/embedding_adapter.py` — `768→128` projection + LayerNorm + GELU. Replaces the `768→8` zero-init bottleneck in the chunk pooler. Selected via `ModelConfig.text_channel="embeddings"`. (#69)
+- `backend/app/training/config_loader.py` — YAML loader for `configs/ablation_no_text.yaml` and `configs/ablation_calendar_only.yaml`. Wired into `phase3_training_execution` via `--ablation-config`. (#69)
+- `backend/app/evaluation/conformal.py` — split-conformal calibration with the Lei–Wasserman finite-sample correction. Manifest persisted at `forecaster_best.conformal.json` next to the checkpoint. (#70)
+- `backend/app/evaluation/bootstrap.py` — `block_bootstrap_ci()` (6-month blocks, 1000 resamples). (#70)
+- `backend/app/evaluation/xai.py` — keyword-salience attribution over hawkish/dovish weight dictionaries. (#110)
+- `backend/app/features/credibility.py` — `CredibilityVector` dataclass + drift / realized-vs-stated / market-implied-gap / months-since-reversal helpers. (#109)
+- `backend/app/services/document_parser.py` — paste / PDF / DOCX / URL ingestion behind `POST /documents/parse`. (#108)
+- `backend/app/services/fomc_calendar.py` — hardcoded FOMC schedule 2023–2026 behind `GET /fomc/calendar`. (#68)
+- `backend/app/db.py` — SQLAlchemy 2.0 + SQLite at `data/db/fed_pulse.db`; `AnalysisRun` + `AnalysisResult` models. (#68)
+- `backend/app/audit.py` — JSONL append-only `data/artifacts/audit.log`. Hooks on checkpoint write + training-job finalization + benchmark publish. (#71)
+- `backend/app/logging.py` — structlog JSON config; `bind_run_id()` context manager. (#71)
+- `backend/app/middleware/errors.py` — `RunIdMiddleware` + typed error mapping (RequestValidationError → 422, ValueError → 422, bare Exception → 500). (#71)
+
+### New API endpoints
+
+| Method | Path | Purpose | Bundle |
+| --- | --- | --- | --- |
+| `POST` | `/documents/parse` | Paste / PDF / DOCX / URL → normalised text | #108 |
+| `GET` | `/history` | Paged, optionally filtered list of persisted analyses | #68 |
+| `GET` | `/history/{id}` | Single persisted analysis with full payload | #68 |
+| `DELETE` | `/history/{id}` | Delete a persisted analysis | #68 |
+| `GET` | `/fomc/calendar` | Past 6 months + next 12 months of FOMC meetings | #68 |
+| `GET` | `/train-jobs/{job_id}` | (was already live; now structlog-tagged) | #71 |
+
+### Frontend components added
+
+- `frontend/pages/history.tsx`, `frontend/pages/calendar.tsx`, `frontend/pages/legacy.jsx` (the retired v1 dashboard kept for A/B during defense rehearsals). (#67, #68)
+- `frontend/components/analyze/MultiAxisCards.tsx`, `XaiPanel.tsx`, `CredibilityPanel.tsx`, `WatchlistChips.tsx`, `DocumentIngestionTabs.tsx`. (#67, #68, #108)
+- `frontend/components/analyze/PreviewPanels.tsx` — lazy-loaded fixture preview so the fixture module never bundles into the default analyze chunk. (#67)
+- `frontend/lib/watchlist.ts` — localStorage CRUD for the asset watchlist. (#68)
+- shadcn primitives added: `dialog`, `tooltip`, `progress`, `tabs`. (#67)
+
+### Lifespan + middleware additions
+
+- `app.main:lifespan` calls `configure_logging()` → `get_engine()` → `warmup_classifier()` on startup. (#71, #107)
+- `/analyze` is now `async def`; cold-start bootstrap, response building, and history-record write run on a `run_in_threadpool` so the event loop is never blocked by the synchronous forecaster. (#107)
+- `RunIdMiddleware` binds a fresh `run_id` to the structlog `ContextVar` on every request; the same id is woven into the error-middleware payload and the audit log. (#71)
+
+### CI surface additions (#106)
+
+- `vuln-python` job: `pip-audit --strict --ignore-vuln GHSA-q34m-jh98-gwm2` over third-party deps extracted from `pyproject.toml` (the local package is unpublished, so a strict full audit would otherwise fail).
+- `vuln-npm` job: `npm audit --audit-level=critical --omit=dev`. Known Next 14.2.x DoS-class advisories are documented in `docs/security-acceptance.md` with the Next 16 migration as mitigation owner.
+- `.github/dependabot.yml` with grouped pip / npm / GitHub-Actions ecosystems.
+- `.gitlint` enforcing Conventional Commits via the pre-commit `commit-msg` stage.
+- `cliff.toml` + `CHANGELOG.md` (seeded; populated by `make changelog`).
