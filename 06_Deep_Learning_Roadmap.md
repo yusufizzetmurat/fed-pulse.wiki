@@ -492,6 +492,25 @@ Final-submission anchor moved to 2026-06-05. The extension opens the following w
 
 Phase 6 corpus expansion is now first in the dependency order so that Phase 5 retraining and evaluation runs on the post-expansion corpus.
 
+## 6.1.1 Time-coverage gap (2026-05-14)
+
+The labelled stance corpus ends 2022-01-01 (TDW cutoff). Op-Fed extends coverage backwards to 1977, but the post-2022 window — the most market-relevant for thesis defence — has zero labelled test rows. Folds 4 and 5 of the expanding walk-forward are empty on the test surface; `wf_fold_3` (test window 2021-08-24 → 2022-06-17, the Fed-pivot regime) is the last usable holdout. Risk recorded as R-14 in `09_Risk_Register.md`.
+
+Two paths forward. They are not mutually exclusive:
+
+**Path A — extend the test surface via the chunk-aggregated teacher.** Run `pseudo_labeling.py --strategy chunk_max_pool --tau-chunk 0.50 --threshold 0.85` on the post-2022 FOMC statements / minutes / press conferences already on disk (the `data/*.json` scrapes plus any 2022-2026 rows we can pull from `gtfintechlab/fomc_communication` if its mirror has been extended). Audit a 100-row stratified sample. If precision clears the ≥0.90 gate from `docs/benchmark-policy.md`, treat the result as a **caveated extended holdout** — explicitly labelled as "pseudo-labelled test slice, audited at N=100 with precision X". Variant A's fold-3 holdout result remains the principal contribution; the extended holdout is a sanity check on regime-robustness.
+
+**Path B — document the gap as a known limitation and stop.** The discussion chapter explicitly names the cutoff, frames post-2022 evaluation as future work, and does NOT claim the model generalises to the 2022-2026 hike-cycle regime. This is the conservative path; it is intellectually honest and academically defensible.
+
+Recommendation: try Path A first, fall back to Path B if the audit fails. Either outcome is publishable.
+
+Operational notes:
+- The chunk-aggregated teacher (PR #120) is the right tool because the original doc-truncated approach failed audit at precision 0.30 — the chunk-aware version may or may not pass, but it's the structural fix worth trying.
+- Audit shape: n=100 with Wilson-95% CI tightens from ±0.30 at n=10 to ±0.07 at n=100. The existing `sample_audit_set(rows, n=100, seed=11)` in `llm_judge.py` already supports the stratified sampler.
+- If Path A passes, the extended holdout enters the `wf_fold_4` slot in the fold manifest (with `label_origin: "pseudo"` so it never enters the training side per `benchmark-policy.md` leakage rules). Variant A is re-evaluated on the extended fold; the result is reported with explicit "extended-holdout" framing.
+
+---
+
 ## 6.2 v2 architecture foundation (2026-05-14)
 
 Two PR batches landed on `dev`: #67–#71 on 2026-05-13 and #106–#110 on 2026-05-14. Together they take Phase 4 from "Variant A wins fold-3 holdout at v1 numbers" to "v2 architecture foundation-complete; ready for the Phase 5 evaluation runs". The v1 regression test still passes within ±1e-4. Status against the roadmap items above:
