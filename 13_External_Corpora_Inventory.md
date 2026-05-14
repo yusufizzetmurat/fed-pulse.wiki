@@ -10,7 +10,8 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 | ✓ | gtfintechlab/federal_reserve_system | hf_dataset | stance, time (forward-looking), certainty | 3,000 sentences | research_only | [link](https://huggingface.co/datasets/gtfintechlab/federal_reserve_system) |
 | ? | gtfintechlab cross-bank pool (ECB / BoJ / BoE / BoC / RBA / PBOC / etc.) | hf_dataset | stance, time, certainty | 3,000 sentences each, ~30 banks | research_only | [link](https://huggingface.co/gtfintechlab) |
 | ? | samchain/BIS_speeches_97_23_MLM | hf_dataset | continued-pretraining substrate (NSP+MLM ready) | 909,877 sentence-pair rows | unknown | [link](https://huggingface.co/datasets/samchain/BIS_speeches_97_23_MLM) |
-| ? | alea-institute/kl3m-data-dotgov-www.federalreserve.gov | hf_dataset | full federalreserve.gov scrape (statements, minutes, speeches, FEDS papers, Beige Books) | 169,279 rows / 3.15 GB | check on Hub | [link](https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov) |
+| ⊘ | alea-institute/kl3m-data-dotgov-www.federalreserve.gov | hf_dataset | n/a | 169,279 rows / 3.15 GB | check on Hub | [link](https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov) — abandoned 2026-05-15: payload is pre-tokenized with a KL3M-specific tokenizer, no raw text field. Decoding would require their non-AutoTokenizer-compatible tokenizer (0-download HF artifacts), adding fragility for a corpus where `vtasca/fomc-statements-minutes` ships clean text. |
+| ✓ | vtasca/fomc-statements-minutes | hf_dataset | full FOMC statement + minutes archive (unlabelled, credibility-only) | 463 documents | check on Hub | [link](https://huggingface.co/datasets/vtasca/fomc-statements-minutes) |
 | ✓ | Op-Fed (Keith et al. 2025) | github_repo | stance, opinion, monetary-policy | 1,044 sentences (159 stance-labelled) | mit | [link](https://github.com/kakeith/op-fed) |
 | ✓ | Gürkaynak–Sack–Swanson (GSS) factor decomposition | paper_replication | factor | 138 FOMC meetings (1990-02-08 to 2004-12-14); 60 with explanatory statements | research_only | IJCB 2005 data appendix PDF (manual download) |
 | ⬇ | Financial PhraseBank | hf_dataset | sentiment (positive/negative/neutral on company news, NOT FOMC) | 4,846 / 4,217 / 3,453 / 2,264 sentences across four agreement thresholds | cc-by-nc-sa-3.0 | [link](https://huggingface.co/datasets/takala/financial_phrasebank) |
@@ -62,16 +63,25 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Size:** 909,877 rows / 365 MB. The MLM-substrate ceiling jumps from the previous 5.8M tokens (44 local docs) to ~365M tokens of central-bank-speech language. Closes the corpus-scale gap with Araci's original FinBERT substrate (4.9B tokens) within ~2 orders of magnitude.
 - **Intended use:** primary substrate for the FinBERT-FedAdjacent continued-pretraining run. Replaces the document-level JSON loader currently in `continued_pretraining.py`.
 
-### alea-institute/kl3m-data-dotgov-www.federalreserve.gov
+### alea-institute/kl3m-data-dotgov-www.federalreserve.gov — ABANDONED 2026-05-15
 
 - **Kind:** hf_dataset (web-scrape archive)
-- **Status:** inventoried 2026-05-15, **filtered subset pending** (sprint 1D).
+- **Status:** abandoned 2026-05-15. The dataset payload is `{identifier, dataset, mime_type, tokens}` — `tokens` is a pre-tokenized integer array under a KL3M-specific tokenizer (`alea-institute/kl3m-001-32k`, `kl3m-003-64k`, `kl3m-004-128k-cased`, etc.; all show 0 downloads on the Hub and are not AutoTokenizer-validated). Recovering raw text requires probing which tokenizer was used per row and decoding tokens with that tokenizer, then re-tokenizing for FinBERT. That's a fragile dependency chain.
 - **URL:** https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov
-- **Size:** 169,279 rows / 3.15 GB. ~1B tokens of raw federalreserve.gov text.
-- **Coverage:** the full federalreserve.gov website (statements, minutes, press conferences, speeches, FEDS papers, Beige Books, regional research, FAQ pages, archived content).
+- **Size:** 169,279 rows / 3.15 GB (in tokens, not text).
+- **Replacement:** `vtasca/fomc-statements-minutes` ships 463 whole-document FOMC texts as plain text — exactly the credibility-module input we needed, no decoding required.
+
+### vtasca/fomc-statements-minutes
+
+- **Kind:** hf_dataset
+- **Status:** ingestion-ready 2026-05-15. Loader lives in `backend/app/data/ingest_sources.py::_iter_fomc_archive_records`; enabled via `python -m app.data.ingest_sources --include-fomc-archive` (or `--all-sources`).
+- **URL:** https://huggingface.co/datasets/vtasca/fomc-statements-minutes
+- **Schema:** `Date, Release Date, Type, Text`. `Type` is `Statement` or `Minutes`; loader routes to `document_type` accordingly. `Release Date` is preserved in `multi_axis_extras` when it differs from `Date` (minutes are typically released ~3 weeks after the meeting).
+- **Size:** 463 rows / 12 MB. Whole-document plain text, no tokenizer dependency.
+- **Provenance:** scraped. Rows enter the unified source registry with `label=""`, `sample_weight=0`, and the rest of the schema fields populated. They do not contaminate the supervised training pool.
 - **Intended use:**
-  1. **Credibility module** (Phase 4.4): filter rows whose URL matches `/monetarypolicy/fomc*` to assemble the full FOMC-statement archive (1994-present, ~250 statements). This closes the §4.4 corpus-richness blocker.
-  2. **Auxiliary continued-pretraining substrate**: the non-FOMC slices (FEDS papers, governor speeches at scale) can supplement the BIS speeches corpus.
+  1. **Credibility module** (Phase 4.4): provides the per-meeting document time series for drift computation (cosine drift of one statement vs the mean of the prior 4). Closes the §4.4 corpus-richness blocker.
+  2. **Auxiliary continued-pretraining substrate**: full FOMC-statement text supplements the BIS speeches corpus and is more FOMC-specific.
 
 ### Op-Fed (Keith et al. 2025)
 
