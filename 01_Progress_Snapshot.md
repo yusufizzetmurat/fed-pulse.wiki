@@ -218,3 +218,45 @@ Two PR batches of five PRs each landed on `dev` since the 2026-05-05 entry: the 
 - Labelled corpus is still capped at the 2,421 TDW rows; the 92-row scraped pool ships unlabeled in `data/raw/phase2/source_registry.jsonl` (all rows carry `label_origin="pseudo"` with empty `label` — the teacher gate failed audit at 0.30 precision, so no production pseudo-label sweep has run). Three structural fixes are documented in §2.5.8 of `06_Deep_Learning_Roadmap.md`; none have been implemented yet.
 - gtfintechlab/FOMC-RoBERTa data-contamination flag stays open — encoder kept in registry for completeness, suspect for the comparison panel.
 - Phase 4 holdout still rests on `wf_fold_3` (138 test tuples). Directional-accuracy std is large (0.49–0.55 across seeds); combined-RMSE remains the reliable ranking metric.
+
+## Status update (2026-05-14 follow-up)
+
+Eleven more PRs landed between the 2026-05-14 morning snapshot and the close of business. The headline items are the chunk-aggregated teacher rerun against the corpus, the energy-based OOD detector for the sentiment classifier, the TDW label-swap fix that re-aligned the canonical class integers, the resilient LLM-judge audit loop, and three new frontend pages that close out the Phase 6 navigation surface.
+
+**Op-Fed + GSS loaders + chunk-aggregated teacher (#120).** Two external adapters land under `backend/app/data/sources/`. `chunk_aggregated_teacher.py` replaces the original 256-token-truncation teacher with majority-vote / mean-pool / max strategies over chunked inputs; default τ_chunk=0.50, τ_doc=0.85, strategy=`chunk_vote`.
+
+**REPO_TOUR + per-directory READMEs (#121).** New `docs/REPO_TOUR.md` is the narrative entry point; every top-level service / data / evaluation directory gains a short README pointing at the canonical entry function.
+
+**Source-stratification drift tracking (#122).** `build_training_package` emits source-mix proportions per fold; CI fails when any fold drifts more than ±5 pp from the baseline mix.
+
+**Pseudo-label production-run bundle (#123).** Five new Make targets (`pseudo-labels`, `pseudo-labels-audit-sample`, `pseudo-labels-audit-metrics`, `pseudo-labels-judge-pass`, `pseudo-labels-audit-metrics-judge`) wire the chunk-aggregated teacher and the LLM judge into a single executable workflow. Defaults route through the GPU backend; CPU override documented.
+
+**Sentiment classifier load + label-mapping fix (#124).** `services/text_encoder.py` resolves the model id via env override → local checkpoint → HF hub fallback. On classifier load failure the service emits a structured ERROR log line and the fallback's label space is honoured (no silent POSITIVE → hawkish remap). `frontend/lib/analyze/format.ts::toStance` is now strict: only `hawkish/dovish/neutral` (case-insensitive) + `LABEL_0/1/2` map to a stance; everything else lands as `unknown` and the dashboard shows "Sentiment unavailable".
+
+**Energy-based OOD detection (#125).** New `backend/app/evaluation/ood.py` implements Liu-et-al-2020 energy scoring E(x) = -T · logsumexp(logits / T) with mean / max / median chunk aggregation. `scripts/calibrate_ood.py` writes a manifest (`forecaster_best.ood.json`) next to the checkpoint. `analyze_text()` attaches `ood_energy`, `ood_threshold`, `is_in_distribution` to the response when the manifest exists. Calibration uses the 95th-percentile training-set energy as the in-distribution threshold.
+
+**TDW label-swap at ingestion (#126, CRITICAL).** `backend/app/data/normalize_labels.py` had `HAWKISH_TOKENS` and `NEUTRAL_TOKENS` mapped to the inverse TDW integers (canonical TDW is 0=dovish, 1=hawkish, 2=neutral; the file had hawkish→`label_2`/`2` and neutral→`label_1`/`1`). All historical Phase-3 fine-tunes trained on swapped labels: the model output that the dashboard rendered as "neutral" was in fact "hawkish" and vice versa. PR #126 swaps the mappings, retargets `phase3_finetune_pilot.LABELS = ("dovish", "hawkish", "neutral")`, and ships `scripts/patch_checkpoint_id2label.py` as a one-shot post-hoc fix for the local checkpoint's `config.json::id2label`. Tracked under R-16 in `09_Risk_Register.md`.
+
+**Judge-only audit gate (#127).** `audit_metrics_judge_only(judged_rows)` computes teacher precision against the LLM-judge labels as gold (no human pass required) with Cohen's κ(teacher, judge), per-class TP/FP/FN/precision/recall, and a 0.90 minimum-precision gate per supported class.
+
+**Judge-pass progress, incremental writes, --resume (#129).** Per-row try/except around `_score_with_retry`; output file flushed after every successful row; `--resume` re-rewrites the file keeping only successful rows then appends new ones. Errored rows re-attempt on resume.
+
+**Judge transient-error retry (#130).** Exponential backoff (1 s → 4 s → 16 s → 64 s) over `_TRANSIENT_ERROR_TOKENS` (429 / 503 / UNAVAILABLE / RESOURCE_EXHAUSTED / DEADLINE_EXCEEDED / INTERNAL / ConnectionError / Timeout / RemoteDisconnect). Non-transient errors fail fast.
+
+**OOD UI surface + XAI empty state (#131, pending merge).** `SentimentCard` renders an amber out-of-distribution row with energy / threshold when `is_in_distribution` is false, a compact in-distribution footer when true, and nothing when the manifest fields are absent. `XaiPanel` renders a placeholder card when there are zero salient sentences instead of returning null.
+
+**Compare page (#132, pending merge).** `/compare?a=<id>&b=<id>` renders two history runs side by side with stance, prediction, and confidence deltas; URL state is sharable. `lib/analyze/compare.ts` derives close / volatility / score / stance deltas with null-safe fallbacks.
+
+**History detail page (#133, pending merge).** New dynamic route `/history/[id]` renders the stored payload through the existing analyze components (SentimentCard, PredictionCards, ForecastChart, ErrorBadges, MarketContext, PreviewPanels); a Compare-with button deep-links to `/compare?a=<id>`. History list rows now link to the detail page.
+
+**v2 architecture readiness update — what shifted since the morning snapshot:**
+
+| Work item | Morning state | Evening state |
+| --- | --- | --- |
+| Chunk-aggregated teacher | not started | live (chunk_vote default, τ_chunk=0.50, τ_doc=0.85) |
+| LLM-judge audit gate | manual scripting | judge-only audit gate + resilient run loop with retry + resume |
+| TDW canonical class integers | inverted at ingestion (silent) | swap fixed; checkpoint id2label patched; regression test in place |
+| OOD detection (energy-based) | not started | calibrated manifest + API fields + UI surface |
+| Frontend `/history` drill-in | flat list, no detail page | `/history/[id]` + clickable rows + Compare deep-link |
+| Frontend run comparison | not started | `/compare?a=&b=` with Δ summary card |
+| XAI panel empty-state | disappeared silently | renders an explicit placeholder card |
