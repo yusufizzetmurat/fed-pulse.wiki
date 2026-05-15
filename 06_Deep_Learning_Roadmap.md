@@ -201,6 +201,66 @@ Full benchmark: 4 architectures × 5 official seeds × the reporting holdout, co
 
 ---
 
+## 1.9 Forecaster architecture sweep  `[Code landed — Phase 8 (#70); GPU sweep pending]`
+
+Phase 8 promotes the LSTM-only sweep into a multi-architecture harness that walks the full {`lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`} roster across the official five-seed set, and adds an optional credibility-features path so the four-axis credibility vector can be ablated on or off without restructuring the loop.
+
+### 1.9.1 What landed
+
+- `ModelConfig.architecture: str = "lstm"` (frozen dataclass field) is the public selector. Every architecture flows through `ForecasterModel`'s existing `model_type` argument so on-disk checkpoints keep loading.
+- `app.models.factory.build_forecaster(config)` is the single dispatcher used by the training loop and the sweep harness.
+- `app.models.FORECASTER_ARCHITECTURES` lists the six allowed values.
+- `train_forecaster.py` CLI adds `--architecture`, `--architectures`, `--seed`, `--seeds`, and `--credibility-features`. Sweep mode now records architecture + seed per trial.
+- `app.evaluation.forecaster_sweep_aggregator` mirrors the bake-off aggregator shape and emits a per-architecture markdown headline + JSON with block-bootstrap CIs.
+
+### 1.9.2 Architecture roster
+
+| Architecture | Core | Notes |
+| --- | --- | --- |
+| `lstm` | `nn.LSTM` | Default; byte-identical to pre-#70 behaviour when `credibility_features=False`. |
+| `lstm_attn` | `nn.LSTM` + `RecurrentSequenceAttention` | Additive-attention pool replaces `output[:, -1, :]`. |
+| `gru` | `nn.GRU` | Same hyperparameters as the LSTM core. |
+| `tcn` | `TemporalConvNet` (2 dilated convs, residual) | Causal padding via right-crop. |
+| `transformer` | `SmallTransformer` (2 layers, 4 heads, sinusoidal PE) | `hidden_size` must be divisible by 4. |
+| `dlinear` | DLinear (trend + seasonal decomposition) | Pinned to `SEQUENCE_LENGTH=20`. |
+
+### 1.9.3 Hyperparameter defaults
+
+The sweep keeps the existing Phase-3/Phase-4 defaults for fairness:
+
+- `hidden_size = 64`
+- `num_layers = 2`
+- `dropout = 0.15`
+- `head_hidden_size = 32`
+- `learning_rate = 1e-3`
+- `batch_size = 64`
+- `epochs = 40` (with `early_stopping_patience = 8`)
+- `validation_split = 0.2`
+- Official seed set `{11, 29, 47, 71, 97}`
+
+### 1.9.4 Sweep CLI and output artefacts
+
+```
+make forecaster-sweep TRAINING_PACKAGE_ID=<id>
+make forecaster-sweep-aggregate TRAINING_PACKAGE_ID=<id>
+make forecaster-credibility-train TRAINING_PACKAGE_ID=<id> ARCHITECTURE=lstm SEED=11
+```
+
+Outputs land under `data/artifacts/forecaster_sweep/<TRAINING_PACKAGE_ID>/`:
+
+- `forecaster_sweep_results.json` / `.csv` — per-trial records (architecture, seed, model config, metrics, checkpoint path).
+- `forecaster_sweep_summary/forecaster_sweep_summary_<ts>.{md,json}` — per-architecture block-bootstrap headline (95% CI, `block_size=1`, `n_resamples=1000`).
+
+### 1.9.5 Credibility-features path
+
+`--credibility-features` flips `ModelConfig.credibility_features=True`, which widens the LSTM/GRU/TCN/transformer/DLinear input by four channels. The default-off path stays bit-identical at seed 11 — locked by `tests/regression/test_forecaster_determinism.py` and `tests/unit/test_forecaster_credibility_flag.py`.
+
+### 1.9.6 Production numbers
+
+TODO — populated by the GPU sweep run. Until then the sweep harness is exercised end-to-end by the unit tests under `tests/unit/test_forecaster_factory.py`, `tests/unit/test_forecaster_credibility_flag.py`, and `tests/unit/test_forecaster_sweep_aggregator.py`.
+
+---
+
 ## 2. Expanding the training corpus (labelled breadth + pseudo-labels + domain pretraining)
 
 Maps to FR-25, Phase 6.
