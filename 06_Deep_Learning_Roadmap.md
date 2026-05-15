@@ -614,6 +614,130 @@ python -m app.data.mp_surprise --start 2010-01-01 --end today --output mp_surpri
 
 **Tests.** `tests/unit/test_mp_surprise.py` covers the MockTransport happy path, the 2008-10-08 50bp emergency cut (data outside the default range), the 2013-05-22 "taper tantrum" path-factor signature (level near zero, path factor positive), the 2020-03-15 pandemic emergency cut (level surprise large-negative, `is_intermeeting=True`), the PCA-eigenvector determinism lock, the bundled-calendar loader, and the missing-SPX degradation path.
 
+## Structured linguistic features (Phase 8 foundation, closes #149)
+
+`backend/app/features/linguistic.py` emits a 14-dim interpretable
+linguistic feature vector per FOMC document, joined onto event rows by
+`text_hash`. The vector pairs hand-crafted Fed-NLP densities with a
+fixed-seed LDA topic decomposition so the multi-axis stance labels and
+encoder embeddings get an explicit, human-readable companion signal.
+
+The feature design follows three strands of Fed-NLP literature:
+
+- **Hansen, McMahon & Tong (2018)** — LDA topic shares on FOMC text as
+  a stable, interpretable communication summary.
+- **Aruoba & Drechsel (2024)** — hand-crafted hawkish/dovish
+  dictionaries combined with topic-model controls.
+- **Cieslak & Schrimpf (2019)** — forward-looking phrasing and
+  comparison-to-prior language as proxies for the policy-vs-growth news
+  split.
+
+**Output columns (`linguistic_features.parquet`):**
+
+| Column                            | Meaning                                                                                  |
+| --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `text_hash`                       | Join key onto `registry_normalized.parquet` / `events.parquet`                           |
+| `topic_share_inflation`           | LDA share for the inflation-aligned topic                                                |
+| `topic_share_employment`          | LDA share for the slot pinned to labor-market seeds (see coherence note below)           |
+| `topic_share_financial_stability` | LDA share for the financial-conditions topic                                             |
+| `topic_share_growth`              | LDA share for the activity / spending topic                                              |
+| `topic_share_balance_sheet`       | LDA share for the slot pinned to balance-sheet seeds (see coherence note below)          |
+| `topic_share_misc_1..3`           | Remaining 3 LDA topics (kept so the model can pick them up without re-fit)               |
+| `hedge_density`                   | Hedge tokens per 1000 whitespace tokens                                                  |
+| `comparison_density`              | Comparison-to-prior phrases per 1000 whitespace tokens                                   |
+| `forward_density`                 | Forward-looking phrases per 1000 whitespace tokens                                       |
+| `concrete_ratio`                  | (# numbers + dates + currency markers) / # words                                         |
+| `hawk_dove_asymmetry`             | `(#hawk − #dove) / (#hawk + #dove + 1)` — bounded in `[−1, 1]`                            |
+| `log_token_count`                 | `log1p(whitespace_token_count)` — coarse document length                                 |
+
+The 8 topic shares sum to 1 per row; the densities are independent.
+
+**Determinism.** LDA is fit with `random_state=11`, `max_iter=50`,
+batch learning, and fixed `CountVectorizer` cutoffs. Same input corpus
+⇒ bit-identical `linguistic_features.parquet` bytes across re-runs.
+The hand-crafted densities are pure functions of the document text —
+scrambling the order of other documents in the corpus does not change
+any single document's feature row beyond the LDA fit dependency, which
+is itself permutation-invariant under sklearn's batch LDA with a fixed
+seed.
+
+**CLI:**
+
+```
+python -m app.features.linguistic \
+    --training-package-id <id> \
+    --output linguistic_features.parquet
+```
+
+Persisted alongside the parquet:
+
+- `linguistic_lda_model.pkl` — pickled `(CountVectorizer, LatentDirichletAllocation)`
+  plus the slot→topic-index assignment map. Sufficient to score any new
+  document without re-fitting.
+- `linguistic_lda_topics.json` — top-15 words per topic + human label +
+  coherence notes. Source for the topic table below.
+
+**LDA topic coherence on the Sprint 1 fit** (training package
+`tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0_epv1_v1.0`,
+16 721 unique `text_hash` rows):
+
+| Topic | Slot                  | Top 5 words                                  | Coherence  |
+| ----- | --------------------- | -------------------------------------------- | ---------- |
+| 0     | `inflation`           | inflation, economic, rate, percent, labor    | **clean**  |
+| 1     | `balance_sheet`       | foreign, bank, committee, market, open       | **weak**   |
+| 2     | `misc_1`              | board, governors, federal, division, reserve | (residual) |
+| 3     | `financial_stability` | period, market, remained, credit, financial  | **clean**  |
+| 4     | `misc_2`              | federal, board, participants, inflation, reserve | (residual) |
+| 5     | `employment`          | committee, federal, policy, securities, rate | **weak**   |
+| 6     | `growth`              | growth, quarter, prices, economic, spending  | **clean**  |
+| 7     | `misc_3`              | policy, economy, participants, financial, pandemic | (residual) |
+
+Three named slots map cleanly: `inflation`, `growth`, and
+`financial_stability` line up against their seed vocabularies and read
+as the intended Fed-NLP concepts. The remaining two named slots are
+honest misses:
+
+- `balance_sheet` (topic 1) reads as the open-market / FX-operations
+  language found in early FOMC minutes and the Board's foreign-currency
+  operations directive — adjacent to balance-sheet concerns but
+  dominated by trading-desk vocabulary rather than "treasury securities,
+  agency MBS, reinvestment." Downstream models should treat this share
+  as a residual proxy.
+- `employment` (topic 5) reads as the boilerplate policy framing of an
+  FOMC statement ("committee … policy … securities … rate") rather than
+  labor-market vocabulary. Same caveat: treat as residual.
+
+The three misc topics carry their own coherent themes — Board admin /
+governance (topic 2), the participant-voice register of FOMC minutes
+(topic 4), and pandemic-era policy framing (topic 7) — and are kept in
+the output under `topic_share_misc_1..3` so a downstream model can still
+pick them up without re-running LDA.
+
+**Why the misses are kept as-is.** 8 latent topics across 16 721 mostly
+FOMC documents does not cleanly separate "balance sheet" or "employment"
+because both vocabularies overlap heavily with general FOMC framing.
+Increasing `num_topics` would carve out cleaner balance-sheet and labor
+topics at the cost of inflating the misc count and complicating the
+mapping. The current 8-topic configuration is the smallest setting that
+keeps the inflation / growth / financial-stability split intact, which
+the Sprint 1 inflation-peak validation (2022-07 statement: inflation
+share ≈ 0.276, above the 0.20 floor) shows is the right priority.
+
+**Tests.** `tests/unit/test_linguistic_features.py` covers:
+
+- Hand-crafted density formulas (hedge / comparison / forward /
+  concrete / hawk-dove asymmetry / log token count) against fixture text
+  with known counts.
+- Hawkish vs dovish asymmetry: "raise rates aggressively" > 0.5,
+  "accommodate growth and ease" < −0.5.
+- LDA fit determinism (two `fit_lda` calls on the same corpus produce
+  identical assignments and top-words).
+- Topic-share validity on a 2022-07 FOMC-style inflation paragraph
+  (clears the 0.20 inflation-share floor).
+- Per-doc feature invariance under other-doc-order shuffling.
+- Parquet-build byte determinism across re-runs of
+  `build_linguistic_feature_frame`.
+
 ---
 
 ## 7. Metrics to report
