@@ -574,6 +574,46 @@ Two PR batches landed on `dev`: #67–#71 on 2026-05-13 and #106–#110 on 2026-
 3. Multi-task head + three-stream fusion (closes §4.7–§4.8 of strategic plan).
 4. Phase 5 v2 evaluation: embedding bake-off, forecaster alternatives on v2, multi-axis macro-F1 table, cross-source transfer matrix, Variant B re-run, block-bootstrap CIs everywhere.
 
+## MP surprise series (Phase 8 foundation, closes #146)
+
+`backend/app/data/mp_surprise.py` produces `data/external/fred/mp_surprises.parquet` — one row per FOMC meeting 2010-01-01 → today carrying the change in implied policy rate around each announcement. This is the baseline feature for the next-FOMC prediction model (#147) and the cross-asset response models (#148).
+
+**Schema (one row per meeting):**
+
+- `event_date`, `meeting_id` (sequential, deterministic)
+- `ff_target_prior`, `ff_target_after` — fed-funds target rate. Reconstructed from `DFEDTAR` (1982-2008-12-15) joined to the `DFEDTARU` / `DFEDTARL` band midpoint (2008-12-16 onward).
+- `mp_surprise_level` — change in the 1-month-ahead policy-rate proxy from t-1 EOD to t+1 EOD, in basis points.
+- `mp_surprise_path_factor` — first principal component of level-residualised changes at {3, 6, 12}-month tenors. PCA is fit once on the whole historical sample; the sign-normalised eigenvector is persisted in `SOURCES.lock[mp_surprises].path_factor_model` so re-builds are byte-identical.
+- `pre_event_curve`, `post_event_curve` — JSON lists of `(months_ahead, implied_rate)` at {1, 3, 6, 12, 24}-month points, sampled at the trading day immediately before and after the announcement.
+- `fed_info_factor` — residual of `mp_surprise_level` regressed on the SPX same-day return (Cieslak-Vissing-Jorgensen 2021-style decomposition). The `fed_info_factor_source` column flags this as a `daily_window_proxy`; the gold-standard ±30 min intraday window is out of scope (no free intraday SPX source).
+- `is_intermeeting` — true for unscheduled / emergency policy actions. The bundled FOMC calendar at `data/external/fomc_meetings_2010_2026.csv` flags 2020-03-03 and 2020-03-15 as inter-meeting; the rest are scheduled.
+- `methodology` — `ois_proxy` (the honest default) or `ff_futures` (reserved for a future CME-settlement source).
+- `data_version` — 16-char sha of (FRED series IDs ⊕ observation ends ⊕ calendar signature ⊕ methodology). Same inputs ⇒ same data_version.
+
+**Caveats — honest about gold-standard vs proxy.**
+
+The gold-standard MP-surprise recipe (Kuttner 2001; Gürkaynak-Sack-Swanson 2005) reads CME fed-funds-futures settlement prices around each FOMC announcement and backs out the implied policy rate. The CME daily settlement series is not freely available through a public API — it sits behind CME DataMine and attribution-only access. To keep this module reproducible from a free data source we proxy the fed-funds-futures curve with the Treasury constant-maturity yields available from FRED (`DGS1MO`, `DGS3MO`, `DGS6MO`, `DGS1`, `DGS2`).
+
+What this trades off:
+
+- **Treasury vs OIS basis.** Treasury yields embed a small term premium plus a Treasury-vs-OIS spread. Both components move slowly relative to the daily *change* used in `mp_surprise_level`, so the proxy is acceptable for surprises (differences) even though the absolute level is biased.
+- **Coverage gap.** Pre-2008 the FOMC published a single target rate (`DFEDTAR`); post-2008 a band (`DFEDTARL`/`DFEDTARU`). We reconstruct the operative target consistently across the regime change by using the band midpoint post-2008 and the single rate before, recording which path produced each row in the `target_source` audit column.
+- **Intraday window.** CVJ 2021 fits the stock-bond residual on a ±30 min intraday window around the FOMC statement release. Without free intraday SPX data we use the daily close-to-close return and flag it as `daily_window_proxy` on every row. This means `fed_info_factor` carries more "non-monetary news" noise than CVJ's measure; the flag lets downstream consumers stratify or hold the metric out of any thesis-grade claim.
+
+**Hard guarantees:**
+
+1. **No look-ahead.** `pre_event_curve` reads the last published yield strictly before `event_date`; `post_event_curve` reads the first strictly after. Enforced by an assertion in `_pre_post_yields`.
+2. **Deterministic.** Same FRED inputs ⇒ byte-identical parquet (sign-normalised eigenvector, snappy compression, sorted rows).
+3. **Cache + SHA-pin.** Every external pull writes a SHA-pinned cache + `SOURCES.lock` entry, mirroring the `fred_client.py` pattern. Re-running with `--force-refresh` rebuilds the cache; otherwise the existing JSON is reused.
+
+**CLI:**
+
+```
+python -m app.data.mp_surprise --start 2010-01-01 --end today --output mp_surprises.parquet
+```
+
+**Tests.** `tests/unit/test_mp_surprise.py` covers the MockTransport happy path, the 2008-10-08 50bp emergency cut (data outside the default range), the 2013-05-22 "taper tantrum" path-factor signature (level near zero, path factor positive), the 2020-03-15 pandemic emergency cut (level surprise large-negative, `is_intermeeting=True`), the PCA-eigenvector determinism lock, the bundled-calendar loader, and the missing-SPX degradation path.
+
 ---
 
 ## 7. Metrics to report
