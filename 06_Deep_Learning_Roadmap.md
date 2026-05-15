@@ -551,6 +551,22 @@ Two PR batches landed on `dev`: #67–#71 on 2026-05-13 and #106–#110 on 2026-
 
 **CI hygiene.** `[Done — 2026-05-14, partial]`. PR #106 added `vuln-python` (pip-audit on third-party deps, local package skipped because it is unpublished) and `vuln-npm` (`--audit-level=critical --omit=dev`) jobs, weekly Dependabot with grouped pip / npm / GitHub-Actions ecosystems, gitlint enforcing Conventional Commits at commit-msg, and a git-cliff config seeding `CHANGELOG.md`. Schemathesis fuzz, performance regression locks, and pinned image digests stay deferred.
 
+**Multi-encoder embedding cache + bake-off aggregator + credibility wiring.** `[Done — 2026-05-15]`. PR #142 added:
+- `backend/app/data/embedding_cache.py` — encoder-keyed cache parquet at `data/raw/embeddings/<alias>_<rev>.parquet` plus `SOURCES.lock` capturing the artefact sha256. Hard-fails at training time when a configured encoder lacks a cache; `--allow-network` gates HF instantiation. Wrapped by `scripts/cache_embeddings.py` and `make cache-embeddings ENCODER=…`.
+- `backend/app/models/registry.yaml` — added `finbert_fed_adjacent` (revision empty; filled post-pretrain), `bge_large_en_v15`, `nomic_embed_text_v15`, `deberta_v3_base`, `distilbert_base_uncased`. `revision_for()` now treats an empty revision as unpinned. `finetune_batch` skips unpinned encoders with a fixable message instead of crashing.
+- `backend/app/evaluation/bakeoff_aggregator.py` — aggregates one or more `finetune_batch/aggregate.json` files, emits markdown + JSON headline tables sorted by macro-F1 with block-bootstrap CIs via `bootstrap.block_bootstrap_ci`.
+- Credibility into the forecaster — `ModelConfig.credibility_features: bool` plus `ForecasterModel(credibility_features=…)`; default-off path is byte-identical and locked by `tests/unit/test_forecaster_credibility_features.py`. When on, the 4-dim vector concatenates after the embedding adapter and broadcasts across the sequence.
+- `backend/app/services/credibility_loader.py` — assembles drift + realized-vs-stated + reversal inputs from vtasca embeddings (via the encoder cache) and the FRED DFF series; returns a `CredibilityVector` with each axis degrading to 0 when its inputs are unavailable.
+- `AnalyzeResponse.credibility` exposed (optional, nullable); `CredibilityPanel.tsx` switches from camelCase fixture to snake_case live data, kept tolerant of `null` for the empty state.
+- Live credibility at `/analyze` is degraded to a zero-vector inference fallback when the loaded model has `credibility_features=True`; the per-event-date loader feeds real numbers in the training loop. Wiring `/analyze` through `credibility_loader` is the next follow-up.
+
+**Cross-CB zero-shot transfer matrix.** `[Done — 2026-05-15]`. PR #143 added:
+- `backend/app/evaluation/cross_bank_transfer.py` — evaluates a trained NLP checkpoint on the held-out cross-bank rows for one of ECB / BoJ / BoE / BoC / RBA. Emits macro-F1, accuracy, per-class precision/recall/F1, and per-axis slices (`time_label`, `certain_label`) when gtfintechlab `multi_axis_extras` is present on the row.
+- `backend/app/evaluation/transfer_matrix.py` — walks every `(model, bank, seed)` cell, aggregates with `block_bootstrap_ci`, writes `transfer_matrix.{json,csv,md}`.
+- `finetune_pilot._load_registry_rows` filters `sample_weight=0` rows out of training by default; the eval harness opts back in via `include_zero_weight=True`. The regression test in `tests/unit/test_sample_weight_filter.py` locks the invariant that cross-bank rows never enter NLP training batches.
+- Short bank aliases (`ecb,boj,boe,boc,rba`) recognised on the CLI; `make eval-cross-bank` wraps the runner.
+- LOBO (leave-one-bank-out training) deferred — adding it needs a per-run weight override carried by the harness and a separate compute-heavy bundle.
+
 **Next Phase 4 / 5 bundles to open against this foundation:**
 
 1. CB-credibility wiring into the forecaster input pipeline (closes §4.4 of strategic plan).
