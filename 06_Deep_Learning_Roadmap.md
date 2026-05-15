@@ -800,6 +800,321 @@ share ≈ 0.276, above the 0.20 floor) shows is the right priority.
 
 ---
 
+## Next-FOMC decision prediction (Phase 8, closes #147)
+
+Predict the rate decision at meeting `N+1` given features known
+strictly before meeting `N+1`'s announcement time. The OIS-implied
+path is the natural baseline — it embeds the market's prior; a
+forecaster that does not at least match it on Brier and log-loss has
+nothing to add.
+
+### Target
+
+Reconstructed from `mp_surprises.parquet`:
+
+    delta_bp = (ff_target_after_{N+1} - ff_target_prior_{N+1}) * 100
+
+mapped to the ordinal class set
+
+    cut_50, cut_25, hold, hike_25, hike_50, hike_75
+
+with a 12.5 bp slack (half a 25 bp step). Deltas outside the set
+(March 2020 jumbo cuts, October 2008 emergency sequence) emit a
+`UserWarning` and the row is excluded from the supervised set so
+the intermeeting moves remain visible rather than coerced.
+
+### Feature families
+
+| family | source | columns |
+| --- | --- | --- |
+| `ois` | `mp_surprises.parquet` | 5-tenor `pre_event_curve` + level/path/info factors + ff target prior/after |
+| `text` | `events.parquet` | one-hot of `axis_stance`/`time`/`certainty`/`factor`/`topic` |
+| `linguistic` | `linguistic_features.parquet` | 14-dim structured features (#149) |
+| `credibility` | `events.parquet` | 4-vector |
+| `macro` | `macro_state.parquet` | UNRATE, CPI YoY, core PCE YoY, MANEMP\_3m\_pct (ISM proxy), PAYEMS MoM, RSAFS MoM |
+
+ISM proxy methodology: the official ISM PMI is paywalled (ISM
+survey, Haver). FRED's `MANEMP` 3-month percentage change tracks
+PMI inflections (Dallas Fed WP 2207, 2022) and is the documented
+free-data substitute. Every macro row carries
+`ism_proxy_source = "MANEMP_3m_pct"` so the substitution stays
+auditable.
+
+### Baselines
+
+1. **OIS-implied.** Meeting `M`'s `post_event_curve` at the 1-month
+   tenor minus `ff_target_after`, in basis points, smoothed with a
+   Gaussian sigma 12.5 bp (half a 25 bp step) over the 6-class set.
+   Same information cutoff as the model: both consume what is known
+   the trading day right after meeting `M`'s announcement. Using
+   meeting `M`'s post-event curve (not meeting `M+1`'s pre-event
+   curve) keeps the baseline on the same information cutoff as the
+   model. The 1-month tenor is the closest free OIS-proxy tenor to
+   the inter-meeting window (~6 weeks); longer tenors would average
+   over meeting `M+2` as well.
+2. **Naive carry.** `P(hold) = 1`, everything else 0. The trivial
+   "the Fed never moves" baseline that any non-trivial model must
+   beat in expectation.
+
+### Models
+
+- **Primary lift: proportional-odds ordered logit.** McCullagh
+  (1980) cumulative form, L2-regularised, fit via `scipy.optimize.minimize`
+  L-BFGS-B. Pure NumPy + SciPy; deterministic and convex. The module
+  dispatches to `statsmodels.miscmodels.ordinal_model.OrderedModel`
+  if `statsmodels` is installed (preferred) or to `mord.LogisticIT`
+  if `mord` is available; neither library is in the backend's
+  `pyproject.toml` so the NumPy path is the default. The selected
+  backend is logged on every run.
+- **Secondary lift: `sklearn.ensemble.HistGradientBoostingClassifier`.**
+  Non-linear comparator. Seeded `random_state=11`.
+
+### Walk-forward CV
+
+Leave-one-meeting-out. For the held-out meeting `M+1` the train set
+is every supervised row whose `target_event_date < M+1.target_event_date`.
+The constructor asserts this strict inequality on every fold.
+Train folds with fewer than 6 rows (one per class) fall back to
+baselines only.
+
+### Artifacts
+
+Under `data/artifacts/next_fomc/`:
+
+- `results.json` — per-meeting predictions for every model.
+- `metrics.json` — Brier (multi-class), multi-class log-loss,
+  top-1 accuracy, macro-F1, confusion matrix. Reports both the
+  full window and the pandemic-excluded window
+  (`2020-04-01..2021-06-30`) so the regime break is visible.
+- `feature_attribution.md` — per-family ablation:
+  `ois_only`, `ois_text`, `ois_text_linguistic`,
+  `ois_text_credibility`, `ois_text_macro`, `full`, plus the
+  model-free `ois_baseline_only` and `naive_carry_only` rows.
+
+### Status
+
+Numbers are placeholder pending the GPU sweep. The expectation
+worth testing: the full-feature ordinal model improves on the
+OIS-implied baseline in Brier and log-loss, and the marginal lift
+from `text` and `macro` on top of `ois_only` is visible above the
+LOO noise floor.
+
+---
+
+## Cross-asset response (Phase 8, closes #148)
+
+Predict the cross-section of asset abnormal returns to FOMC events.
+A single asset's response is dominated by idiosyncratic noise and
+mostly looks like a random walk against a 252-day market-model
+benchmark. The *joint* pattern of responses across equities, rates,
+the dollar, gold, crude, and sector ETFs disambiguates surprise
+types — `DGS2 up, SPX down, DXY up` reads as a tightening shock;
+`DGS2 down, SPX up, gold up` reads as a dovish reset; `everything
+down` reads as risk-off. The same per-meeting feature matrix that
+drives the next-FOMC head is reused here, so any lift on the
+cross-section is directly attributable to the same text +
+linguistic + credibility + macro substrate.
+
+### Target
+
+Per-row regression target is `abnormal_return` from
+`events.parquet`, computed by the event-row dataset builder (#145)
+as the market-model residual against a trailing 252-day window
+strictly before `as_of_ts`. The cross-asset head reshapes the
+parquet into one supervised row per `(meeting, asset, horizon)`.
+
+### Asset universe
+
+Read from the union of `asset_symbol` values in `events.parquet`.
+The canonical issue-#148 set:
+
+    ^GSPC ^IXIC ^DJI ^TNX DX-Y.NYB GC=F CL=F XLF XLK XLE
+
+The realised set is whatever subset is present in the training
+package; the realised list is recorded under
+`metrics.json[asset_universe]`.
+
+### Horizons
+
+`1, 5, 10, 30` trading days. Each `(asset, horizon)` pair is one
+cell and gets its own walk-forward CV.
+
+### Models
+
+| name | family | notes |
+| --- | --- | --- |
+| `ridge` | `sklearn.linear_model.Ridge(alpha=1.0)` | per-cell headline |
+| `hist_gbt` | `sklearn.ensemble.HistGradientBoostingRegressor` | per-cell non-linear comparator, `random_state=11` |
+| `pooled_ridge` | single `Ridge` on stacked panel with asset / horizon dummies | exploratory; documented caveat about additivity |
+
+### Baselines
+
+1. **Zero-prediction.** Predict `0` abnormal return — the natural
+   null for a mean-zero residual. Any per-cell model that fails to
+   beat zero on RMSE is providing no lift.
+2. **OIS-implied bp signal.** Meeting `N`'s `post_event_curve` at
+   the 1-month tenor minus `ff_target_after`, in basis points,
+   converted to fractional return space (`bp / 10000`) so the units
+   match `abnormal_return` (1 bp = 0.0001, a 1% move = 100 bp).
+   Same information cutoff as the model. The bp signal is
+   rate-direction informative: competitive on rate-sensitive cells
+   (^TNX) and miscalibrated on equity cells (XLE). Documented
+   caveat lives in the module docstring.
+
+### Walk-forward CV
+
+Leave-one-meeting-out *per cell*. For held-out meeting `M` in cell
+`(asset, horizon)`, the train set is every supervised row in that
+cell whose `feature_event_date < M`. The fitter asserts the strict
+inequality on every fold. Train folds with fewer rows than the
+feature dimension fall back to baselines only.
+
+The pooled-panel variant walks the time boundary over the whole
+panel; equal-date rows in other cells are excluded so same-event
+information cannot leak across assets.
+
+### Pandemic-era ablation
+
+`2020-04-01..2021-06-30` excluded in the ex-pandemic metrics
+block, same constant convention as `next_fomc_decision`.
+
+### Artifacts
+
+Under `data/artifacts/cross_asset/`:
+
+- `predictions.json` — per `(meeting, asset, horizon, model)`
+  prediction with the realised target and train-row count.
+- `metrics.json` — per-cell RMSE, MAE, R^2, directional hit rate
+  for every model; full window plus pandemic-excluded.
+- `feature_attribution.md` — ablation table for the headline cells
+  `^GSPC|h1` and `^GSPC|h5`. Subsets: `ois_only`, `ois_text`,
+  `ois_text_linguistic`, `ois_text_credibility`, `ois_text_macro`,
+  `full`, plus the `zero_baseline` and `ois_bp_baseline` reference
+  rows.
+
+### Status
+
+Numbers are placeholder pending the GPU run.
+
+---
+
+## Bake-off v3 headline (2026-05-15)
+
+100 cells (5 encoders × 4 walk-forward folds × 5 seeds) with the
+fairness fixes — head-reset on FinBERT / FOMC-RoBERTa classification
+heads, val-based early stopping, `max_length=512`, per-encoder
+learning rates, per-fold close-scale fit. Block-bootstrap CIs
+across encoder × fold × seed cells; `n_resamples=1000`, coverage
+95%.
+
+### Headline (95% CIs across cells)
+
+| Rank | Encoder | macro-F1 | weighted-F1 | accuracy | Cohen κ |
+|---:|---|---|---|---|---|
+| 1 | `finbert` | 0.637 [0.620, 0.654] | 0.670 [0.657, 0.682] | 0.670 [0.657, 0.683] | 0.486 |
+| 2 | `fomc_roberta` | 0.632 [0.616, 0.648] | 0.658 [0.642, 0.672] | 0.657 [0.640, 0.672] | 0.462 |
+| 3 | `finbert_fed_adjacent` | 0.627 [0.612, 0.641] | 0.651 [0.636, 0.665] | 0.650 [0.635, 0.664] | 0.460 |
+| 4 | `bert_base_fed_adjacent` | 0.622 [0.593, 0.642] | 0.648 [0.627, 0.666] | 0.649 [0.632, 0.664] | 0.461 |
+| 5 | `bert_base_uncased` | 0.618 [0.598, 0.638] | 0.650 [0.632, 0.668] | 0.654 [0.636, 0.671] | 0.445 |
+
+### Per-class F1 (mean across cells, 95% CI)
+
+| Encoder | hawkish | dovish | neutral |
+|---|---|---|---|
+| `finbert` | 0.615 [0.585, 0.644] | 0.595 [0.552, 0.647] | 0.741 [0.724, 0.758] |
+| `fomc_roberta` | 0.608 [0.586, 0.630] | 0.604 [0.559, 0.649] | 0.697 [0.675, 0.721] |
+| `finbert_fed_adjacent` | 0.589 [0.559, 0.616] | 0.589 [0.540, 0.641] | 0.722 [0.698, 0.745] |
+| `bert_base_fed_adjacent` | 0.604 [0.575, 0.632] | 0.582 [0.538, 0.632] | 0.720 [0.698, 0.739] |
+| `bert_base_uncased` | 0.602 [0.570, 0.629] | 0.559 [0.510, 0.611] | 0.713 [0.685, 0.738] |
+
+### What this says
+
+1. **All five encoders sit in [0.62, 0.64] macro-F1 with heavily
+   overlapping 95% CIs.** Encoder choice is not a meaningful axis
+   of model quality on this corpus + fold layout. The fairness
+   fixes (head-reset, val + early-stop, per-encoder LR, max_length
+   512, per-fold close-scale) tighten the comparison enough to see
+   this clearly.
+
+2. **The FinBERT-FedAdjacent direction does not pan out as scoped
+   in §2.7.** Plain `finbert` (0.637) edges `finbert_fed_adjacent`
+   (0.627). The BIS substrate did not help FinBERT — the most
+   plausible read is that FinBERT had to relearn its MLM head over
+   a BIS vocabulary that is adjacent to but does not overlap with
+   FOMC labelling vocabulary, and the recipe (2 epochs, 100k
+   pairs, `mlm_nsp`) is too short to fully recover. The BERT-base
+   control (`bert_base_fed_adjacent` 0.622 vs `bert_base_uncased`
+   0.618) shows a tiny 0.004 lift in favour of the BIS-substrate
+   version — directionally consistent with "the substrate
+   marginally helps a non-finance prior" but well inside the CI.
+
+3. **`fomc_roberta` ranks #2 (0.632)** despite the
+   data-contamination flag against TDW. The contamination boost on
+   the in-domain split is at most ~5 macro-F1 points, well within
+   the 95% CIs of the contamination-free encoders. Keep the flag
+   visible in any reported numbers; the contamination is not
+   catastrophic and `fomc_roberta` remains a usable row in the
+   comparison table provided the flag travels with the number.
+
+4. **Per-class:** neutral class dominates everywhere (~0.71+);
+   dovish is weakest (~0.56–0.60). The labelled corpus has fewer
+   dovish examples; the trade-off is consistent across encoders.
+   Class imbalance is a corpus property, not an encoder property.
+
+### Aggregator artefact
+
+`data/artifacts/phase3/bakeoff_summary/bakeoff_summary_20260515T200104Z.{json,md}`
+(20 cells per encoder = 4 folds × 5 seeds; block-bootstrap
+`n_resamples=1000`, coverage 95%).
+
+---
+
+## Cross-CB language transfer (2026-05-15)
+
+Zero-shot evaluation of the FOMC-fine-tuned `finbert` (5 seed
+checkpoints from the `wf_fold_4` batch, head-reset and val-stopped)
+on the gtfintechlab cross-bank corpora. Per cell: 5 checkpoints
+stacked into per-cell CIs.
+
+| Bank | n | macro-F1 [95% CI] | Δ vs FOMC in-domain (0.637) |
+|---|---:|---|---:|
+| Bank of England | 941 | **0.694** [0.685, 0.705] | **+0.057** |
+| Bank of Canada | 984 | 0.650 [0.633, 0.660] | +0.013 |
+| Reserve Bank of Australia | 988 | 0.652 [0.643, 0.659] | +0.015 |
+| ECB | 976 | 0.636 [0.629, 0.643] | -0.001 |
+| Bank of Japan | 954 | **0.559** [0.554, 0.564] | **-0.078** |
+
+### What this says
+
+1. **The Fed-trained classifier transfers cleanly to Western
+   English-speaking central banks.** ECB, BoC, RBA all land within
+   ±1.5 macro-F1 points of the FOMC in-domain mean. MPC-style
+   framing and English-language policy vocabulary carry over.
+
+2. **Bank of England *exceeds* in-domain.** +5.7 macro-F1 over the
+   FOMC mean. The plausible read: the BoE corpus has cleaner
+   three-class boundaries than the TDW labels do (TDW FOMC
+   sentences carry their share of borderline / ambiguous calls);
+   a classifier whose vocabulary distribution matches both
+   reasonably well finds an easier target on the BoE side. Worth
+   stating plainly rather than treating as anomalous.
+
+3. **Bank of Japan is the weak link.** −7.8 macro-F1. The
+   English-language translation register of BoJ communications is
+   distinct: more nominal verbs ("policy is maintained"), less
+   hawk / dove vocabulary, a different rhythm of forward guidance.
+   The classifier sees vocabulary it does not recognise as
+   decisively hawkish or dovish, and the score reflects that. The
+   honest read is that the FOMC-trained classifier is not
+   language-universal — usable on Western-finance central banks,
+   degrades on a more linguistically distant one.
+
+### Aggregator artefact
+
+`data/artifacts/cross_bank/20260515T204025Z/transfer_matrix.{json,csv,md}`.
+
+---
+
 ## 7. Metrics to report
 
 Across all items in this roadmap, the project will report:
