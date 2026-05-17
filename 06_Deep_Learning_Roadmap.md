@@ -255,9 +255,84 @@ Outputs land under `data/artifacts/forecaster_sweep/<TRAINING_PACKAGE_ID>/`:
 
 `--credibility-features` flips `ModelConfig.credibility_features=True`, which widens the LSTM/GRU/TCN/transformer/DLinear input by four channels. The default-off path stays bit-identical at seed 11 — locked by `tests/regression/test_forecaster_determinism.py` and `tests/unit/test_forecaster_credibility_flag.py`.
 
-### 1.9.6 Production numbers
+### 1.9.6 Production numbers (2026-05-16, single fold)
 
-TODO — populated by the GPU sweep run. Until then the sweep harness is exercised end-to-end by the unit tests under `tests/unit/test_forecaster_factory.py`, `tests/unit/test_forecaster_credibility_flag.py`, and `tests/unit/test_forecaster_sweep_aggregator.py`.
+Eight architectures × 5 official seeds × the held-out test partition of `tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0`. Random-search HP subset (M=50, seed=42) over `hidden ∈ {32,64,128}`, `layers ∈ {1,2,3}`, `dropout ∈ {0.1,0.2,0.3,0.4}`, `lr ∈ {1e-3, 3e-4}`, `weight_decay ∈ {0, 1e-4, 1e-3}`, `text_adapter ∈ {32,64,128}`. Rich-feature input on (credibility + linguistic + MP-surprise + multi-axis joined per event). `text_encoder=none` (no embedding slot). Model-level `--credibility-features` off. Block-bootstrap CIs across the 5-seed axis, `n_resamples=1000`, coverage 95%, `block_size=1`. Single-fold protocol — the package's pre-built `splits_train_val_test.parquet` partition.
+
+| Rank | Architecture | Close RMSE (mean, 95% CI) | Volatility RMSE (mean, 95% CI) | Combined RMSE (mean, 95% CI) |
+|---:|---|---|---|---|
+| 1 | `tft` | 0.5414 [0.4801, 0.6112] | 0.0161 [0.0158, 0.0164] | **0.3830 [0.3397, 0.4323]** |
+| 2 | `tcn` | 0.5650 [0.4982, 0.6240] | 0.0178 [0.0156, 0.0207] | 0.3997 [0.3525, 0.4415] |
+| 3 | `gru` | 0.5839 [0.5220, 0.6351] | 0.0183 [0.0164, 0.0207] | 0.4131 [0.3693, 0.4493] |
+| 4 | `lstm_attn` | 0.6325 [0.5670, 0.7072] | 0.0336 [0.0202, 0.0524] | 0.4480 [0.4012, 0.5006] |
+| 5 | `lstm` | 0.6392 [0.5872, 0.6917] | 0.0286 [0.0169, 0.0416] | 0.4526 [0.4156, 0.4897] |
+| 6 | `transformer` | 0.8051 [0.6374, 1.1198] | 0.0225 [0.0169, 0.0280] | 0.5695 [0.4511, 0.7920] |
+| 7 | `dlinear` | 1.0928 [0.6150, 1.5726] | 0.0594 [0.0193, 0.1103] | 0.7749 [0.4388, 1.1134] |
+| 8 | `informer` | 1.1472 [0.7928, 1.5017] | 0.0567 [0.0500, 0.0651] | 0.8125 [0.5624, 1.0626] |
+
+#### What this says
+
+1. **TFT leads on combined RMSE at 0.3830, but the 95% CI [0.3397, 0.4323] overlaps with TCN [0.3525, 0.4415].** The TFT-vs-TCN gap is not significant at this single fold. The TFT-vs-LSTM gap (Δ = 0.070, ≈18% relative reduction) sits outside both CIs.
+2. **Attention and convolutional cores (`tft`, `lstm_attn`, `tcn`) come in ahead of the recurrent `lstm` / `gru` line.** DLinear and Informer sit well behind with wide CIs — the linear decomposition kernel no longer fits the corrected event-study volatility target (§1.9.7), and the ProbSparse-attention regime at `L=20` is not playing to its scaling-law strengths.
+3. **Volatility RMSE separates into two bands.** `tft` / `tcn` / `gru` cluster at 0.016–0.018; `lstm` / `lstm_attn` / `transformer` / `dlinear` / `informer` range 0.022–0.060. The volatility target is now `vol_5d + volatility_shift`, where `volatility_shift` is the genuine 10d-post minus 10d-pre realised-vol delta from `events.parquet`; the tighter-vol architectures are the ones whose forward path makes effective use of the linguistic / mp-surprise / multi-axis rich-feature slices on the volatility head.
+
+#### Caveats
+
+- **Single fold.** The expanding-window manifest has five folds; the multi-fold rerun is queued and will replace this section once it lands. CIs above are taken over the 5-seed axis only, not across folds.
+- **Source drift.** `source_drift_max_across_folds = 0.5409` against the policy convention `T = 0.15` (gate disabled, `source_drift_tolerance = 0.0` recorded). A 54-pp train-vs-test source-mix gap is large enough that part of the apparent transfer is the model learning the source distribution rather than the stance signal. The cross-CB rows (ECB, BoJ, BoE, BoC, RBA) at `sample_weight = 0.0` are excluded from training but stay in the registry parquet.
+- **Text-embedding channel off.** Every cell ran with `text_encoder=none`; the encoder-agnostic adapter and pooled-embedding path are not exercised here. §1.9.6.1 below layers credibility-bundle and text-embedding factors on top to isolate the contribution of each.
+- **Excluded by policy.** `gtfintechlab/FOMC-RoBERTa` is the contamination row of the NLP table (§ Bake-off v3 headline); it does not enter the forecaster sweep at all because the forecaster reads sentiment scalars, not raw encoder logits.
+
+#### Aggregator artefact
+
+`data/artifacts/forecaster_sweep/tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0_epv1_v1.0/forecaster_sweep_summary/forecaster_sweep_summary_20260516T142246Z.{json,md}`
+
+### 1.9.6.1 Alpha ablation — TFT × rich-features × text-channel (in progress, 2026-05-17)
+
+Four-cell isolation of the rich-feature bundle and the text-embedding slot on TFT only. Same single fold and same five official seeds as §1.9.6, fixed model topology (input dim pinned to `RICH_FEATURE_SIZE = 35` via per-family zeroing so the architecture and parameter count stay constant across cells). Random-search HP subset M=8, seed=42, so 8 HP combos × 5 seeds = 40 trials per cell × 4 cells = 160 trials.
+
+| Cell | rich-feature slices (credibility / linguistic / MP-surprise / multi-axis) | text-embedding slot | encoder cache |
+|---|---|---|---|
+| A | all four zeroed | zeroed | finbert (loaded but masked) |
+| B | all four on | zeroed | finbert (loaded but masked) |
+| C | all four zeroed | active | finbert |
+| D | all four on | active | finbert |
+
+Cell A is the closest analogue to the pre-PR-#173 6-feature path on the same model. Cell D is the full stack the sweep harness can run today. Cells B and C separate the rich-feature contribution from the text-embedding contribution. Reports land at `data/artifacts/forecaster_sweep/<id>/alpha_cell{A,B,C,D}_*.json`; the §1.9.6 aggregator picks them up alongside the headline sweep results.
+
+Numbers TODO — populated on completion.
+
+### 1.9.7 Target-frame correction (event-study residual)
+
+The Phase 8 training-package loader originally synthesised the supervised target frame from `realized_return` (close: `prior_bars[-1].close * (1 + realized_return)`) and a literal copy of `prior_bars[-1].vol_5d` for the volatility column. The volatility target was then a pure identity over the last input row, so a 30-cell smoke sweep reported DLinear winning the volatility-RMSE column at 0.017 vs LSTM 0.036 — DLinear's linear decomposition kernel matches the identity task exactly, and the win was an artefact rather than a model-quality signal. The close target, while mathematically real, was a near-linear function of the last input close that the same decomposition kernel recovered with similar ease; recurrent and attention models needed extra epochs to discover the trivial pattern and hit early stopping first.
+
+The loader now defaults to an event-study target frame:
+
+| Field             | New (event-study)                                  | Legacy (`--target-mode realized_return`)     |
+| ----------------- | -------------------------------------------------- | -------------------------------------------- |
+| Target close      | `prior_bars[-1].close * (1 + abnormal_return)`     | `prior_bars[-1].close * (1 + realized_return)` |
+| Target volatility | `prior_bars[-1].vol_5d + volatility_shift`         | `prior_bars[-1].vol_5d` (identity copy)        |
+
+`abnormal_return` and `volatility_shift` are already shipped on the `events.parquet` row by `app.data.event_dataset_builder`: `abnormal_return` is the market-model residual against the trailing 252-day window, `volatility_shift` is the 10d post-event minus 10d pre-event realised vol (log-return std). Both quantities carry genuine temporal signal that the forecaster has to learn rather than copy. On the current `^GSPC` package `abnormal_return ≡ realized_return` (asset == benchmark, so alpha=0, beta=1 by builder contract), so the close target is byte-identical for now; the structural correction lands when the package is rebuilt against a non-`^GSPC` asset. The volatility column changes immediately — `volatility_shift` has std ≈ 0.006 on the current `tp_v2_sprint1_2026_05_15_sentiment_market_core` package.
+
+The `--target-mode realized_return` flag preserves the pre-fix path for back-compat smoke tests against the earlier sweep numbers. The legacy `tests/regression/test_forecaster_determinism.py` regression contract is untouched: it drives the LSTM training loop via `--data-dir` synthesised vectors and never crosses the training-package code path.
+
+### 1.9.7 Informer and TFT (issue #160)
+
+`backend/app/models/informer.py` and `backend/app/models/tft.py` extend the registry with two attention-based time-series cores. Both ride the existing `ForecasterModel.model_type` dispatch and the `build_forecaster` factory, so `ARCHITECTURES=informer,tft` is a drop-in for `make forecaster-sweep`. Each is implemented in pure PyTorch; no `pytorch-forecasting` or upstream Informer repository is pulled in. Both modules respect the shared input contract `(batch, 20, 6)` and emit `(batch, 20, hidden_size)` from the encoder core (the wrapper's `output[:, -1, :]` pool then drives the close/volatility head).
+
+| Architecture | Core | Canonical citation | Defaults |
+| --- | --- | --- | --- |
+| `informer` | ProbSparse self-attention + transformer-style FFN, 2 encoder layers | Zhou et al., AAAI 2021 — *Informer: Beyond Efficient Transformer for Long Sequence Time-Series Forecasting* | `d_model=64`, `n_heads=4`, `e_layers=2`, `dropout=0.1`, `factor=5` |
+| `tft` | Per-timestep Variable-Selection Network over 6 features + GRN gating + 4-head self-attention | Lim et al., 2021 — *Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting* | `hidden_size=64`, `n_heads=4`, `dropout=0.1` |
+
+The published TFT's LSTM encoder/decoder, static-covariate enrichment, and multi-horizon quantile heads are intentionally out of scope here; the project's single-horizon close/volatility head lives in `ForecasterModel` above the encoder. The Informer encoder's ProbSparse attention layer is the full Zhou-et-al. implementation (sample-then-top-`u` query selection), so at long sequence lengths the `O(L log L)` scaling holds; for the project's `L=20` window the win is marginal, but the encoder is a drop-in for the longer-horizon sweeps the §1.9 roadmap sketches.
+
+Production numbers TODO — populated by the GPU sweep run.
+
+### 1.9.8 Rich-feature input space (PR #173)
+
+The training-package loader now widens the per-bar feature vector from `FEATURE_SIZE = 6` to `RICH_FEATURE_SIZE = 35` by joining the four feature families the Phase 8 pipeline already ships onto every event and broadcasting them onto every bar of the 20-day prior window plus the event-day target frame. Per-bar slice layout: `[0:6]` market features (existing), `[6:10]` credibility 4-vector off the events parquet, `[10:25]` 15-dim linguistic vector joined on `text_hash` from `linguistic_features.parquet`, `[25:29]` MP-surprise 4-vector joined on `event_date` from `mp_surprises.parquet`, `[29:35]` multi-axis vector (`axis_factor` / `axis_certainty` / `axis_time` plus paired `*_missing` flags so NaN inputs collapse to zero while the model still sees that the signal is absent). `load_training_sequences_from_package` accepts a default-on `rich_features` kwarg plus four per-family ablation flags (`use_credibility` / `use_linguistic` / `use_mp_surprise` / `use_multi_axis`) that zero the relevant slice while keeping the per-bar feature size constant, so a single sweep run can measure per-family lift without re-architecting the model. The `train_forecaster.py` CLI surfaces the same flags as `--rich-features / --no-rich-features` and `--no-credibility / --no-linguistic / --no-mp-surprise / --no-multi-axis`; the default `make forecaster-sweep` target now fires the rich-feature path across all eight registered architectures (lstm, lstm_attn, gru, tcn, transformer, dlinear, informer, tft), and the pre-PR-#173 6-feature sweep stays available as `make forecaster-sweep-baseline` for back-compat smoke checks. The legacy `--data-dir` JSON / JSONL / CSV path is unaffected — `FeatureVector` rows built that way carry `rich_payload = False`, so `_build_training_tensors` auto-routes them through `as_list()` and the `tests/regression/test_forecaster_determinism.py` contract stays byte-identical.
 
 ---
 
@@ -1115,6 +1190,46 @@ stacked into per-cell CIs.
 
 ---
 
+## Feature additions on the Sprint 1 pipeline
+
+Two small interpretable Fed-language features land on the existing
+artefacts without disturbing the upstream pipeline. `pivot_distance`
+adds a 15th column to `linguistic_features.parquet`: the token-set
+Jaccard distance between the current FOMC statement and the previous
+same-kind statement, computed strictly chronologically. Token-set
+Jaccard is the Hansen-McMahon 2016 "language pivot" signal — a small
+number of word substitutions between two adjacent statements is the
+strongest single text-level predictor of post-meeting market moves in
+their sample. Only `event_kind = statement` rows carry a value;
+minutes, press conferences, speeches and testimonies emit NaN because
+their vocabularies are not directly comparable to a statement. The
+first statement in the corpus also emits NaN by construction. On the
+Sprint 1 fit the distribution is reproduced by re-running
+`make data-prep`; placeholder summary statistics in
+`docs/data-and-training-contracts.md` will be filled in after the next
+pipeline run.
+
+`intra_meeting_{stance,certainty,factor}_shift` extends
+`events.parquet` (and `events_full.parquet`) with three signed
+within-meeting tone-shift columns. On any FOMC date that carries both
+a statement and a press_conference, the shift is computed as
+`press_conference_axis − statement_axis` after encoding each side
+through `_INTRA_MEETING_AXIS_ENCODING` (`hawkish=+1, dovish=-1,
+neutral=0` for the categorical stance axis; numeric passthrough for
+the regression-typed certainty and factor axes per
+`data/schema/labels.yaml`). When either kind is missing the three
+shifts are NaN — not coerced to zero, so downstream models can treat
+the missing-pair case explicitly. The shift is a property of the
+date: the preferred-pair value is replicated to every
+`(source × asset × horizon)` row on both views so cross-source
+analyses read a consistent intra-meeting tone shift. The market
+routinely reprices between the 2pm ET statement and the 2:30pm Chair
+press conference when the live Q&A tone diverges from the written
+text; the shift columns capture that explicitly for downstream
+event-study forecasters.
+
+---
+
 ## 7. Metrics to report
 
 Across all items in this roadmap, the project will report:
@@ -1124,3 +1239,74 @@ Across all items in this roadmap, the project will report:
 - Runtime: p50, p95 latency; adaptation time; peak memory where available.
 
 Each metric table is faceted by regime (pre-2020, 2020 shock, 2022 hikes) per `08_Test_and_Verification_Plan.md §3`.
+
+
+---
+
+## 8. LSTM continuous-time baseline appendix (Phase 8, closes #151)
+
+Reports the legacy LSTM continuous-time forecaster's behaviour on the v2 holdout against two reference baselines. Frames the methodology argument that the headline numbers belong to the event-study supervised-learning heads, not the continuous-time LSTM. ADR 0010 carries the decision; this appendix carries the empirics.
+
+### 8.1 Why this appendix exists
+
+The legacy LSTM forecaster (`backend/app/services/forecaster.py`) reads one row per trading day, threads a text-derived scalar into a 6-feature sequence window, and predicts close-price + volatility at t+1..t+10 trading days. The v2 holdout has roughly 6,500 trading-day rows of which only ~150 are FOMC events. On the remaining ~97% non-event rows the text scalar is whatever the previous FOMC communication produced — the same value repeated for ~15-20 days at a time. The LSTM is then trying to extract gradient from a near-constant feature; structurally, it cannot.
+
+The event-study framing (#147, #148, #156) concentrates each text observation on the one row that matters: the day the policy stance is announced. Same text, same encoder, but the target is conditioned on the announcement so the gradient lands where the signal is. Macro-F1 / RMSE under the two framings are not commensurable; a 1% improvement under continuous-time forecasting and a 1% improvement under event-study learning measure different denominators.
+
+### 8.2 Reference baselines
+
+- **Random walk on close:** `predict[t] = close[t-1]`. Standard non-trivial baseline for a martingale price series.
+- **Mean reversion on volatility:** 252-day-rolling mean of realised volatility. Captures the "vol mean-reverts" prior.
+
+Both baselines respect the no-look-ahead contract — the prediction at index `i` depends only on indices strictly < `i`. The eval scaffolding in `backend/app/evaluation/lstm_baseline_appendix.py` enforces that with a unit test (`test_rolling_mean_volatility_uses_strict_prior_window`).
+
+### 8.3 Metrics
+
+Per `(asset, horizon)` cell:
+
+- RMSE (sqrt of mean squared residual) with block-bootstrap CI on the squared-error mean, bounds sqrt'd back to the RMSE scale.
+- MAPE (mean absolute percentage error, zero-target rows skipped) with block-bootstrap CI on the per-row contributions.
+- Directional accuracy (share of rows where `sign(prediction - previous) == sign(target - previous)`) with block-bootstrap CI on the per-row 0/1 hit indicator.
+
+Block-bootstrap parameters: 1000 resamples, block size 20, seed 11. Coverage 95%.
+
+### 8.4 Expected pattern
+
+The methodology argument predicts:
+
+- LSTM beats random-walk on the volatility forecast on most cells, because the input volatility itself carries useful auto-correlation that the LSTM can pick up.
+- LSTM is close to random-walk on the close forecast; the text channel does not move the needle once the price walk is conditioned on the prior 20 closes.
+- LSTM is close to the mean-reversion baseline on volatility on quiet regimes; it overshoots during the 2020 shock and the 2022 hike cycle because the text channel does carry signal on those event days, but the signal is averaged across surrounding non-event days.
+
+The two baselines are deliberately weak. The point of the appendix is to publish "the LSTM under continuous-time framing is approximately the no-text baseline plus this much" rather than hide the LSTM's behaviour inside an aggregate macro-F1 that averages event days with non-event days.
+
+### 8.5 Bootstrap-CI numbers
+
+**TODO** — to be filled in once the GPU sweep against the v2 holdout completes. The eval scaffolding ships in this PR; the numbers land in the next PR.
+
+### 8.6 Reading the appendix in context
+
+The continuous-time LSTM is *also* the model that ships in the `/analyze` request flow today, because the `/analyze` endpoint blends a daily close + volatility forecast (LSTM) with the event-study cross-asset response head and the event-study ordinal classifier. The dashboard layers the two framings; this appendix isolates the continuous-time framing so a reader can see what each layer contributes.
+
+## 9. Pipeline schema validation
+
+`backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
+
+Schemas and emitters:
+
+| Schema                       | Emitter                              | Artifact                                                    |
+| ---------------------------- | ------------------------------------ | ----------------------------------------------------------- |
+| `IngestedDocSchema`          | `app.data.ingest_sources`            | `source_registry.jsonl`                                     |
+| `NormalizedDocSchema`        | `app.data.normalize_labels`          | `registry_labeled.jsonl`, `registry_normalized.parquet`     |
+| `QualityPassedRowSchema`     | `app.data.quality_checks`            | `registry_quality_passed.jsonl`                             |
+| `FoldRowSchema`              | `app.data.build_training_package`    | `splits_train_val_test.parquet`                             |
+| `EventRowSchema`             | `app.data.event_dataset_builder`     | `events.parquet`, `events_full.parquet`                     |
+| `LinguisticFeatureRowSchema` | `app.features.linguistic`            | `linguistic_features.parquet`                               |
+| `MpSurpriseRowSchema`        | `app.data.mp_surprise`               | `mp_surprises.parquet`                                      |
+| `MacroStateRowSchema`        | `app.data.macro_state`               | `macro_state.parquet`                                       |
+
+Lazy mode reports every violation in one `pandera.errors.SchemaErrors` exception, so a bad batch surfaces all offending columns + rows in a single trace.
+
+The shared helper `app.data.schemas.validate_frame(schema, frame)` is the canonical entry point for emitters. Set `FED_PULSE_SKIP_SCHEMA_VALIDATION=1` to bypass validation; the flag exists for diagnostic re-runs against intentionally malformed inputs. Default behaviour is validation on.
+
+The schemas are the contract, not silent coercion. When a real production frame violates one of them the schema gets widened to match reality rather than the emitter quietly papering over the mismatch.
