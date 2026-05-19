@@ -1362,6 +1362,30 @@ Per-fold accuracy makes the variance source explicit. Tier 1 collapses on `wf_fo
 
 Each artefact contains every per-trial `test_metrics`, `val_metrics`, `train_metrics` block with `regime_accuracy` / `regime_f1_macro` / `regime_loss`, plus the saved `ModelConfig.vol_regime_quantiles` per-fold cutoffs so the boundary mapping is auditable end-to-end.
 
+### Aggregated confusion matrices (2026-05-19, after PR #202)
+
+Population-level confusion matrices across all 20 trials per tier (5 seeds × 4 walk-forward folds). Rows are the true regime; columns are the predicted regime. Each cell counts the trials in which the model predicted that column for that row's ground-truth class.
+
+**Tier 1 — Market-Only**
+
+![Tier 1 aggregated confusion matrix](assets/regime_baseline_2026_05_19/tier1_market_only.png)
+
+Two of three predicted-class columns are empty. The model collapses to a single-class prior: ~97% of predictions land on "calm" regardless of the true regime. Out of 1 265 trial-events, only 1 was ever predicted "normal" and 153 were predicted "high"; everything else was called "calm". The headline accuracy of 0.302 ± 0.197 in §6.3 is essentially the rate at which "calm" happens to be the ground truth on the test partition. The macro-F1 of 0.159 ± 0.111 is below 3-class chance because two of the three per-class F1 values collapse to zero.
+
+**Tier 2 — Market + Rich**
+
+![Tier 2 aggregated confusion matrix](assets/regime_baseline_2026_05_19/tier2_market_rich.png)
+
+The model uses all three predicted classes. Diagonal carries weight: 177 correct calm + 56 correct normal + 146 correct high = 379 correct on 1 265 trial-events → ~30% accuracy, matching the §6.3 headline. Per-class predicted distribution: 750 calm / 175 normal / 340 high — still over-predicting calm, but now with meaningful spread. The macro-F1 = 0.269 ± 0.077 lifts above zero on every class because the 35-dim rich-feature block carries enough signal to break the single-class collapse.
+
+**Tier 3 — Market + Rich + NLP (`finbert_fed_adjacent`)**
+
+![Tier 3 aggregated confusion matrix](assets/regime_baseline_2026_05_19/tier3_market_rich_nlp.png)
+
+Same shape as Tier 2. Per-class predicted distribution: 791 calm / 132 normal / 342 high; diagonal = 183 + 41 + 151 = 375 correct on 1 269. The NLP redundancy claim is visible at a glance — the matrix is essentially indistinguishable from Tier 2.
+
+These three images are the headline visual for the report appendix. The qualitative story (single-class collapse → meaningful spread → no further lift from NLP) reads directly off the heatmaps without needing to cite the numerical table. Re-rendered via `python scripts/render_tier_confusion_matrices.py --training-package-id <pkg> --report-root /data/artifacts/regime_baseline_tiers` (PR #203 → `feat/confusion-matrix-renderer`).
+
 ### Tier 3 capacity sweep — does NLP signal emerge with the right adapter?  (2026-05-19)
 
 The single-HP Tier 3 number above (macro-F1 = 0.260, inside Tier 2's std band) is one cell in a hyperparameter space. Issue #198 + `scripts/run_tier3_capacity_sweep.py` opens that cell into a small grid so the redundancy claim sits on more than one configuration:
