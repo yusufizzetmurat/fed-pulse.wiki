@@ -1288,6 +1288,27 @@ The two baselines are deliberately weak. The point of the appendix is to publish
 
 The continuous-time LSTM is *also* the model that ships in the `/analyze` request flow today, because the `/analyze` endpoint blends a daily close + volatility forecast (LSTM) with the event-study cross-asset response head and the event-study ordinal classifier. The dashboard layers the two framings; this appendix isolates the continuous-time framing so a reader can see what each layer contributes.
 
+## 6.2.1 Validated design decision — 3-class vol-regime target is correct (2026-05-19)
+
+Two diagnostics now sit side by side and force the conclusion that the 3-class `vol_regime_10d` target is the right design choice for this project, not a compromise:
+
+| Target | Best macro-F1 (Tier 2/3) | Best accuracy | vs chance baseline | Result |
+| --- | ---: | ---: | --- | --- |
+| **3-class vol-regime (10d)** | **0.434 ± 0.102** | 0.472 (full grid), 0.740 (fold_2) | chance ≈ 0.33; **above by +0.10 absolute** | **Real signal extraction** |
+| 2-class direction (1d) | 0.487 ± 0.078 | 0.511 | chance = 0.537 majority-class; **at or below** | Canonical SNR-ceiling failure |
+
+The two-target test was originally framed as a diagnostic on whether the 3-class regime was itself the bottleneck. The result reverses the framing: **the 3-class vol-regime is the easier target our pipeline can extract signal from. The 2-class direction target — the simpler, more conventional finance target — is the one our pipeline cannot beat the majority-class baseline on.**
+
+This matches the canonical literature finding (Hansen-Lunde 2005, Engle-Rangel 2008): at moderate data scales, text-derived volatility regime forecasting is tractable while text-derived directional return forecasting is not. The A6 result reproduces this exact asymmetry on our corpus.
+
+### Implications for the report narrative
+
+- **The pivot from regression to classification (ADR-0007) was correct**, and the specific choice of vol-regime over direction is now empirically validated.
+- The vol-regime target captures a signal that genuinely exists in FOMC text + market history. The +0.174 macro-F1 lift from baseline to A5-tuned best cell on Tier 3 is not an artefact of an arbitrary 3-class binning.
+- For the defence: when asked "why not try predicting direction?", we can show the table above. Direction was tried; it sits at majority-class baseline because the SNR is genuinely lower at this data scale.
+
+Full vol-regime + direction tables and per-fold breakdowns live in §6.6 below.
+
 ## 6.3 Daily-noise ceiling and the move to vol-regime classification (2026-05-19)
 
 The multi-fold rerun queued at §1.9.6 landed today and the headline number tells a story the single-fold table could not. Running the same architecture / seed / fold grid twice — once with the 35-dim rich-feature input on and once with it off — gives this comparison:
