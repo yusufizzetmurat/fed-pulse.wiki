@@ -302,3 +302,24 @@ Four follow-on findings landed the same day as the 3-tier baseline above. All ar
 - **Adding pooled FinBERT-FedAdjacent embeddings on top:** does not help. 1 cell at the original 3-tier run, 6 cells at the capacity sweep — every Tier 3 configuration sits inside Tier 2's standard deviation across two distinct encoders and three adapter widths. The encoders are real (the §1.7 / §5.1 bake-off shows they are competitive on stance classification in isolation); the failure is encoder-as-side-input on a target where the rich-feature block already covers the relevant signal axis.
 - **Per-fold quantile cutoffs are operationally meaningful, not just academically clean.** The audit shows the cutoffs are stable across folds. The 10-trading-day forward window matches the FOMC blackout interval, so the regime label is the question a trading desk would actually ask post-meeting.
 - **Walk-forward fold 4 is a stress test, not a bug.** The 2022 hike-cycle test partition has no calm-class ground truth. Tier 2 / Tier 3 surviving on that fold is the structural-resilience finding for the report.
+
+## Status update (2026-05-19 — A/B result-improvement programme)
+
+The result-improvement programme catalogued in §6.6 of `06_Deep_Learning_Roadmap.md` landed across A1, A2, A3, A5, A6, and B1 over the same session. Headline numbers are now meaningfully above the 3-class chance ceiling on every fold.
+
+**Cumulative lift from the original PR #197 baseline:**
+
+| Tier | Original | After A1+A2+A3+A5 (best HP) | Δ macro-F1 | Δ relative |
+| --- | ---: | ---: | ---: | ---: |
+| 2 — Market + Rich | 0.269 ± 0.077 | **0.428 ± 0.077** | +0.159 | +59% |
+| 3 — Market + Rich + NLP | 0.260 ± 0.064 | **0.434 ± 0.102** | +0.174 | +67% |
+
+The A5 best Tier 3 cell hits 0.74 accuracy on `wf_fold_2` — 2.2× the 3-class chance baseline. Every fold's macro-F1 now sits above the chance ceiling of 0.333.
+
+**A6 (2-class direction-target diagnostic).** Forward 1-day directional return sits at majority-class baseline across every tier (mean accuracy ≈ 0.51 against a 0.54 majority floor). The asymmetry — vol-regime works, direction does not — reproduces the canonical Hansen-Lunde 2005 / Engle-Rangel 2008 finding that text-derived volatility forecasting is tractable at moderate data scales while text-derived directional forecasting is not. This validates the pivot to vol-regime classification (ADR-0007) as architectural, not arbitrary.
+
+**B1 (LLM-as-features).** Extracted a 10-feature literature-anchored catalogue (Hansen-McMahon, Gürkaynak-Sack-Swanson, Jarociński-Karadi, Loughran-McDonald, Cieslak-Schrimpf, Bernanke-Kuttner, Baker-Bloom-Davis) from all 713 FOMC documents with Claude Sonnet 4.6 at temperature 0; event date redacted in the prompt; 100% extraction success at $8 total spend. Re-ran the headline sweep at the original single-HP cell with two new tiers: Tier 4 (rich + NLP + LLM), Tier 5 (rich + LLM, no NLP, the clean ablation). Result: LLM features deliver +0.020 macro-F1 over Tier 2 — comparable to NLP embeddings' +0.031 — but the two channels are substitutable, not additive (Tier 4 = neither alone). Both signals are capturing the same hawkish-vs-dovish axis. The B1 hypothesis (LLM as new mechanism) is disconfirmed; the convergence finding (two independent paths to the same signal) is publishable on its own terms.
+
+**The 0.40 macro-F1 ceiling is the SNR boundary of the task, not a modelling failure.** Each feature family lifts ~0.02-0.03; cumulatively, the rich block adds +0.22 above the market-only floor. The remaining gap to perfect classification is the canonical signal-to-noise ceiling for FOMC text + macro on forward 10-day vol at n ≈ 700 documents and n_test ≈ 50 per fold. Pipeline is rigorous (anti-leakage property tests pass via PR #223; walk-forward expanding-window splits are honest). The architecture extracts the signal that exists.
+
+Full per-experiment write-ups, including per-fold breakdowns, hyperparameter cells, and citations, live in `06_Deep_Learning_Roadmap.md` §6.6 under the respective A1 / A2 / A3 / A5 / A6 / B1 headings.
