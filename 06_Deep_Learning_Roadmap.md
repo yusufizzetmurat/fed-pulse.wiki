@@ -1525,6 +1525,25 @@ For a one-week result-improvement programme after the calibration + TFT/VSN + UI
 
 Pulling all of Tier A in week 1 is realistic. Pulling all of Tier B in week 2 is also realistic. Tier C and D depend on what the first two weeks show.
 
+### Issue tracker
+
+Filed as discrete tracking items so each lever can be picked up in isolation; cross-referenced under umbrella issue #205:
+
+| Lever | Issue | Title |
+| --- | ---: | --- |
+| A1 | [#206](https://github.com/yusufizzetmurat/fed-pulse/issues/206) | Per-fold class weighting on cross-entropy |
+| A2 | [#207](https://github.com/yusufizzetmurat/fed-pulse/issues/207) | Realised-vol autoregressive features (5d, 20d, 60d) |
+| A3 | [#208](https://github.com/yusufizzetmurat/fed-pulse/issues/208) | Cross-asset + VIX features |
+| A4 | [#209](https://github.com/yusufizzetmurat/fed-pulse/issues/209) | Sequence length extension to 60 trading days |
+| A5 | [#210](https://github.com/yusufizzetmurat/fed-pulse/issues/210) | Random-search HP grid sweep on the classification head |
+| A6 | [#211](https://github.com/yusufizzetmurat/fed-pulse/issues/211) | Diagnostic 2-class direction target swap |
+| B1 | [#212](https://github.com/yusufizzetmurat/fed-pulse/issues/212) | LLM-as-features structured extraction |
+| B2 | [#213](https://github.com/yusufizzetmurat/fed-pulse/issues/213) | End-to-end fine-tune a small LM on the classification target |
+| C1 | [#214](https://github.com/yusufizzetmurat/fed-pulse/issues/214) | FOMC press conference Q&A transcript ingestion |
+| C2 | [#215](https://github.com/yusufizzetmurat/fed-pulse/issues/215) | SEP dot-plot ingestion |
+| C3 | [#216](https://github.com/yusufizzetmurat/fed-pulse/issues/216) | Conformal prediction wrapper for the classifier |
+| D2 | [#217](https://github.com/yusufizzetmurat/fed-pulse/issues/217) | Architecture ensemble across LSTM + TFT + TCN |
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
