@@ -2,6 +2,16 @@
 
 Document version 1.0. Structure follows IEEE Std 29148-2018 (which folds in the earlier IEEE 830-1998 outline). Reference code commit: `fed-pulse` @ `840b886` on `main`, 2026-04-18.
 
+> **Status as of 2026-05-20 — supersession notes.** Substantial scope shifts have landed since the reference commit. The FR / NFR list below is still the requirements baseline, but the following items have changed materially. The §6.3 / §6.6 write-up in `06_Deep_Learning_Roadmap.md` is the authoritative description of the live system.
+>
+> - **Target swap (ADR-0007).** The forecasting target moved from continuous (close, vol) regression at trading-day resolution to a 3-class vol-regime classifier over `forward_realized_vol_10d`. Per-fold quantile cutoffs fitted on the train slice; persisted on the checkpoint.
+> - **Rich-feature block.** The original 6-feature per-bar input expanded to 77 dimensions across credibility, linguistic, MP-surprise, multi-axis stance, realised-vol horizons, cross-asset close levels, and LLM-extracted categorical features. Per-family ablation flags zero individual slices.
+> - **Architecture surface.** Eight architectures wired: `lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`. Multi-architecture ensemble (mean-logit / mean-softmax / plurality-vote) is the post-Phase-A headline at pooled macro-F1 = 0.4701 [0.428, 0.508].
+> - **Encoder ladder.** Pooled prior-4 text embeddings consume one of `finbert`, `finbert_fomc`, `finbert_fed_adjacent`, `finbert_fed_adjacent_xbank` (Phase C, ADR-0008), `bge_large_en_v15`, `nomic_embed_text_v15`, `voyage_finance_2`.
+> - **LLM-as-features (B1).** A 10-feature literature-anchored catalogue extracted via Claude Sonnet 4.6 at temperature 0 with the event date redacted; one-hot block + missing flag on every event row.
+> - **Evaluation contract.** Pooled-fold macro-F1 with `block_bootstrap_ci(block_size=20, n_resamples=1000)` is the headline reporting surface; classification breakdown (confusion matrix + per-class P/R/F1 + one-vs-rest ROC/PR AUC) rides on every classification-mode run.
+> - **Determinism + safety.** Anti-leakage property tests, byte-identity regression at ±1e-4 on LSTM regression, classification-mode early-stop on macro-F1 (not CE loss), `cudnn.benchmark=False` for reproducibility. Trade-off: ~20-30% wall-clock cost per `torch.use_deterministic_algorithms(True)`.
+
 ---
 
 ## 1. Introduction

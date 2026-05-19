@@ -6,6 +6,21 @@ Target schema for Fed Pulse as a research platform and its current-state gap. Re
 - **[Partial]**: the shape is defined in code or contract but not fully exercised.
 - **[Target]**: the table is specified for reproducibility and may or may not be backed by a real database for the project.
 
+> **Status as of 2026-05-20 — supersession notes.** The eight-table outline below remains the target schema, but the live training-package shape on `dev` carries additional columns and per-fold artefacts that this document does not yet describe. Authoritative shapes:
+>
+> - `events.parquet` — per FOMC event row. Carries the 20-bar `prior_bars_json` window, the per-event rich-feature block (credibility 4-vec, MP-surprise 4-vec, multi-axis stance 6-vec, axis_stance), and the `forward_realized_vol_10d` + `direction_t1d` target columns.
+> - `splits_train_val_test.parquet` — per-event split tag (`train` / `val` / `test` / `excluded_from_training`).
+> - `fold_manifest_expanding_walk_forward.json` — `wf_fold_{1..4}` with explicit `train_end`, `val_start`, `val_end`, `test_start`, `test_end` boundaries.
+> - `linguistic_features.parquet` — 15-dim per-text-hash slice (8 LDA topic shares + 6 hand-crafted densities + pivot_distance).
+> - `mp_surprises.parquet` — `mp_surprise_level`, `mp_surprise_path_factor`, `fed_info_factor`, `mp_is_intermeeting` per `event_date`.
+> - `data/raw/embeddings/<alias>_<rev>.parquet` — encoder-keyed pooled chunk embeddings; six aliases pinned (`finbert`, `finbert_fomc`, `finbert_fed_adjacent`, `finbert_fed_adjacent_xbank`, `bge_large_en_v15`, `nomic_embed_text_v15`, `voyage_finance_2`).
+> - `data/raw/llm_features/<model>_<catalog_version>/<package_id>.parquet` — B1 LLM-extracted categorical features keyed on `(text_hash, model_id, catalog_version)`.
+> - `data/raw/cross_asset/*.parquet` — daily VIX, USD index, 10Y yield, gold close levels.
+> - `data/external/alphavantage/spx_intraday_fomc_days.parquet` (planned, issue #159) — ±30-min FOMC-day SPX backfill.
+> - `SOURCES.lock` files in each cache directory recording `sha256`, `retrieved_at_utc`, `corpus_rev`, `encoder_revision` per cached parquet.
+>
+> Provenance is recorded per row via the `provenance` column (`peer_reviewed`, `peer_reviewed_cross_bank`, `kaggle`, `scraped_fed`) and a paired `sample_weight` field; the cross-bank rows ride at `sample_weight=0.0` for FOMC-only supervised loss and are toggled in via `--cross-bank-supervision on` (ADR-0008).
+
 Reference commit: `fed-pulse` @ `840b886`.
 
 ---
