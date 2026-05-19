@@ -1525,6 +1525,18 @@ For a one-week result-improvement programme after the calibration + TFT/VSN + UI
 
 Pulling all of Tier A in week 1 is realistic. Pulling all of Tier B in week 2 is also realistic. Tier C and D depend on what the first two weeks show.
 
+### A1 result — per-fold class weighting (2026-05-19, PR #218 → #206)
+
+The first lever from the result-improvement programme landed. Class weighting modestly helped Tier 2 / Tier 3 but did not break the Tier 1 collapse:
+
+| Tier | Macro-F1 pre-A1 | Macro-F1 post-A1 | Δ | `wf_fold_4` acc pre → post |
+| --- | ---: | ---: | ---: | --- |
+| 1 — Market-Only | 0.159 ± 0.111 | 0.158 ± 0.108 | −0.001 | 0.000 → 0.000 |
+| 2 — Market + Rich | 0.269 ± 0.077 | **0.296 ± 0.077** | **+0.027** | 0.200 → 0.212 |
+| 3 — Market + Rich + NLP | 0.260 ± 0.064 | **0.284 ± 0.049** | **+0.024** | 0.200 → 0.191 |
+
+The Tier 2 / Tier 3 lifts are real-direction but sit inside the existing per-tier standard deviation, so they are not statistically significant on n = 20 trials per tier. The clean finding is that **Tier 1's collapse is feature-deep, not loss-prior-deep**: re-weighting the cross-entropy loss cannot help the model discriminate classes it has no input axis to distinguish. The 6-feature legacy input simply lacks the information needed to call regime under the 2022 hike-cycle stress test. Pivots to A2 (realised-vol features) and A3 (cross-asset + VIX) become higher priority than A5 (HP sweep) as a result.
+
 ### Issue tracker
 
 Filed as discrete tracking items so each lever can be picked up in isolation; cross-referenced under umbrella issue #205:
