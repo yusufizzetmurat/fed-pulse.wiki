@@ -1347,12 +1347,20 @@ Per-fold accuracy makes the variance source explicit. Tier 1 collapses on `wf_fo
 | 2 — Market + Rich | 0.359 | 0.247 | 0.400 | 0.200 |
 | 3 — Market + Rich + NLP | 0.337 | 0.270 | 0.387 | 0.200 |
 
-### What the leaderboard says
+### What the leaderboard says — honest read
 
-1. **Rich-feature lift reverses sign between regression and classification.** On the daily-noise regression target the rich-feature block was a 2× *penalty* across every architecture (table at the top of this section). On the 10-day vol-regime classification target the same block delivers a +69% relative gain on macro-F1 (0.159 → 0.269). Same model, same fold layout, same seeds; only the target axis changed. The interpretation is that the structured feature families do carry signal — the daily-noise regression target was the wrong place to measure it. Changing the target is what made the signal legible.
-2. **The NLP encoder alpha does not emerge on top of the rich-feature stack.** Tier 3 macro-F1 (0.260) sits inside Tier 2's standard deviation (0.269 ± 0.077). The pooled `finbert_fed_adjacent` embeddings are either (a) redundant with the multi-axis stance features already in the rich-feature block, (b) sub-threshold at this hyperparameter setting (single combo, no adapter-dim sweep), or (c) at a misaligned signal axis — daily vs FOMC-aligned pooling. The bake-off table at §1.7 / §5.1 shows the same encoder is real in isolation; the failure here is integration, not encoder quality. Diagnosing this is the next pull.
-3. **Every tier sits at or below the 3-class chance accuracy of 0.333.** The classification head finds enough signal to lift macro-F1 above zero on tiers 2 and 3, but not enough to lift accuracy above chance. The optimiser is finding *which* class is most likely, but only marginally — the per-class softmax mass is barely above uniform. A model with stronger capacity, more training rows, or a finer target window may move the needle; this hyperparameter combo is the floor, not the ceiling. Capacity sweeps and the wf_fold_4 regime-coverage diagnosis are the headline follow-ups.
-4. **`wf_fold_4` is the worst-coverage fold for every tier.** It is the 2022 hike-cycle window and the labelled supervised corpus has the least coverage of that regime. The per-fold breakdown shows that Tier 1 collapses on it entirely (0% accuracy across all seeds → predicting a single class) and Tiers 2/3 stabilise at 20%. The 35-dim rich-feature block is what prevents the fold-4 collapse — without it, the model has no input axis sensitive enough to distinguish regimes when the market history is genuinely different from anything in training. That is a clean qualitative finding for the report, independent of the headline macro-F1 numbers.
+The headline numbers are weaker than the macro-F1 ranking alone suggests. Three things to keep in mind when reading them:
+
+1. **All three tiers sit at or below 3-class chance accuracy (~0.333).** Tier 1 30.2%, Tier 2 30.1%, Tier 3 29.8%. The classifier is not doing meaningful point-prediction work in the accuracy sense. The +69% relative macro-F1 lift from Tier 1 → Tier 2 sounds impressive only because the Tier 1 baseline (0.159) is itself broken — Tier 1's confusion matrix below shows 97% of predictions land on a single class. A truly good 3-class classifier on this target would sit at macro-F1 ≥ 0.5; we are at 0.269.
+2. **The "rich-feature lift" is real but small.** The 0.110 absolute macro-F1 gap (0.159 → 0.269) is real signal — Tier 2 uses all three predicted classes where Tier 1 collapses to one — but it is a partial recovery from a broken baseline, not a strong classifier. Calling it a "+69% relative gain" is true and matches the published convention, but readers should be told the absolute number too.
+3. **The NLP redundancy result is consistent with two interpretations and we cannot distinguish them yet.** Tier 3 macro-F1 (0.260) sits inside Tier 2's standard deviation (0.269 ± 0.077). This is either (a) pooled text embeddings carrying no new signal on top of the rich-feature block, or (b) the model already at the data-coverage ceiling (~640 train rows per fold per class on a 35-dim input), so no additional input feature could lift it regardless of source. The capacity sweep (next subsection) rules out the adapter-dim and encoder-family confounders, but it cannot rule out the data-ceiling hypothesis.
+4. **`wf_fold_4` is the worst-coverage fold for every tier — and the wf_fold_4 finding is partial.** The 2022 hike-cycle test partition has zero "calm" class events (risk register R-17). Tier 1 collapses to 0% accuracy on this fold across all 5 seeds; Tier 2 and Tier 3 hold ~20% accuracy. The structural-resilience read is real qualitatively — the rich-feature block carries some regime information — but the per-fold variance is large enough (Tier 2 ranges 0.247 to 0.400 across folds) that the headline mean is masking single-fold noise. A defence narrative that leans heavily on fold 4 should be paired with a candid statement of fold 1-3 sitting at chance.
+
+### What this means for the report
+
+- **The pivot was the right call.** On the daily continuous regression target the rich-feature block was a 2× *penalty* (top of this section); on the 10-day vol-regime classification target the same block at least uses all three classes. That story is publishable as-is.
+- **The classifier itself is not yet a strong model.** Below-chance accuracy across all tiers, single HP combo, single architecture, 4-fold variance ±0.15 on macro-F1. The thesis defence should frame this as a working pipeline that validates an architectural pivot, not as a strong final predictive model.
+- **Real improvement levers exist and are scoped.** Per-fold class weighting on cross-entropy, realised-vol autoregressive features, cross-asset / VIX inputs, sequence length 60, structured LLM features instead of pooled embeddings, and a 2-class direction-target control are tracked as follow-up work. The pipeline is set up to absorb each of these independently.
 
 ### Artefacts on disk
 
@@ -1466,6 +1474,56 @@ The eval breakdown lands on disk inside every `forecaster_sweep_results.json` wr
 - **wf_fold_4 finding.** Held-out test partition has zero calm-class events; only classes 1 and 2 (108 / 164). The Tier 1 collapse in §6.3 is a regime-coverage artefact, not a model defect (risk R-17 in `09_Risk_Register.md`). Tier 2 / Tier 3 hold non-zero accuracy on the same fold — structural resilience under regime shift.
 - **Missingness audit.** Every analysis-relevant column has zero null fraction except `axis_stance` (62% null, structural — cross-bank rows carry their own multi-axis labels but the FOMC stance column stays null; the rich-feature loader sets `stance_missing=1.0` so the model never sees a literal null).
 - **Coverage timeline.** Pre-1995 coverage is sparse (~25–50 rows per year, Op-Fed only). 2015–2022 carries the heaviest coverage at 100–165 events per year. The expanding-window contract is intact (training counts monotonically non-decreasing fold over fold) and the per-fold test partitions are non-overlapping in time.
+
+## 6.6 Result-improvement roadmap (2026-05-19)
+
+The 3-tier headline (§6.3) validates the architecture but produces a weak classifier (every tier at or below 3-class chance accuracy). This section catalogues the levers we have not yet pulled, ranked by expected impact / cost. Items are independent — each can be picked up in isolation.
+
+### Tier A — Likely to lift the headline numbers
+
+**A1. Per-fold class weighting on cross-entropy.** `nn.CrossEntropyLoss(weight=tensor([1/p_calm, 1/p_normal, 1/p_high]))` fitted per fold's train slice. Tier 1's collapse to "predict calm everywhere" is partially the loss path of least resistance under unbalanced training priors. 5-line code change; no new training run beyond the existing sweep budget.
+
+**A2. Realised-vol autoregressive features.** Add `realized_vol_5d`, `realized_vol_20d`, `realized_vol_60d` to the per-bar feature vector. Volatility is the most autocorrelated financial series in existence; the model is currently looking at 5-day vol only. ~3 hours including events.parquet rebuild.
+
+**A3. Cross-asset + VIX inputs.** Daily VIX, USD index, 10Y treasury yield, gold close as additional features. VIX in particular is the market's own forward-vol forecast — letting the model anchor against the consensus. ~4 hours including the cross-asset cache wiring.
+
+**A4. Sequence length extension to 60 trading days.** Vol regime at t+10 correlates with realised vol over the prior 60-90 days more than the prior 20. 1-line config; ~2× training time per epoch.
+
+**A5. HP grid sweep on the classification head.** Current results all use a single HP combo (hidden=64, layers=2, dropout=0.2, lr=1e-3). One random-search subset (20-50 combos × 5 seeds × 4 folds) on classification mode would find a better optimum. ~4 hours GPU.
+
+**A6. Target swap to 2-class direction.** The 3-class vol regime may be too hard at 4 100 supervised events. A 2-class direction target (sign of forward 5-day return, label already on disk as `direction_t1d`) is the simplest possible learnable task and the Cieslak-Schrimpf literature suggests FOMC text carries directional alpha. If the model is good but the 3-class target is too hard, 2-class would show ≥60% accuracy. If it does not, the model is the bottleneck not the target — a diagnostic experiment.
+
+### Tier B — Smarter use of the LLM we already have
+
+**B1. LLM-as-features rather than pooled embeddings.** This is the highest expected-value single move on the list. Use a frontier model (GPT-4o / Claude) to extract 10-20 structured per-document features: "Hawkish shift vs prior meeting? Y/N", "Inflation concern mentioned? Y/N", "Financial stability concern? Y/N", "Forward guidance strengthened? Y/N", "Dot plot trajectory? up/down/flat", "Press conference vs statement tone delta? hawkish/dovish/neutral". These targeted features are aligned with the prediction axis in a way pooled-FinBERT embeddings are not. ~$10 in API calls for the 4 100 events + 1 day to wire. The pooled-embedding path has failed twice (Tier 3 headline + capacity sweep); structured features are a fundamentally different mechanism.
+
+**B2. End-to-end fine-tuned small LM as classifier.** Take FinBERT or BGE-large and fine-tune the encoder directly on the vol-regime label — no LSTM, no adapter, just `BertForSequenceClassification` with `num_labels=3`. ~6 hours GPU. At least a clean control row; could be much better than the LSTM if the model just needed the encoder gradient.
+
+### Tier C — Data-level interventions
+
+**C1. FOMC press conference Q&A transcripts.** Powell's unscripted answers to analyst questions are where most of the new information arrives at each meeting. The vtasca corpus has statements + minutes but the Q&A is separate (typically scraped from `federalreserve.gov/monetarypolicy/fomcpresconf*.htm`). ~30 documents per year × ~15 years = ~450 additional documents per asset, potentially higher signal per document than statements.
+
+**C2. SEP dot-plot ingestion.** Each FOMC release includes the Summary of Economic Projections — member-by-member forecasts of fed funds rate, inflation, unemployment. Quantitative, structured, directly relevant to policy stance. Available from the Fed archive at `federalreserve.gov/monetarypolicy/fomcprojtabl*.htm`. ~6 hours; joins as a feature column on `event_date`.
+
+**C3. Conformal prediction wrapper on the classifier.** If we cannot predict point class accurately, we can still give valid prediction sets — "the true regime is in {normal, high} with 80% coverage". PR #70 shipped split-conformal for the regression head; adapting it for the classifier is ~1 day. Reframes a weak classifier as a defensible decision-support tool, and the UI then surfaces honest "with 80% confidence, today's regime is in {normal, high}" rather than "30% accuracy".
+
+### Tier D — Out-of-scope / stretch
+
+**D1. Intraday tick data.** Polygon.io / Alpha Vantage 1-5 min SPX history for the 2:00-2:30pm FOMC announcement window. The finance argument is correct (Cieslak et al., Boguth et al., Lucca-Moench all show this is where FOMC text alpha lives), but the data acquisition + backfill cost is steep and the labelled corpus is still 4 100 events. Filed as Phase 11 future work.
+
+**D2. Architecture ensemble across LSTM + TFT + TCN.** Worth doing after individual models are tuned. Typical lift ~5pp on macro-F1; low priority right now.
+
+### Sequencing recommendation
+
+For a one-week result-improvement programme after the calibration + TFT/VSN + UI items already in flight:
+
+1. Day 1 — A1 class weighting + A5 HP sweep (low-cost diagnostic unblock)
+2. Day 2 — A2 realised-vol features + A3 cross-asset/VIX (cover both in one rebuild)
+3. Day 3 — A6 direction-target control sweep (diagnostic on target difficulty)
+4. Days 4-5 — B1 LLM-as-features extraction (highest expected-value)
+5. Days 6-7 — B2 end-to-end FinBERT classifier + C3 conformal wrapper
+
+Pulling all of Tier A in week 1 is realistic. Pulling all of Tier B in week 2 is also realistic. Tier C and D depend on what the first two weeks show.
 
 ## 9. Pipeline schema validation
 
