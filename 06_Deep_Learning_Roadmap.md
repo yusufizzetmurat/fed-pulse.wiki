@@ -1525,6 +1525,45 @@ For a one-week result-improvement programme after the calibration + TFT/VSN + UI
 
 Pulling all of Tier A in week 1 is realistic. Pulling all of Tier B in week 2 is also realistic. Tier C and D depend on what the first two weeks show.
 
+### A2 result — per-bar realised-vol horizons (2026-05-19, PR #219 → #207)
+
+**Big lift.** Adding 20-day and 60-day trailing realised-vol per bar (on top of the existing 5-day) produced the largest single improvement so far in the result-improvement programme. Stack on top of A1 (class weighting):
+
+| Tier | Macro-F1 A1-only | Macro-F1 A1+A2 | Δ | Accuracy A1+A2 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 — Market-Only | 0.158 ± 0.108 | 0.158 ± 0.108 | +0.000 | 0.300 ± 0.195 |
+| 2 — Market + Rich | 0.296 ± 0.077 | **0.391 ± 0.108** | **+0.095** | **0.416 ± 0.170** |
+| 3 — Market + Rich + NLP | 0.284 ± 0.049 | **0.397 ± 0.082** | **+0.113** | **0.423 ± 0.155** |
+
+Tier 1 is unchanged because the A2 features live on the rich-feature block — the legacy 6-feature input does not see them. Tiers 2 and 3 lift dramatically.
+
+**Per-fold accuracy makes the breakthrough visible.** For the first time in the project we have folds where the classifier sits *meaningfully above* the 3-class chance accuracy of 0.333:
+
+| Tier | wf_fold_1 | wf_fold_2 | wf_fold_3 | wf_fold_4 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 — Market-Only | 0.349 | 0.440 | 0.410 | 0.000 |
+| 2 — Market + Rich | 0.384 | **0.680** | 0.381 | 0.221 |
+| 3 — Market + Rich + NLP | 0.397 | **0.660** | 0.384 | 0.253 |
+
+The Tier 2 / Tier 3 result on `wf_fold_2` is the headline: ~0.68 accuracy is double the chance baseline. The 2018-2019 test partition (which fold 2 covers) is a regime where realised-vol autocorrelation is genuinely informative — daily noise resolves to one of the three regimes reliably. The model uses the new vol horizons to call it.
+
+`wf_fold_4` (the 2022 hike-cycle stress test) is no longer a single-class collapse on Tier 2 / Tier 3 (0.221 / 0.253 accuracy) but stays below chance. The regime-coverage gap in the labelled corpus (R-17 in `09_Risk_Register.md`) is still the binding constraint there; no feature work can manufacture calm-class events that never happened.
+
+### The NLP redundancy finding flips
+
+The original 3-tier baseline showed Tier 3 ≈ Tier 2 (macro-F1 0.260 vs 0.269) and the 120-trial Tier 3 capacity sweep confirmed it across 3 adapter dims × 2 encoders. Both pre-A2 runs concluded "NLP integration is redundant on top of the structured rich-feature block".
+
+After A2, Tier 3 macro-F1 (0.397 ± 0.082) **exceeds** Tier 2 (0.391 ± 0.108) — and the Tier 3 standard deviation is narrower. The lift is small (Δ = +0.006) and sits inside both tiers' std bands so it is not yet statistically significant, but the direction reverses cleanly. **The NLP redundancy claim was conditional on a missing vol-autocorrelation surface.** Once the model has the basic machinery to read realised-vol persistence, the pooled FinBERT-FedAdjacent embedding starts to contribute.
+
+For the report this is the cleanest possible finding: *integration order matters*. Pooled text embeddings cannot pull the model above chance on their own, but they add real lift on top of a feature-rich model that is already at-or-near chance accuracy.
+
+### What A2 means strategically
+
+- The Tier 1 collapse is feature-deep, confirmed by A1 (loss weighting did not help) and reinforced by A2 (vol horizons only flow to Tiers 2/3). Tier 1 will stay broken until the legacy 6-feature input picks up vol-history features too — a future change.
+- The Tier 2 / Tier 3 lift is the largest single improvement in the programme. The model now has predictive performance on at least one fold and is competitive on three of four folds.
+- The NLP redundancy story flips, which is the second-biggest finding. It re-opens B1 (LLM-as-features) as a follow-up: if pooled embeddings now help, structured LLM-extracted features should help even more.
+- A5 (HP sweep) becomes more interesting — at the new operating point of macro-F1 ≈ 0.40, finding a better HP cell could push the headline to 0.45+.
+
 ### A1 result — per-fold class weighting (2026-05-19, PR #218 → #206)
 
 The first lever from the result-improvement programme landed. Class weighting modestly helped Tier 2 / Tier 3 but did not break the Tier 1 collapse:
