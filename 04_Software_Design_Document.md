@@ -2,6 +2,17 @@
 
 Design-level document. Pairs with `03_System_Architecture.md` (diagrams) and `02_Software_Requirements_Specification.md` (the "what"). Reference commit: `fed-pulse` @ `840b886` on `main`, 2026-04-18.
 
+> **Status as of 2026-05-19 — supersession notes.** The original design below targets a continuous (close, vol) regression head. Substantial work has landed since the reference commit; the sections that follow remain the design rationale for the modules they name, but several design decisions have been *superseded* or *extended*. Read the bullets here first.
+>
+> - **Target swap.** PR #197 + ADR-0007 retired continuous (close, vol) regression at trading-day resolution and replaced it with a 3-class vol-regime classifier over `forward_realized_vol_10d`. Per-fold quantile cutoffs are fitted on the train slice and persisted on the checkpoint. Head dispatch lives on `ModelConfig.output_mode`; regression is the legacy default, classification is the v2 surface. Live write-up: `06_Deep_Learning_Roadmap.md` §6.3.
+> - **Rich-feature block.** The 6-feature per-bar input expanded to 77 dimensions across credibility (4), linguistic (15), MP-surprise (4), multi-axis stance (6), realised-vol horizons (2), cross-asset (4), and LLM-features (35 one-hot + 1 missing flag). Per-family ablation flags zero individual slices without changing model input shape. See `RICH_*_SLICE` constants in `backend/app/models/config.py`.
+> - **Architectures.** `forecaster.py` was decomposed across `backend/app/models/{lstm,attention,tcn,transformer,dlinear,informer,tft}.py` (Phase 7.1). The factory at `backend/app/models/factory.py` builds any of `{lstm, lstm_attn, gru, tcn, transformer, dlinear, informer, tft}` from a single `ModelConfig`. `lstm_attn` is the post-Phase-A headline at pooled macro-F1 = 0.428.
+> - **Text-embedding adapter.** A `768 → text_adapter_dim` adapter replaces the original `768 → 8` projection (PR #69). Six encoder aliases supply pooled prior-4 text embeddings; cross-bank auxiliary-supervised variant `finbert_fed_adjacent_xbank` added by Phase C (PR #231, ADR-0008).
+> - **Evaluation surface.** `EvaluationMetrics` gained `classification_breakdown` (confusion matrix + per-class precision/recall/F1 + one-vs-rest ROC/PR AUCs) and now records row-level `predictions` / `targets` / `class_scores` on the test partition. New aggregators: `regime_pooled_aggregator.py` (pooled-fold macro-F1 with block-bootstrap CI), `ensemble_aggregator.py` (mean-logit / mean-softmax / plurality-vote across architectures).
+> - **LR schedule + sequence length.** `ModelConfig.lr_schedule` selects `plateau` (legacy, byte-identity regression locked) or `cosine_warmup` (`OneCycleLR`). `ModelConfig.sequence_length` is plumbed through the CLI for a future events.parquet rebuild past 20 prior bars.
+> - **Determinism contract.** `tests/regression/test_forecaster_determinism.py` locks LSTM at ±1e-4 under `enable_deterministic_mode(seed)`. `cudnn.benchmark = False`, `use_deterministic_algorithms(True)`. Costs ~20-30% wall-clock for byte-identity reproducibility.
+> - **Walk-forward folds.** Five expanding walk-forward folds with strict `train_end < val_start < test_start` ordering. Folds 1-4 have labelled test rows; fold 5 inherits the post-2022 labelled-corpus gap (R-14).
+
 ---
 
 ## 1. Introduction

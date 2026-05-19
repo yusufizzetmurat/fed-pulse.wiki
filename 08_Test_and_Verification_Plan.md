@@ -2,6 +2,18 @@
 
 Traces every requirement in `02_Software_Requirements_Specification.md` to a test and defines how the quantitative claims in the project will be backed. Reference commit: `fed-pulse` @ `840b886`.
 
+> **Status as of 2026-05-19 — supersession notes.** The inventory below counts ~825 lines across 8 test files; the current suite is now **1102 passing unit tests + property tests + regression tests** at commit `3048ce2` on `dev` (Phase A/B/C + mypy cleanup merged). Sections 1-3 below describe the original Phase-3/4 NLP evaluation protocol which still holds for the encoder bake-off, but the **headline evaluation surface has moved** to:
+>
+> - **3-class vol-regime classification on `forward_realized_vol_10d`** (ADR-0007). Per-fold quantile cutoffs fitted on the train slice. Headline metric: macro-F1 across 5 official seeds × 4 walk-forward folds, pooled with block-bootstrap CI (`block_size=20`, `n_resamples=1000`). Aggregator: `backend/app/evaluation/regime_pooled_aggregator.py`.
+> - **7-tier feature-family table** (Tiers 1-7 in `06_Deep_Learning_Roadmap.md` §6.3 + §6.6). Each tier zeroes a specific feature family; the headline column is pooled-CI macro-F1.
+> - **Determinism regression**: `tests/regression/test_forecaster_determinism.py` locks bit-identical LSTM regression output at seed 11 within ±1e-4. Survives Phase A/B/C trainer refactors.
+> - **Anti-leakage property tests**: `tests/properties/test_no_leakage.py` (Hypothesis-based — no `forward_realized_vol_10d` / `direction_t1d` leakage into `as_rich_list`, every prior-bar date strictly before event date, cross-asset features bar-date-aligned).
+> - **Classification breakdown**: `EvaluationMetrics.classification_breakdown` carries confusion matrix + per-class precision/recall/F1 + one-vs-rest ROC/PR AUCs on every classification-mode run; round-trips through checkpoint save/load.
+> - **OpenAPI snapshot diff** at `tests/snapshots/openapi.json` — fails if an endpoint shape changes without a regenerated snapshot.
+> - **Block-bootstrap CIs everywhere**: `backend/app/evaluation/bootstrap.py::block_bootstrap_ci` (6-month block default, 1000 resamples, 95% coverage). Used by `regime_pooled_aggregator`, `ensemble_aggregator`, `bakeoff_aggregator`, `forecaster_sweep_aggregator`, `transfer_matrix`.
+>
+> Coverage today is **70% line on `backend/app/`** (audit at PR #222) — solid for a research codebase. Static analysis: ruff with 10 rule families (E, F, W, I, B, C4, UP + C901, PLR0913, TID252, INP001), mypy `--strict` on the typed core. CI enforces ruff + mypy + pytest on every PR.
+
 ---
 
 ## 1. Current test inventory
