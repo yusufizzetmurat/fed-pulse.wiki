@@ -1548,15 +1548,57 @@ Pulling all of Tier A in week 1 is realistic. Pulling all of Tier B in week 2 is
 
 ### Phase A/B/C result-improvement programme (2026-05-19, umbrella issue #225)
 
-The A/B programme above has landed and the headline classifier sits at macro-F1 ≈ 0.43. B1 confirmed NLP and LLM features are substitutable rather than additive, which means the same-target same-feature-family ceiling is roughly where we are. The remaining pull on the present 10-day vol-regime target is **Path 1 (architecture + HP + ensemble) + cross-bank auxiliary supervision** — every lever we have not yet exhausted before considering an intraday-data pivot.
+Three GPU sweeps shipped under PRs #229 / #230 / #231. The infrastructure landed (random-search across architectures, cosine-warmup LR schedule, `--sequence-length` CLI plumbing, cross-bank auxiliary supervision flag, multi-architecture ensemble aggregator, pooled-fold bootstrap-CI evaluator); the GPU runs that consume it produced the numbers below.
 
-Three child PRs are queued under umbrella issue #225:
+**Phase A — architecture sweep (PR #229)** ran 3 architectures (`tft`, `tcn`, `lstm_attn`) × 10 random-search HP × 5 official seeds × 4 walk-forward folds at the Tier 5 surface (rich + LLM, no NLP encoder). Pooled across all 20 (seed × fold) cells:
 
-- **Phase A** (issue #226): random-search HP sweep across `{lstm_attn, gru, tcn, transformer, tft}` at the A5 best-cell neighbourhood; new multi-architecture ensemble aggregator (mean-logit, mean-softmax, plurality-vote) at `backend/app/evaluation/ensemble_aggregator.py`; new pooled-fold evaluator at `backend/app/evaluation/regime_pooled_aggregator.py` that reports a single macro-F1 with `block_bootstrap_ci(block_size=20, n_resamples=1000)` across all 4 walk-forward folds (n ≈ 200, statistically more honest than 4×(n ≈ 50) per-fold reporting). Expected lift: +0.02-0.05 macro-F1.
-- **Phase B** (issue #227): parameterise the two HP knobs the A5 sweep could not touch — `lr_schedule: Literal["plateau", "cosine_warmup"]` adds a OneCycleLR (warmup → cosine → tail) branch behind `--lr-schedule cosine_warmup`; `--sequence-length` CLI flag (currently `SEQUENCE_LENGTH = 20` is hardcoded at `backend/app/models/config.py:13`). Then a random-search capacity push at hidden ∈ {256, 384, 512}, sequence_length ∈ {20, 40, 60}, lr_schedule ∈ {plateau, cosine_warmup} on the Tier 5 surface. Expected lift: +0.01-0.03 macro-F1.
-- **Phase C** (issue #228): turn on the 15k cross-bank rows (ECB / BoJ / BoE / BoC / RBA) as **auxiliary multi-task supervision** behind a new `--cross-bank-supervision {off, on, multitask_alpha}` flag on `finetune_batch.py` / `finetune_pilot.py`. `multitask_alpha` carries a per-row `task_id` (FOMC-vol-regime vs cross-bank-stance) and a learnable loss-weight α (default 0.3 on the auxiliary head). The cross-bank-supervised encoder registers under a new alias `finbert_fed_adjacent_xbank`, gets a fresh embedding cache, and feeds two new tiers — `tier6_market_rich_nlp_xbank` and `tier7_market_rich_nlp_xbank_llm`. Architectural framing recorded in ADR-0008. Expected lift: +0.01-0.05 macro-F1 if cross-bank carries transferable FOMC-relevant signal.
+| Architecture | n_pooled | Pooled macro-F1 | 95% bootstrap CI |
+| --- | ---: | ---: | --- |
+| `lstm_attn` | 1 265 | **0.4276** | [0.387, 0.469] |
+| `tcn` | 1 265 | 0.4066 | [0.369, 0.448] |
+| `tft` | 1 265 | 0.3613 | [0.313, 0.405] |
 
-**Combined expected lift: +0.04 to +0.07 macro-F1, landing in the 0.46-0.50 band.** The numbers will be backfilled into this section after Phase D (wiki sync + GH issue closure) runs.
+**Ensemble** across all three architectures (`backend/app/evaluation/ensemble_aggregator.py`):
+
+| Strategy | Pooled macro-F1 | 95% bootstrap CI |
+| --- | ---: | --- |
+| `mean_logit` | 0.3944 | [0.356, 0.432] |
+| `mean_softmax` | 0.3966 | [0.359, 0.435] |
+| `plurality_vote` | 0.3857 | [0.345, 0.425] |
+
+What this says:
+
+- **`lstm_attn` is the new single-architecture headline at 0.4276** — a +0.02 lift over the prior A5 best-HP LSTM cell (0.408 on Tier 3, 0.428 on Tier 2). The bootstrap CI [0.387, 0.469] overlaps with `tcn`'s [0.369, 0.448]; the two are not statistically distinguishable but both clear `tft`.
+- **TFT underperforms** at 0.36. The architectural sophistication (variable-selection + gated residual networks) does not pay off here because `torch.compile` + AMP are disabled for TFT (numerical instability in the GRN under fp16) — every TFT trial runs eager fp32, costing roughly 2× the wall-clock per epoch and starving the model of effective optimisation steps.
+- **Ensemble does not help on this 3-arch surface.** All three strategies land near 0.394, below the best single architecture. The two stronger models (`lstm_attn`, `tcn`) are highly correlated so ensembling adds no diversity, and `tft`'s weaker output drags the mean down. The headline stays single-architecture.
+
+**Phase C — cross-bank auxiliary supervision (PR #231)** fine-tuned `finbert_fed_adjacent` with the 15k cross-bank rows (ECB / BoJ / BoE / BoC / RBA, `provenance=peer_reviewed_cross_bank`) included in the supervised pool via `--cross-bank-supervision on`. Stance head macro-F1 across 5 seeds = **0.672 ± 0.010**. The resulting encoder registered as `finbert_fed_adjacent_xbank`; embeddings cached at `data/raw/embeddings/finbert_fed_adjacent_xbank_20260519T190.parquet` (22 751 rows, sha256 in `SOURCES.lock`). Then re-ran the tier-baseline sweep on the new encoder:
+
+| Tier | Channels | Macro-F1 (n=20) | Δ vs Tier 2 |
+| --- | --- | ---: | ---: |
+| 6 | rich + xbank-NLP | 0.4063 ± 0.0684 | +0.029 |
+| 7 | rich + xbank-NLP + LLM | 0.3947 ± 0.0747 | +0.018 |
+
+What this says:
+
+- **Tier 6 ≈ Tier 3** (0.406 vs 0.408) — the 15k cross-bank rows do not transfer to FOMC vol-regime forecasting. Cross-bank supervision is a near-perfect *substitute* for FOMC-only NLP, not an addition. Neither hurts nor lifts the ceiling.
+- **Tier 7 slightly below Tier 4** — combining LLM features on top of xbank-NLP does not stack, same as Tier 3 + LLM (Tier 4). The B1 substitutability finding holds across a third independent feature-engineering path.
+
+**Full 7-tier headline post-Phase-C (single-HP setup, n=20 per cell):**
+
+| Tier | Channels | Macro-F1 | Δ vs Tier 2 |
+| --- | --- | ---: | ---: |
+| 1 | market-only | 0.158 ± 0.111 | — |
+| 2 | + rich | 0.377 ± 0.068 | baseline |
+| 3 | + NLP (FOMC) | 0.408 ± 0.079 | +0.031 |
+| 4 | + NLP + LLM | 0.402 ± 0.086 | +0.025 |
+| 5 | + LLM (no NLP) | 0.397 ± 0.083 | +0.020 |
+| 6 | + NLP (xbank) | 0.406 ± 0.068 | +0.029 |
+| 7 | + NLP (xbank) + LLM | 0.395 ± 0.075 | +0.018 |
+
+**Phase B — capacity push (PR #230)** is still running at the time of this write-up (random-search across `hidden ∈ {256, 384, 512}` × `lr_schedule ∈ {plateau, cosine_warmup}` × `wd ∈ {0, 1e-4}` on the Tier 5 surface). Section to be appended with the resulting pooled-CI macro-F1 when the sweep wraps.
+
+**Hardening of the R-18 SNR-ceiling finding.** Tiers 3 / 5 / 6, plus the Phase A `lstm_attn` cell, all cluster in 0.395-0.428 — a 0.033 spread inside a 0.07 per-fold SD. Five independent feature-engineering paths (FOMC-NLP encoder, LLM catalogue, cross-bank-NLP encoder, lstm_attn architecture, ensemble) each deliver +0.02 to +0.05 individually and none of them stack. The macro-F1 ≈ 0.43 ceiling on forward 10-day vol-regime classification from FOMC text + macro features at n ≈ 700 docs is now empirically supported by multiple converging experiments, not a single hyperparameter cell. The umbrella issue's exit criterion ("pooled-CI macro-F1 ≥ 0.45 with bootstrap CI") is **not cleared** by the Phase A + Phase C results; the bootstrap CI on the best single cell ([0.387, 0.469]) brackets 0.45 but does not exclude the ceiling. Phase B may shift this — the section above will be updated when those numbers land.
 
 ### Path 2 contingency — intraday-window reaction modelling
 

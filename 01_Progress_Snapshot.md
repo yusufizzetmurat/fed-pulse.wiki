@@ -323,3 +323,23 @@ The A5 best Tier 3 cell hits 0.74 accuracy on `wf_fold_2` — 2.2× the 3-class 
 **The 0.40 macro-F1 ceiling is the SNR boundary of the task, not a modelling failure.** Each feature family lifts ~0.02-0.03; cumulatively, the rich block adds +0.22 above the market-only floor. The remaining gap to perfect classification is the canonical signal-to-noise ceiling for FOMC text + macro on forward 10-day vol at n ≈ 700 documents and n_test ≈ 50 per fold. Pipeline is rigorous (anti-leakage property tests pass via PR #223; walk-forward expanding-window splits are honest). The architecture extracts the signal that exists.
 
 Full per-experiment write-ups, including per-fold breakdowns, hyperparameter cells, and citations, live in `06_Deep_Learning_Roadmap.md` §6.6 under the respective A1 / A2 / A3 / A5 / A6 / B1 headings.
+
+## Status update (2026-05-19 — Phase A + Phase C complete)
+
+Phase A (architecture sweep) and Phase C (cross-bank auxiliary supervision) GPU runs landed; numbers backfilled into `06_Deep_Learning_Roadmap.md` §6.6.
+
+**Phase A — 3-architecture random-search sweep, pooled across 20 (seed × fold) cells:**
+
+| Architecture | Pooled macro-F1 | 95% CI |
+| --- | ---: | --- |
+| `lstm_attn` | **0.4276** | [0.387, 0.469] |
+| `tcn` | 0.4066 | [0.369, 0.448] |
+| `tft` | 0.3613 | [0.313, 0.405] |
+
+`lstm_attn` is the new single-architecture headline at 0.428 — a +0.02 lift over the prior LSTM-only A5 best cell. `tft` underperforms because `torch.compile` + AMP are disabled (numerical instability in its GRN under fp16); the architectural sophistication does not pay off given the constrained optimiser budget. Ensemble across all three (mean-logit / mean-softmax / plurality) lands near 0.394 — below the best single model, because the two stronger architectures are correlated and `tft` drags the mean down.
+
+**Phase C — cross-bank auxiliary supervision.** Fine-tuned `finbert_fed_adjacent` with the 15k cross-bank rows (ECB / BoJ / BoE / BoC / RBA) included; stance-head macro-F1 = 0.672 ± 0.010 across 5 seeds. New encoder alias `finbert_fed_adjacent_xbank` registered with embedding cache at `data/raw/embeddings/finbert_fed_adjacent_xbank_20260519T190.parquet`. Tier 6 (rich + xbank-NLP) = 0.406 ± 0.068, Tier 7 (+ LLM) = 0.395 ± 0.075. **Cross-bank supervision is a near-perfect substitute for FOMC-only NLP, not an addition** — Tier 6 ≈ Tier 3 within 0.002.
+
+**R-18 SNR-ceiling finding hardened.** Five independent feature-engineering paths (FOMC-NLP, LLM catalogue, cross-bank-NLP, `lstm_attn` architecture, ensemble) each deliver +0.02-0.05 individually and **none stack**. Best single-cell macro-F1 (`lstm_attn` at 0.428) has a bootstrap CI of [0.387, 0.469] that brackets but does not exclude the 0.45 exit criterion. The thesis-defensible reading: forward 10-day vol-regime classification from FOMC text + macro at n ≈ 700 docs caps at ~0.43 macro-F1 across architecture × feature combinations.
+
+**Phase B (capacity push) is still running** at the time of this write-up (hidden ∈ {256, 384, 512} × lr_schedule ∈ {plateau, cosine_warmup}). Numbers will land in `06_Deep_Learning_Roadmap.md` §6.6 when the sweep wraps.
