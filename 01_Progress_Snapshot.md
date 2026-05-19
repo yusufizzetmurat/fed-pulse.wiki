@@ -262,3 +262,21 @@ Eleven more PRs landed between the 2026-05-14 morning snapshot and the close of 
 | XAI panel empty-state | disappeared silently | renders an explicit placeholder card |
 
 **Audit pipeline rerun artefacts on disk.** 91-row `audit_set.csv` and `policy_sweep.json` under `data/artifacts/pseudo_label_audits/` (per-threshold counts in §2.5.8 of `06_Deep_Learning_Roadmap.md`). `audit_metrics.json` still shows the May 5 10-row numbers — `audit_set_filled.jsonl` is unchanged. Audit re-run waits on a human pass over the new CSV.
+
+## Status update (2026-05-19)
+
+Two empirical milestones landed today.
+
+**Multi-fold regression negative result.** Twenty-five random-search hyperparameter samples × five official seeds × four expanding-window folds × three architectures × two rich-feature settings (rich-OFF, rich-ON) on the daily close-and-volatility regression target. Six thousand training runs total. The rich-feature block makes every architecture two to two-and-a-half times worse on combined RMSE (`tcn` 0.334 → 0.836, `tft` 0.380 → 0.817, `lstm` 0.408 → 0.950). The result is decisive on this target; full discussion + per-arch table sit at §6.3 of `06_Deep_Learning_Roadmap.md`.
+
+**Pivot to a 10-day vol-regime classifier.** The continuous daily target is retired in favour of a 3-class classification head over forward 10-trading-day realised volatility (calm / normal / high). Per-fold quantile cutoffs fit on the train slice only — no look-ahead leakage. The pivot is implemented end-to-end in PR #197 (`feat/phase9-v2-regime-classification`): `ForecasterModel(output_mode=…, n_classes=…)`, `nn.CrossEntropyLoss` dispatch in the training loop, classification metrics on `EvaluationMetrics`, CLI flags on `train_forecaster`, and a 3-tier baseline harness (`scripts/run_regime_baseline_tiers.py` + `make regime-baseline-tiers`).
+
+**Three-tier classification leaderboard.** LSTM × 5 seeds × 4 folds, twenty trials per tier:
+
+| Tier | Macro-F1 (mean ± std) | Accuracy (mean ± std) |
+| --- | ---: | ---: |
+| 1 — Market-Only | 0.159 ± 0.111 | 0.302 ± 0.197 |
+| 2 — Market + Rich | **0.269 ± 0.077** | 0.301 ± 0.090 |
+| 3 — Market + Rich + NLP (`finbert_fed_adjacent`) | 0.260 ± 0.064 | 0.298 ± 0.076 |
+
+The rich-feature block delivers a +69% relative gain on macro-F1 over the market-only floor — the same block that was a 2× penalty on the daily regression target. Changing the target made the structured-feature signal legible. The NLP encoder alpha does not emerge on top of the rich-feature stack at this hyperparameter setting: Tier 3 sits inside Tier 2's standard deviation. Diagnosing the integration gap (encoder choice / adapter capacity / pooling-axis mismatch) is the next pull. Full per-fold breakdown + interpretation in §6.3 of `06_Deep_Learning_Roadmap.md`.

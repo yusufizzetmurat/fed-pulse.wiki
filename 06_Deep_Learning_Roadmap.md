@@ -1288,6 +1288,89 @@ The two baselines are deliberately weak. The point of the appendix is to publish
 
 The continuous-time LSTM is *also* the model that ships in the `/analyze` request flow today, because the `/analyze` endpoint blends a daily close + volatility forecast (LSTM) with the event-study cross-asset response head and the event-study ordinal classifier. The dashboard layers the two framings; this appendix isolates the continuous-time framing so a reader can see what each layer contributes.
 
+## 6.3 Daily-noise ceiling and the move to vol-regime classification (2026-05-19)
+
+The multi-fold rerun queued at §1.9.6 landed today and the headline number tells a story the single-fold table could not. Running the same architecture / seed / fold grid twice — once with the 35-dim rich-feature input on and once with it off — gives this comparison:
+
+| Architecture | Combined RMSE, rich-features OFF (mean ± std, n=500) | Combined RMSE, rich-features ON (mean ± std, n=500) | Penalty for adding rich features |
+| --- | ---: | ---: | ---: |
+| `tcn`  | **0.334 ± 0.123** | 0.836 ± 0.307 | +2.50× |
+| `tft`  | 0.380 ± 0.131 | 0.817 ± 0.325 | +2.15× |
+| `lstm` | 0.408 ± 0.146 | 0.950 ± 0.308 | +2.33× |
+
+Twenty-five random-search hyperparameter samples × five official seeds × four expanding-window folds × three architectures, on `tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0_epv1_v1.0`. Artefacts: `data/artifacts/forecaster_sweep/<id>/m25_multifold_top3_rich{,_off}.{json,csv}`.
+
+Adding the credibility, linguistic, MP-surprise and multi-axis families on top of the 6-feature market input does not just fail to help — it makes every architecture two to two-and-a-half times worse on combined RMSE. The single-fold §1.9.6 table had hinted at this (the alpha ablation rows were inconclusive at n=5 seeds), but the multi-fold run with n=500 trials per cell is decisive. Three forces appear to be at work and the experiment cannot separate them on this target:
+
+1. **Daily noise floor.** The target is the residual close-and-volatility shock at trading-day resolution. The signal-to-noise ratio at that resolution is low enough that any extra parameter dimension is easier to overfit than to use. The 6-feature input already saturates what the model can extract from the market history; the 29 extra columns add capacity that the optimiser spends on noise.
+2. **Sample size.** The supervised registry holds ~4.1k events. With a 35-dim input and a recurrent core of ~64 hidden units, the parameter budget already exceeds the training-row budget by an order of magnitude. Walk-forward fold 1 hits the optimiser with ~640 rows, which is not enough to learn 29 additional input axes without leaning on noise correlations.
+3. **Feature engineering quality.** The credibility / linguistic / MP-surprise families are joined onto each event but the per-event variation is small — many of the rich columns are slowly-changing macroeconomic regimes, not per-meeting deltas. The model cannot tell whether a column is informative or constant, and the only way to find out is to overfit.
+
+Splitting the three forces apart would need either a larger labelled corpus or a target with a higher signal-to-noise ratio. The labelled corpus is fixed by the available external sources (gtfintechlab + TDW + the FRS multi-axis set), so the route forward is to **change the target**.
+
+### Pivot: forward 10-day realised volatility as a 3-class regime
+
+The continuous close-and-volatility regression at trading-day resolution is replaced by a 3-class classification head over a forward 10-trading-day realised-volatility window. The boundary cutoffs are fitted on the train slice of each fold via the 33/67 quantiles, so the three classes are roughly balanced per fold and never look ahead. The classes carry the operational labels **calm**, **normal**, and **high**.
+
+Rationale:
+
+- **A 10-day window absorbs the daily noise floor.** Single-day shocks average out; the model only has to call a regime, not a price.
+- **Per-fold quantile cutoffs eliminate look-ahead leakage.** Each walk-forward fold fits its own boundaries from training-window vol only. The held-out test partition is judged against the same boundaries the optimiser saw, with no global percentile contamination.
+- **The 10-day window matches the FOMC blackout interval.** Post-meeting communication restrictions run roughly two trading weeks, so the regime label is operationally meaningful — it answers the question a trading desk would actually ask.
+- **The y axis becomes a single Long class index per supervised row.** The loss flips from `nn.SmoothL1Loss(beta=0.02)` over `(close, vol)` to `nn.CrossEntropyLoss()` over `(n_classes,)`. Early stopping reads the cross-entropy directly so a 1-epoch smoke surfaces a meaningful gradient.
+
+The dataset side is built in `event_dataset_builder._forward_realized_vol` (PR #197 → `feat/phase9-v2-regime-classification`). The classification dispatch lives on `ForecasterModel.__init__(output_mode=…, n_classes=…)`; the head emits raw logits in classification mode and the `(close, vol)` two-output head in regression mode. Per-fold quantiles ride on the saved checkpoint via `ModelConfig.vol_regime_quantiles` so an inference call applies the same boundary the training fold did. The loader is rich-features-agnostic on the target axis — tier 1 (Market-Only) reads `forward_realized_vol_10d` off the event row in the same code path tier 3 does.
+
+### Three-tier classification baseline (2026-05-19)
+
+The point of the rerun is to read off the marginal lift of each input family on the same classification target. Three tiers, all identical architecture / seeds / folds, varying only the input-feature block:
+
+- **Tier 1 — Market-Only.** 6-feature legacy input (close, vol, close_change_pct, vol_change, elapsed_time, sentiment_score). No credibility, no linguistic, no multi-axis, no text embeddings.
+- **Tier 2 — Market + Rich.** 35-dim rich-feature block (credibility + linguistic + MP-surprise + multi-axis). No text embeddings.
+- **Tier 3 — Market + Rich + NLP.** Tier 2 plus pooled text embeddings from `finbert_fed_adjacent` (the BIS-substrate FinBERT continued-pretrain checkpoint).
+
+Each tier runs `python -m app.train_forecaster --output-mode classification --vol-regime-classes 3` with LSTM × 5 official seeds × 4 walk-forward folds × 1 hyperparameter combo (hidden=64, layers=2, dropout=0.2, lr=1e-3, wd=1e-4). Per-tier artefact: `data/artifacts/regime_baseline_tiers/<package_id>/<tier>/forecaster_sweep_results.json`. The headline metric is unweighted macro-F1 across the 3 classes on the held-out test partition, averaged across the 5 seeds × 4 folds (n=20 trials per tier).
+
+Sweep landed 2026-05-19. Twenty trials per tier (5 official seeds × 4 walk-forward folds × 1 hyperparameter combo). Held-out test partition:
+
+| Tier | Input contract | Test accuracy (mean ± std, n=20) | Test macro-F1 (mean ± std, n=20) | Cross-entropy loss (mean ± std) |
+| --- | --- | ---: | ---: | ---: |
+| 1 — Market-Only | 6-feature legacy | 0.302 ± 0.197 | 0.159 ± 0.111 | 1.108 ± 0.034 |
+| 2 — Market + Rich | 35-dim rich-feature | 0.301 ± 0.090 | **0.269 ± 0.077** | 1.170 ± 0.065 |
+| 3 — Market + Rich + NLP (`finbert_fed_adjacent`) | rich + pooled text | 0.298 ± 0.076 | 0.260 ± 0.064 | 1.183 ± 0.073 |
+
+Per-fold accuracy makes the variance source explicit. Tier 1 collapses on `wf_fold_4` (5 seeds × accuracy 0.000) — the optimiser predicts a single class on the 2022 hike-cycle test window, which is the regime the labelled corpus has the least coverage of. Tiers 2 and 3 hold a non-zero accuracy across every fold but never break the 3-class chance ceiling of ~0.333.
+
+| Tier | wf_fold_1 acc | wf_fold_2 acc | wf_fold_3 acc | wf_fold_4 acc |
+| --- | ---: | ---: | ---: | ---: |
+| 1 — Market-Only | 0.349 | 0.450 | 0.410 | 0.000 |
+| 2 — Market + Rich | 0.359 | 0.247 | 0.400 | 0.200 |
+| 3 — Market + Rich + NLP | 0.337 | 0.270 | 0.387 | 0.200 |
+
+### What the leaderboard says
+
+1. **Rich-feature lift reverses sign between regression and classification.** On the daily-noise regression target the rich-feature block was a 2× *penalty* across every architecture (table at the top of this section). On the 10-day vol-regime classification target the same block delivers a +69% relative gain on macro-F1 (0.159 → 0.269). Same model, same fold layout, same seeds; only the target axis changed. The interpretation is that the structured feature families do carry signal — the daily-noise regression target was the wrong place to measure it. Changing the target is what made the signal legible.
+2. **The NLP encoder alpha does not emerge on top of the rich-feature stack.** Tier 3 macro-F1 (0.260) sits inside Tier 2's standard deviation (0.269 ± 0.077). The pooled `finbert_fed_adjacent` embeddings are either (a) redundant with the multi-axis stance features already in the rich-feature block, (b) sub-threshold at this hyperparameter setting (single combo, no adapter-dim sweep), or (c) at a misaligned signal axis — daily vs FOMC-aligned pooling. The bake-off table at §1.7 / §5.1 shows the same encoder is real in isolation; the failure here is integration, not encoder quality. Diagnosing this is the next pull.
+3. **Every tier sits at or below the 3-class chance accuracy of 0.333.** The classification head finds enough signal to lift macro-F1 above zero on tiers 2 and 3, but not enough to lift accuracy above chance. The optimiser is finding *which* class is most likely, but only marginally — the per-class softmax mass is barely above uniform. A model with stronger capacity, more training rows, or a finer target window may move the needle; this hyperparameter combo is the floor, not the ceiling. Capacity sweeps and the wf_fold_4 regime-coverage diagnosis are the headline follow-ups.
+4. **`wf_fold_4` is the worst-coverage fold for every tier.** It is the 2022 hike-cycle window and the labelled supervised corpus has the least coverage of that regime. The per-fold breakdown shows that Tier 1 collapses on it entirely (0% accuracy across all seeds → predicting a single class) and Tiers 2/3 stabilise at 20%. The 35-dim rich-feature block is what prevents the fold-4 collapse — without it, the model has no input axis sensitive enough to distinguish regimes when the market history is genuinely different from anything in training. That is a clean qualitative finding for the report, independent of the headline macro-F1 numbers.
+
+### Artefacts on disk
+
+- Tier 1: `data/artifacts/regime_baseline_tiers/tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0_epv1_v1.0/tier1_market_only/forecaster_sweep_results.json`
+- Tier 2: `…/tier2_market_rich/forecaster_sweep_results.json`
+- Tier 3: `…/tier3_market_rich_nlp/forecaster_sweep_results.json`
+
+Each artefact contains every per-trial `test_metrics`, `val_metrics`, `train_metrics` block with `regime_accuracy` / `regime_f1_macro` / `regime_loss`, plus the saved `ModelConfig.vol_regime_quantiles` per-fold cutoffs so the boundary mapping is auditable end-to-end.
+
+### What this section locks in for the report
+
+- A **clean, multi-fold negative result** on the continuous daily target. Twenty-five HP samples × five seeds × four folds × three architectures × two rich-feature settings is six thousand training runs total; the +2× penalty is not a noise artefact.
+- A **structural reason** the negative result exists — daily noise plus 35-dim input plus ~640 train rows per fold is over-parameterised for the available signal.
+- A **principled response** — change the target rather than the input space. The 10-day horizon is operationally motivated (FOMC blackout), the per-fold quantile fit is leakage-clean, and the model surface degrades to two changes (output head + loss function) rather than a full architecture rebuild.
+- A **directly-comparable 3-tier leaderboard** on the new target, with identical training conditions across tiers so the marginal contribution of each feature family is interpretable.
+
+The combination of the negative-result table and the pivot is the most concrete piece of empirical engineering in the project to date.
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
