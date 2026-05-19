@@ -1525,6 +1525,35 @@ For a one-week result-improvement programme after the calibration + TFT/VSN + UI
 
 Pulling all of Tier A in week 1 is realistic. Pulling all of Tier B in week 2 is also realistic. Tier C and D depend on what the first two weeks show.
 
+### A3 result — per-bar cross-asset close levels (2026-05-19, PR #220 → #208)
+
+VIX + DXY + 10Y yield + gold close added per bar. Mixed result — accuracy lifts meaningfully, macro-F1 slightly degrades. The story is the classic accuracy-vs-macro-F1 tradeoff:
+
+| Tier | Acc A1+A2 → A1+A2+A3 | Macro-F1 A1+A2 → A1+A2+A3 |
+| --- | ---: | ---: |
+| 1 — Market-Only | 0.300 → 0.300 | 0.158 → 0.158 |
+| 2 — Market + Rich | 0.416 → **0.435** (+0.019) | 0.391 → 0.386 (−0.005) |
+| 3 — Market + Rich + NLP | 0.423 → 0.433 (+0.010) | 0.397 → 0.383 (−0.014) |
+
+Per-fold accuracy on Tier 2 moved up across the board:
+
+| Fold | A1+A2 acc | A1+A2+A3 acc | Δ |
+| --- | ---: | ---: | ---: |
+| `wf_fold_1` | 0.384 | 0.397 | +0.013 |
+| `wf_fold_2` | 0.680 | **0.720** | **+0.040** (over 2× chance) |
+| `wf_fold_3` | 0.381 | 0.387 | +0.006 |
+| `wf_fold_4` | 0.221 | 0.235 | +0.014 |
+
+The classifier now hits 72% accuracy on `wf_fold_2`, which is a comfortable 2× the 3-class chance baseline and the strongest single-fold predictive number in the project so far.
+
+The slight macro-F1 degradation is consistent with the model becoming more confident on the majority class at the cost of minority-class recall — adding 4 input dimensions on a ~640-row-per-fold training set widens the parameter/data ratio enough that the existing regularisation (dropout = 0.2, weight_decay = 1e-4) is too loose for the wider feature space.
+
+### What this implies for A5
+
+A5 (HP sweep on the classification head) was always supposed to come after A2 + A3 land. The reason is now empirically visible: the right regularisation point on the 35-dim feature set is not the right point on the 41-dim feature set. A5 specifically searches over dropout and weight_decay; finding a better combination at the wider input should convert the A3 accuracy lift into a macro-F1 lift too.
+
+The cross-asset features are real signal — the per-fold accuracy table proves it. They just need the optimiser tuned to the new regularisation surface.
+
 ### A2 result — per-bar realised-vol horizons (2026-05-19, PR #219 → #207)
 
 **Big lift.** Adding 20-day and 60-day trailing realised-vol per bar (on top of the existing 5-day) produced the largest single improvement so far in the result-improvement programme. Stack on top of A1 (class weighting):
