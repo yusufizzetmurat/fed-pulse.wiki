@@ -1406,6 +1406,43 @@ Every single Tier 3 cell sits inside the Tier 2 baseline's standard deviation. T
 
 The combination of the negative-result table and the pivot is the most concrete piece of empirical engineering in the project to date.
 
+## 6.4 Classification breakdown evaluator (2026-05-19)
+
+PR #202 (`feat/classification-breakdown-evaluator`) layers the per-class evaluation surface the report appendix needs on top of the headline regime-classifier numbers from §6.3.
+
+### What this PR ships
+
+- `backend/app/evaluation/classification_breakdown.py` — pure-Python `compute_classification_breakdown(predictions, targets, *, n_classes, class_scores=…)` plus a text-table renderer for log dumps. No sklearn dependency; the math is small enough that an explicit implementation reads more easily than the sklearn equivalent and ships through the same CI gates as the rest of the eval surface.
+- Per-call output: 3×3 confusion matrix (rows = true class, columns = predicted class), per-class precision / recall / F1 / support, one-vs-rest ROC-AUC via the Mann-Whitney U identity, one-vs-rest PR-AUC via the trapezoidal-rule integral, macro-averaged precision / recall / F1 / ROC-AUC / PR-AUC, and a support-weighted F1.
+- `EvaluationMetrics.classification_breakdown: dict | None` field — populated on the classification path, `None` on regression-only runs so the byte-identity contract holds. Round-trips through `_metrics_from_payload` on checkpoint reload.
+- `_evaluate_model` in `app/training/loop.py` collects per-batch softmax probabilities alongside the argmax classes, then calls the breakdown helper once at the end of the partition and writes the dict into the returned `EvaluationMetrics`.
+- 24 new unit tests covering: confusion-matrix shape + indexing, perfect-predictions identity diagonal, per-class P/R/F1 on a known split, zero-support classes excluded from macro mean, AUC on perfect / uniform / degenerate cases, macro AUC skipping undefined classes, round-trip through `to_dict`, text-table renderer shape, validation errors on length mismatch + `n_classes < 2`.
+- All 11 forecaster regression tests still green after the change — the regression-mode default path is unchanged.
+
+### Why this evaluator matters for the report
+
+The headline §6.3 leaderboard reports macro-F1, accuracy, and cross-entropy. Those three numbers ranked the tiers correctly (Tier 2 > Tier 1 on macro-F1, Tier 3 ≈ Tier 2) but they do not tell the reader *which* class the model handles well, *where* the confusion lives, or whether the model's per-class probability mass is sharper than uniform. The breakdown evaluator answers all three:
+
+- **Confusion matrix.** The `wf_fold_4` finding (Tier 1 predicts a single class because the test partition has zero calm events) becomes visually obvious — the row at index 0 is all zeros, the row at indices 1 and 2 has all its mass in a single column. A reviewer can see the regime-shift story without reading a thousand-word appendix.
+- **Per-class precision and recall.** The 3-tier story is dominated by the calm class on training and the normal/high classes on the 2022 test partition. Per-class P/R makes that asymmetry citable: Tier 2 keeps non-zero recall on classes 1 and 2 where Tier 1 falls to zero; the asymmetry is the structural-resilience finding in numbers.
+- **One-vs-rest ROC-AUC.** Even with accuracy near chance, AUC can still surface a real probability-mass shift in the direction of the right class. If Tier 2's class-1 AUC is meaningfully above 0.5 on `wf_fold_4` while Tier 1's stays at 0.5, that is the cleanest possible statement of "Tier 2 has signal where Tier 1 does not".
+
+### Next step (post-merge)
+
+The eval breakdown lands on disk inside every `forecaster_sweep_results.json` written after PR #202 merges. A small follow-up script renders the confusion matrices into PNG heatmaps under `data/artifacts/regime_baseline_tiers/<package>/<tier>/confusion_matrix_<seed>_<fold>.png` and the report appendix pulls them straight from there. Tracked under #199.
+
+---
+
+## 6.5 Data integrity audit (2026-05-19)
+
+`scripts/eda_data_integrity.py` writes the full per-fold, per-source, per-target audit at `data/artifacts/eda/<package_id>/data_integrity.json` and the wiki page `15_Data_Integrity_Report.md` reads from that artefact. Findings landed for the canonical training package `tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0_epv1_v1.0`:
+
+- **Per-fold quantile cutoff stability.** The 33/67 cutoffs for the vol-regime classifier move by ~4–7% relative across the five walk-forward folds (q33 = 0.006322 → 0.006745, q67 = 0.009917 → 0.010299). The regime axis is a property of the volatility distribution itself, not a per-fold artefact. The per-fold quantile fit is leakage-clean by construction; the stability result says it is also not painting itself into a corner.
+- **Source-mix audit.** Six labelled sources contribute; top source (vtasca_fomc_archive) at 38% sits well below the 50% threshold where source-mix transfer becomes the headline risk. Cross-source generalisation is tracked separately by `cross_bank_transfer.py`.
+- **wf_fold_4 finding.** Held-out test partition has zero calm-class events; only classes 1 and 2 (108 / 164). The Tier 1 collapse in §6.3 is a regime-coverage artefact, not a model defect (risk R-17 in `09_Risk_Register.md`). Tier 2 / Tier 3 hold non-zero accuracy on the same fold — structural resilience under regime shift.
+- **Missingness audit.** Every analysis-relevant column has zero null fraction except `axis_stance` (62% null, structural — cross-bank rows carry their own multi-axis labels but the FOMC stance column stays null; the rich-feature loader sets `stance_missing=1.0` so the model never sees a literal null).
+- **Coverage timeline.** Pre-1995 coverage is sparse (~25–50 rows per year, Op-Fed only). 2015–2022 carries the heaviest coverage at 100–165 events per year. The expanding-window contract is intact (training counts monotonically non-decreasing fold over fold) and the per-fold test partitions are non-overlapping in time.
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.

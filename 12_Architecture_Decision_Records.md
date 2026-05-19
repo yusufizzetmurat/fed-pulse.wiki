@@ -170,3 +170,41 @@ The chunk-aggregated teacher recovered useful per-doc signal (no longer collapse
 κ=0.34 is "fair" on Landis-Koch; conventional ML-label threshold is ≥0.6 ("substantial"). The 91-row Wilson-95% CI would tighten the bound but cannot rescue the class-conditional failure pattern visible in the 10-row data. The decision stands.
 
 The 91-row `audit_set.csv` and `policy_sweep.json` remain on disk under `data/artifacts/pseudo_label_audits/` as the audit-trail evidence. Code under `app/data/llm_judge.py` stays in-tree so the finding is reproducible.
+
+---
+
+## ADR 0007 — Pivot from continuous regression to vol-regime classification
+
+**Status:** accepted &nbsp;·&nbsp; **Date:** 2026-05-19
+
+### Context
+
+The Phase 8 forecaster shipped a dual-output regression head over the close-and-volatility surface at trading-day resolution. After §1.9.6 single-fold and §1.9.6.1 alpha-ablation rows landed, the multi-fold rerun (25 random-search hyperparameter samples × 5 seeds × 4 expanding-window folds × 3 architectures × 2 rich-feature settings = 6 000 training runs) gave a decisive read: **adding the 35-dim rich-feature block made every architecture two to two-and-a-half times worse on combined RMSE** (tcn 0.334 → 0.836, tft 0.380 → 0.817, lstm 0.408 → 0.950).
+
+The continuous daily target is the wrong place to measure the structured features. The 6-feature market input already saturates what the model can extract at that resolution; the 29 additional input axes are spent on noise. The 2026-05-19 data diagnostic (PR #193) had previously shown the same target was statistically indistinguishable from generic market noise (Welch t p=0.63 + KS p=0.11 on `volatility_shift`).
+
+### Decision
+
+Change the supervised target. Retire the continuous (close, vol) regression at trading-day resolution and replace it with a 3-class classifier over the **forward 10-trading-day realised volatility window** (`forward_realized_vol_10d`). The boundary cutoffs are fitted on each walk-forward fold's training slice via the 33/67 quantiles — the classes are roughly balanced per fold and look-ahead leakage is impossible because the cutoffs never see val or test rows.
+
+The classes carry operational labels: **calm** (vol < q33), **normal** (q33 ≤ vol < q67), **high** (vol ≥ q67). The 10-day window matches the FOMC blackout interval (~10 trading days), so the regime label is operationally meaningful — it answers the question a trading desk would actually ask post-meeting.
+
+The model surface degrades to two changes: the output head emits `n_classes` logits in classification mode instead of the (close, vol) two-output regression head, and the loss switches from `nn.SmoothL1Loss(beta=0.02)` to `nn.CrossEntropyLoss()`. Per-fold quantiles persist on the saved checkpoint via `ModelConfig.vol_regime_quantiles` so inference + eval apply the identical boundary the training fold did.
+
+### Consequences
+
+- Regression-mode call paths remain byte-identical (the determinism regression at `tests/regression/test_forecaster_determinism.py` is locked at ±1e-4 and the merge stayed green on it).
+- Tier 2 (Market + Rich) on the classification target delivers a **+69% relative gain on macro-F1** over Tier 1 (Market-Only) — 0.269 ± 0.077 vs 0.159 ± 0.111 across 5 seeds × 4 folds. The same rich-feature block that was a 2× penalty on the regression target is now a 1.7× lift on the classification target. The feature engineering was never wrong; the regression target was the wrong place to measure it.
+- Tier 3 (Market + Rich + NLP pooled embeddings) does not lift further. The 120-trial capacity sweep (`finbert_fed_adjacent` and `bge_large_en_v15` × adapter dims 32 / 64 / 128 × 5 seeds × 4 folds) confirms every Tier 3 cell sits inside Tier 2's standard deviation. The NLP redundancy claim is now backed by experimental evidence, not by a single hyperparameter setting.
+- The `wf_fold_4` Tier 1 collapse (0 % accuracy across all 5 seeds) is **a regime-coverage artefact**, not a model defect. The held-out 2022 hike-cycle test partition contains zero "calm" class events. Risk R-14 in `09_Risk_Register.md` tracks the implication for the reported headline.
+
+### Why this is recorded
+
+The pivot reverses the Phase 8 architectural premise (one target, two regression heads) and rewrites the training-loop dispatch + the eval surface. Recording it as an ADR keeps the negative-transfer evidence and the structural-resilience finding citable in the report, and prevents future contributors from re-adding continuous (close, vol) regression on top of the daily target.
+
+### References
+
+- PR #197 (`feat/phase9-v2-regime-classification`) — implementation
+- PR #202 (`feat/classification-breakdown-evaluator`) — per-class breakdown + AUC + confusion-matrix surface
+- `06_Deep_Learning_Roadmap.md` §6.3 — multi-fold regression negative result + 3-tier classification leaderboard + Tier 3 capacity sweep
+- `15_Data_Integrity_Report.md` — wf_fold_4 finding + per-fold cutoff stability audit
