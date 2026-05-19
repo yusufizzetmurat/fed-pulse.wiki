@@ -10,6 +10,8 @@ Records follow the [MADR](https://adr.github.io/madr/) template. Status values a
 | 0004 | Source-type schema | accepted | 2026-05-05 |
 | 0005 | Multi-axis label schema | accepted | 2026-05-13 |
 | 0006 | Abandon LLM-as-judge pseudo-labelling | accepted | 2026-05-13 |
+| 0007 | Pivot from continuous regression to vol-regime classification | accepted | 2026-05-19 |
+| 0008 | Cross-bank rows as auxiliary multi-task supervision | accepted | 2026-05-19 |
 
 ---
 
@@ -208,3 +210,36 @@ The pivot reverses the Phase 8 architectural premise (one target, two regression
 - PR #202 (`feat/classification-breakdown-evaluator`) — per-class breakdown + AUC + confusion-matrix surface
 - `06_Deep_Learning_Roadmap.md` §6.3 — multi-fold regression negative result + 3-tier classification leaderboard + Tier 3 capacity sweep
 - `15_Data_Integrity_Report.md` — wf_fold_4 finding + per-fold cutoff stability audit
+
+---
+
+## ADR 0008 — Cross-bank rows as auxiliary multi-task supervision
+
+**Status:** accepted &nbsp;·&nbsp; **Date:** 2026-05-19
+
+### Context
+
+The 2026-05-14 ingestion (Sprint 1C) added five gtfintechlab cross-bank corpora — ECB, BoJ, BoE, BoC, RBA — totalling roughly 15k labelled stance sentences. The supervised harness has carried them at `sample_weight=0.0` with `provenance=peer_reviewed_cross_bank` ever since, so they are visible to the registry and to the existing `cross_bank_transfer.py` zero-shot evaluation harness but excluded from training. The A1+A2+A3+A5+A6+B1 result-improvement programme on the FOMC-only supervised pool now sits at macro-F1 ≈ 0.43 with a substitutable NLP-and-LLM channel finding (B1 result, `06_Deep_Learning_Roadmap.md` §6.6). The 15k cross-bank rows are the largest unused signal source on-disk.
+
+### Decision
+
+Open the supervised harness to cross-bank rows as **auxiliary multi-task supervision**, not as direct training data on the FOMC vol-regime target. The encoder fine-tune step gains a `--cross-bank-supervision {off, on, multitask_alpha}` flag (off remains the default and reproduces today's byte-identical training-row count). `multitask_alpha` adds a per-row `task_id` (FOMC-vol-regime vs cross-bank-stance) and a learnable loss-weight α (default 0.3 on the auxiliary head) so FOMC supervision stays primary. The cross-bank-supervised encoder is then registered under a new alias (`finbert_fed_adjacent_xbank`) so the pooled embeddings cache it produces can be diff-tested against the FOMC-only encoder on the existing 5-tier surface and on two new tiers (`tier6_market_rich_nlp_xbank`, `tier7_market_rich_nlp_xbank_llm`).
+
+### Consequences
+
+- `data/schema/labels.yaml` provenance rules are unchanged; the cross-bank rows retain their `sample_weight=0.0` weight in the registry and remain excluded from the FOMC stance classifier and the zero-shot transfer evaluation. The auxiliary multi-task head is the only training-loss path that consumes them.
+- The headline FOMC-only Tier 1-5 numbers stay reproducible byte-identical when `--cross-bank-supervision off` is set. Future re-runs of the A1-B1 chain do not need to re-baseline.
+- The five gtfintechlab cross-bank corpora are now training-relevant in the v2 surface. The Sprint 3 cross-CB generalisation study expands from a pure zero-shot eval to a multi-task auxiliary-supervision experiment, satisfying the advisor mandate on cross-CB scope without abandoning the FOMC headline.
+- If the pooled-CI macro-F1 on Tier 7 fails to clear ~0.45 after Phase A + Phase B + Phase C land (R-18 mitigation Stage 1), the next ADR records the Path-2 pivot to intraday-window reaction modelling.
+
+### Why this is recorded
+
+The cross-bank rows were originally tagged `sample_weight=0` to keep the supervised target strictly FOMC. Reversing that tag without an ADR would surface as silent training-data inclusion, which is the failure mode `docs/benchmark-policy.md` exists to prevent. Recording the auxiliary-multi-task framing makes the inclusion explicit and reviewable, and gives a future contributor the right mental model: cross-bank is not silently joined into the FOMC pool — it rides on a separate task head behind a CLI opt-in.
+
+### References
+
+- Issue #225 (umbrella) + #226 / #227 / #228 (Phase A / B / C children)
+- `06_Deep_Learning_Roadmap.md` §6.6 — Phase A/B/C result-improvement programme (populated post-run)
+- `09_Risk_Register.md` R-18 — SNR ceiling mitigation strategy
+- `backend/app/data/normalize_labels.py:244` — `sample_weight_for(provenance)` is the inclusion gate the new flag toggles around
+- `backend/app/evaluation/cross_bank_transfer.py` + `transfer_matrix.py` — zero-shot evaluation surface; unchanged by this ADR

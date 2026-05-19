@@ -1546,6 +1546,35 @@ For a one-week result-improvement programme after the calibration + TFT/VSN + UI
 
 Pulling all of Tier A in week 1 is realistic. Pulling all of Tier B in week 2 is also realistic. Tier C and D depend on what the first two weeks show.
 
+### Phase A/B/C result-improvement programme (2026-05-19, umbrella issue #225)
+
+The A/B programme above has landed and the headline classifier sits at macro-F1 ≈ 0.43. B1 confirmed NLP and LLM features are substitutable rather than additive, which means the same-target same-feature-family ceiling is roughly where we are. The remaining pull on the present 10-day vol-regime target is **Path 1 (architecture + HP + ensemble) + cross-bank auxiliary supervision** — every lever we have not yet exhausted before considering an intraday-data pivot.
+
+Three child PRs are queued under umbrella issue #225:
+
+- **Phase A** (issue #226): random-search HP sweep across `{lstm_attn, gru, tcn, transformer, tft}` at the A5 best-cell neighbourhood; new multi-architecture ensemble aggregator (mean-logit, mean-softmax, plurality-vote) at `backend/app/evaluation/ensemble_aggregator.py`; new pooled-fold evaluator at `backend/app/evaluation/regime_pooled_aggregator.py` that reports a single macro-F1 with `block_bootstrap_ci(block_size=20, n_resamples=1000)` across all 4 walk-forward folds (n ≈ 200, statistically more honest than 4×(n ≈ 50) per-fold reporting). Expected lift: +0.02-0.05 macro-F1.
+- **Phase B** (issue #227): parameterise the two HP knobs the A5 sweep could not touch — `lr_schedule: Literal["plateau", "cosine_warmup"]` adds a OneCycleLR (warmup → cosine → tail) branch behind `--lr-schedule cosine_warmup`; `--sequence-length` CLI flag (currently `SEQUENCE_LENGTH = 20` is hardcoded at `backend/app/models/config.py:13`). Then a random-search capacity push at hidden ∈ {256, 384, 512}, sequence_length ∈ {20, 40, 60}, lr_schedule ∈ {plateau, cosine_warmup} on the Tier 5 surface. Expected lift: +0.01-0.03 macro-F1.
+- **Phase C** (issue #228): turn on the 15k cross-bank rows (ECB / BoJ / BoE / BoC / RBA) as **auxiliary multi-task supervision** behind a new `--cross-bank-supervision {off, on, multitask_alpha}` flag on `finetune_batch.py` / `finetune_pilot.py`. `multitask_alpha` carries a per-row `task_id` (FOMC-vol-regime vs cross-bank-stance) and a learnable loss-weight α (default 0.3 on the auxiliary head). The cross-bank-supervised encoder registers under a new alias `finbert_fed_adjacent_xbank`, gets a fresh embedding cache, and feeds two new tiers — `tier6_market_rich_nlp_xbank` and `tier7_market_rich_nlp_xbank_llm`. Architectural framing recorded in ADR-0008. Expected lift: +0.01-0.05 macro-F1 if cross-bank carries transferable FOMC-relevant signal.
+
+**Combined expected lift: +0.04 to +0.07 macro-F1, landing in the 0.46-0.50 band.** The numbers will be backfilled into this section after Phase D (wiki sync + GH issue closure) runs.
+
+### Path 2 contingency — intraday-window reaction modelling
+
+Recorded in advance of the Phase A/B/C results so the option is durable, not retrofitted.
+
+If, after Phase A + Phase B + Phase C land, the **pooled-CI macro-F1 still does not clear ~0.45**, the next pivot replaces the target. Forward 10-day realised volatility is the wrong question for FOMC text: the canonical Cieslak-Schrimpf (2019, *Non-monetary news in central bank communication*), Boguth-Grégoire-Martineau (2019, *Shaping Expectations and Coordinating Attention*), and Lucca-Moench (2015, *The Pre-FOMC Announcement Drift*) line of work shows that what FOMC text moves is the **intraday 30-minute announcement window** (~2:00-2:30pm ET), not the 10-day-forward realised vol. The directional reaction window has 1-2 orders of magnitude more text-attributable signal than the 10-day vol regime; the question is whether that signal can be modelled with the corpus and features we already have.
+
+**Data ask:** Polygon.io 1-min SPX historical backfill, or equivalent (~$80 one-shot historical bundle). The yfinance free tier carries 1-min bars only for the last 60 days, so the historical backfill is the binding constraint. Bundle would carry ~30 years × 8 FOMC meetings × 30-minute window = ~7,200 1-min bars — small in absolute terms but the FOMC-window slice is what matters.
+
+**Methodology:**
+- New target: 30-minute SPX reaction magnitude (`|return_30min_post_announcement|`) and direction (`sign(return_30min_post_announcement)`) for each FOMC event.
+- New per-event features alongside the existing rich block: pre-announcement implied vol (VIX 1-min snapshot at 1:59pm), pre-announcement options skew if available, and the residual after netting out the model-implied expectation. The B1 catalogue features stay relevant; the question becomes whether they predict the magnitude of the announcement-window move.
+- Headline metric: directional accuracy + magnitude RMSE, both with bootstrap CIs. Per-class is moot at the new resolution — the target is continuous magnitude or 2-class direction at intraday resolution, not 3-class regime.
+
+**Pivot trigger:** Phase D's pooled-CI macro-F1 < 0.45 on Tier 7. Triggered as a new ADR (ADR-0009) plus a fresh GitHub issue for the data acquisition; the existing repo + pipeline stays in place because the rich-feature block and the cross-bank multi-task supervision both carry over.
+
+**Why this is recorded now, not later:** R-18 in `09_Risk_Register.md` makes the SNR-ceiling risk explicit; the Path-2 pivot is the documented mitigation Stage 2. Writing the contingency before we know whether we will need it removes the deadline-driven retrofit risk and keeps the thesis defence honest if Phase A/B/C lands at 0.45-0.50 and not above.
+
 ### B1 result — LLM-as-features catalogue + classifier sweep (2026-05-19, PR #224 → #212)
 
 The hypothesis was that pooled-FinBERT embeddings carry only sentence-level stance, while a frontier LLM prompted with the full FOMC document text and a literature-anchored catalogue of 10 structured questions could surface targeted features the pooled-embedding pathway cannot. We extracted the catalogue across the full 713-document corpus with Claude Sonnet 4.6 at temperature 0, redacted the event date in the prompt so the model could not recall the specific meeting from pretraining, and persisted the per-document JSON response to a cache keyed on `(text_hash, model_id, catalog_version)` for idempotent resumes. Final extraction status: **713 / 713 = 100% ok** at $8 total spend. Catalogue + extractor lives at `backend/app/data/llm_feature_catalog.py` + `llm_feature_extractor.py`; the 10 features are one-hot-encoded into a 35-dim block plus a 1-dim missing flag at positions `[41:77]` of the rich-feature input.
