@@ -23,6 +23,7 @@
 
 **Research artefacts**
 - [External Corpora Inventory](13_External_Corpora_Inventory)
+- [Data Integrity Report](15_Data_Integrity_Report)
 
 **References**
 - [Bibliography](10_References_and_Citations)

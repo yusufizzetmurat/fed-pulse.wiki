@@ -1362,6 +1362,41 @@ Per-fold accuracy makes the variance source explicit. Tier 1 collapses on `wf_fo
 
 Each artefact contains every per-trial `test_metrics`, `val_metrics`, `train_metrics` block with `regime_accuracy` / `regime_f1_macro` / `regime_loss`, plus the saved `ModelConfig.vol_regime_quantiles` per-fold cutoffs so the boundary mapping is auditable end-to-end.
 
+### Tier 3 capacity sweep — does NLP signal emerge with the right adapter?  (2026-05-19)
+
+The single-HP Tier 3 number above (macro-F1 = 0.260, inside Tier 2's std band) is one cell in a hyperparameter space. Issue #198 + `scripts/run_tier3_capacity_sweep.py` opens that cell into a small grid so the redundancy claim sits on more than one configuration:
+
+- Adapter output dims: `32 / 64 / 128`
+- Encoder caches: `finbert_fed_adjacent` (BIS-substrate FinBERT continued-pretrain) and `bge_large_en_v15` (general-purpose dense retriever)
+- LSTM × 5 official seeds × 4 walk-forward folds × 1 HP combo for every other axis (hidden=64, layers=2, dropout=0.2, lr=1e-3, wd=1e-4)
+- 3-class vol-regime classification, per-fold quantile cutoffs as in the headline sweep
+
+Total trials: 3 × 2 × 5 × 4 = 120 (60 per encoder). Test-partition headline:
+
+| Encoder | Adapter dim | n | Accuracy (mean ± std) | Macro-F1 (mean ± std) |
+| --- | ---: | ---: | ---: | ---: |
+| `bge_large_en_v15` | 32 | 20 | 0.325 ± 0.059 | 0.261 ± 0.052 |
+| `bge_large_en_v15` | 64 | 20 | 0.300 ± 0.079 | 0.254 ± 0.066 |
+| `bge_large_en_v15` | 128 | 20 | 0.314 ± 0.096 | 0.245 ± 0.053 |
+| `finbert_fed_adjacent` | 32 | 20 | 0.292 ± 0.073 | 0.246 ± 0.068 |
+| `finbert_fed_adjacent` | 64 | 20 | 0.298 ± 0.076 | 0.260 ± 0.064 |
+| `finbert_fed_adjacent` | 128 | 20 | 0.303 ± 0.084 | **0.267 ± 0.090** |
+| _Tier 2 baseline (no NLP)_ | _–_ | _20_ | _0.301 ± 0.090_ | _0.269 ± 0.077_ |
+
+Every single Tier 3 cell sits inside the Tier 2 baseline's standard deviation. The best cell (`finbert_fed_adjacent`, dim=128, macro-F1 = 0.267 ± 0.090) is numerically below Tier 2 (0.269 ± 0.077) and carries a wider spread. There is no adapter / encoder combination in this 120-trial grid where the pooled text embedding lifts the regime classifier above the no-NLP control.
+
+### What the capacity sweep says
+
+1. **NLP redundancy is a real, reproduced finding — not a single-config artefact.** Two distinct encoders (one domain-tuned, one general-purpose) at three adapter widths each, 120 trials total, every cell within noise of the baseline. The negative result is stronger now than the single-config single-cell number it replaces.
+2. **The structured rich-feature block carries the regime signal alone.** Credibility + linguistic + MP-surprise + multi-axis families already encode whatever the model can use to distinguish calm / normal / high volatility regimes. The pooled-FinBERT axis is either redundant with stance-related features in the rich block, or sits at a granularity (per-meeting) that the daily-resolution model cannot exploit.
+3. **The bake-off table at §1.7 / §5.1 still stands.** Those tables show `finbert_fed_adjacent` and `bge_large_en_v15` are real, performant encoders on stance classification in isolation. The failure here is encoder-as-side-input on a different downstream target, not encoder quality. For thesis framing: language models *can* tag Fed-speech stance reliably; what they *cannot* do is improve a regime classifier whose other features already cover the signal axis.
+4. **The lever for the next pull is target alignment, not capacity.** Adding more adapter width or swapping encoders does not lift macro-F1. The remaining gains would come from either (a) a finer regime target window that requires per-event language signal, (b) a multi-task head that asks the encoder to do something other than feed pooled vectors into a sequence model, or (c) more labelled volatility-regime events. None of those are bigger-adapter problems.
+
+### Artefacts on disk
+
+- Per-encoder: `data/artifacts/regime_baseline_tiers/tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0_epv1_v1.0/tier3_capacity_sweep/<encoder>/forecaster_sweep_results.json`
+- Re-runnable via `python scripts/run_tier3_capacity_sweep.py --training-package-id <id>`.
+
 ### What this section locks in for the report
 
 - A **clean, multi-fold negative result** on the continuous daily target. Twenty-five HP samples × five seeds × four folds × three architectures × two rich-feature settings is six thousand training runs total; the +2× penalty is not a noise artefact.
