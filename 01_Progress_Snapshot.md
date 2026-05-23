@@ -326,6 +326,8 @@ Full per-experiment write-ups, including per-fold breakdowns, hyperparameter cel
 
 ## Status update (2026-05-20 — Phase A/B/C complete; umbrella #225 exit criterion CLEARED)
 
+> **2026-05-23 correction notice.** The numbers in this status block were measured before the walk-forward embargo fix in PR #245 (zero-day gap between train_end and val_start let a 10-day forward target leak 9 bars into the val input window) and before the four math fixes in PR #233. **Treat every figure below as pre-correction and biased upward.** The Round 1 re-sweep under umbrella issue #237 will produce the canonical post-correction headline; the §6.6 entry for that subsection carries the matching warning. Status table will be updated in-place once the post-fix numbers land.
+
 All three GPU sweeps from the Path 1 + cross-bank result-improvement programme have landed. The 2026-05-19 backfill above used the default aggregator selection metric (`combined_rmse` = inf in classification mode) which picked sub-optimal cells; the numbers below use `--selection-metric macro_f1`. The §6.6 write-up records the same correction.
 
 **Headline cells (post-Phase-A/B/C, pooled across 20 seed × fold combinations, block-bootstrap 95% CI):**
