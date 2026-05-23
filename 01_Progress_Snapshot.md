@@ -352,3 +352,35 @@ All three GPU sweeps from the Path 1 + cross-bank result-improvement programme h
 **R-18 SNR-ceiling finding refines.** Single-architecture macro-F1 caps at ~0.45 across every feature/architecture/HP combination tried. Ensemble across diverse architectures pushes past via log-probability averaging — a different mechanism than feature engineering. The +0.022 ensemble lift over the best single architecture matches typical ensemble payoffs on classification tasks with comparable model diversity.
 
 **Path 2 (intraday-window pivot)** remains the next durable lever if a future window wants to break past ~0.50 macro-F1, but it is no longer triggered — the umbrella issue closes as `succeeded`.
+
+## Status update (2026-05-23 — post-correction tier table; arch sweep in second pass)
+
+The Phase A/B/C block above ran on a leaky trainer; PR #233 and PR #245 corrected the math and the walk-forward embargo. The 2026-05-23 re-baseline reruns the same tier surface on the corrected trainer with the default 20-day embargo. The headline below replaces the biased block above; the §6.6 wiki entry carries the same numbers under "Post-correction result-improvement programme".
+
+**Single-tier headline (post-correction, n=20 seed × fold cells per tier):**
+
+| Tier | Channels | Pooled macro-F1 | 95% bootstrap CI |
+| --- | --- | ---: | --- |
+| 0 | text-only (NLP, no rich) | 0.3444 | [0.304, 0.385] |
+| 1 | market-only | 0.2647 | [0.208, 0.319] |
+| 2 | + rich | 0.4178 | [0.376, 0.457] |
+| 3 | + NLP (FOMC) | **0.4553** | [0.413, 0.487] |
+| 4 | + NLP + LLM | 0.4257 | [0.387, 0.466] |
+| 5 | + LLM (no NLP) | 0.4427 | [0.407, 0.474] |
+| 6 | + NLP (xbank) | 0.4423 | [0.407, 0.478] |
+| 7 | + NLP (xbank) + LLM | 0.4376 | [0.401, 0.475] |
+| — | GARCH(1,1) classical reference | 0.2260 | [0.182, 0.272] |
+
+**Findings.** Tier 3 is the strongest single-tier cell at 0.4553, slightly above the pre-correction 0.408 — PR #233's math fixes more than offset the embargo cost. Tier 0 text-only at 0.3444 beats tier 1 market-only by 0.08, validating the text channel even without market features. LLM features substitute for NLP rather than stack (tier 4 < tier 3). Cross-bank supervision matches FOMC-only NLP within CI (tier 6 ≈ tier 3). GARCH(1,1) lands well below the 3-class chance line because the single-forecast-per-fold variant collapses to a near-constant prediction.
+
+**Architecture sweep (partial, three of five complete):**
+
+| Architecture | Pooled macro-F1 | 95% CI |
+| --- | ---: | --- |
+| `lstm_attn` | 0.4552 | [0.415, 0.494] |
+| `gru` | **0.4885** | [0.452, 0.525] |
+| `tcn` | **0.4875** | [0.450, 0.520] |
+| `transformer` | sweeping | — |
+| `tft` | queued | — |
+
+`gru` and `tcn` lift well above the pre-correction band; both 95% CIs reach 0.52. The arch-diversity ensemble row appends here once `transformer` and `tft` finish; pre-correction ensemble lift was +0.022 over the best single architecture, which would put the mean-logit row near 0.51 if it holds.
