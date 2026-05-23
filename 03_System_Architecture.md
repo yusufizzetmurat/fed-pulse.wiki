@@ -124,43 +124,22 @@ Boundaries in plain English:
 
 ## 4. Runtime-mode state diagram
 
+`/analyze` always runs against the cached checkpoint. The runtime-adaptation modes (`quick_train`, `real_train`) and the `/train-jobs` polling surface were retired in #265 once the encoder fine-tune surface moved off the live request path. A fresh host with no checkpoint on disk gets a one-shot cold-start bootstrap before the first inference; every later request hits the warm cache directly.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Receive
     Receive --> ValidateRequest
-    ValidateRequest --> Fast : forecast_mode = fast
-    ValidateRequest --> QuickTrain : forecast_mode = quick_train
-    ValidateRequest --> RealTrainAsync : forecast_mode = real_train
-    ValidateRequest --> Reject : invalid mode
+    ValidateRequest --> Reject : invalid payload
     Reject --> [*] : HTTP 422
 
-    state Fast {
-        [*] --> CheckpointExists?
-        CheckpointExists? --> Inference : yes
-        CheckpointExists? --> Bootstrap : no
-        Bootstrap --> Inference
-    }
+    ValidateRequest --> CheckpointExists?
+    CheckpointExists? --> Inference : yes
+    CheckpointExists? --> Bootstrap : no
+    Bootstrap --> Inference
 
-    state QuickTrain {
-        [*] --> Adapt18Epochs
-        Adapt18Epochs --> Inference
-    }
-
-    Fast --> BuildResponse
-    QuickTrain --> BuildResponse
+    Inference --> BuildResponse
     BuildResponse --> [*] : HTTP 200 AnalyzeResponse
-
-    state RealTrainAsync {
-        [*] --> Queued
-        Queued --> Running : daemon thread starts
-        Running --> Succeeded : checkpoint saved
-        Running --> Failed : exception captured
-    }
-
-    RealTrainAsync --> JobAccepted
-    JobAccepted --> [*] : HTTP 200 TrainJobAcceptedResponse
-
-    Poll --> RealTrainAsync : GET /train-jobs/{id}
 ```
 
 ## 5. Data-flow diagram: online analyse
@@ -213,7 +192,9 @@ flowchart LR
     phase3 --> metrics[(artifacts/phase3/execution_*/run_*/metrics.json)]
 ```
 
-## 7. Sequence: `POST /analyze` in `real_train` mode
+## 7. Sequence: `POST /analyze` (cold-start path)
+
+When the local checkpoint is missing — the first request on a fresh host — `/analyze` runs a one-shot 252-day bootstrap before the actual inference. Every later request skips the bootstrap branch and hits the cached checkpoint directly. The runtime-adaptation queue and the `/train-jobs` polling surface that lived here before #265 are retired; encoder fine-tuning now runs offline through the dedicated training scripts.
 
 ```mermaid
 sequenceDiagram
@@ -222,36 +203,29 @@ sequenceDiagram
     participant S as Sentiment
     participant M as Market Data
     participant F as Forecaster
-    participant T as Train Thread
 
-    UI->>API: POST /analyze {forecast_mode: real_train, ...}
+    UI->>API: POST /analyze {text, date, symbol, horizon}
     API->>API: validate request
-    API->>API: create job_id, state=queued
-    API-->>UI: 200 TrainJobAccepted {job_id}
-    API->>T: start daemon thread
+    alt no checkpoint on disk
+        API->>S: analyze_text(payload.text)
+        S-->>API: {label, score, raw}
+        API->>M: fetch_market_history(252d)
+        M-->>API: 252 {date, close, volatility_5d}
+        API->>F: build_feature_vectors(..., document_date)
+        F-->>API: list[FeatureVector]
+        API->>F: bootstrap_checkpoint(epochs=60, ...)
+        F-->>API: TrainingResult (checkpoint saved)
+    end
 
-    T->>S: analyze_text(payload.text)
-    S-->>T: {label, score, raw}
-    T->>M: fetch_market_history(252d)
-    M-->>T: 252 {date, close, volatility_5d}
-    T->>F: build_feature_vectors(..., document_date)
-    F-->>T: list[FeatureVector]
-    T->>F: bootstrap_checkpoint(epochs=120, ...)
-    F-->>T: TrainingResult (checkpoint saved)
-    T->>S: analyze_text (warm response)
-    T->>M: fetch_market_snapshot + history(30d) + forward_dates
-    T->>F: forecast_quantitative_series(mode=real_train)
-    F-->>T: {prediction, series, model}
+    API->>S: analyze_text (cached on warm run)
+    API->>M: fetch_market_history(30d) + forward_dates
+    API->>F: forecast_quantitative_series
+    F-->>API: {prediction, series, model}
     alt include_realized true and historical date
-        T->>M: fetch_realized_forward
-        M-->>T: realized list
+        API->>M: fetch_realized_forward
+        M-->>API: realized list
     end
-    T->>API: set job state=succeeded, result=AnalyzeResponse
-
-    loop UI polling
-        UI->>API: GET /train-jobs/{job_id}
-        API-->>UI: TrainJobStatusResponse
-    end
+    API-->>UI: 200 AnalyzeResponse
 ```
 
 ## 8. Deployment
