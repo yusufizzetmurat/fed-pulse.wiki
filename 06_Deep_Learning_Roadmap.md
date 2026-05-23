@@ -2025,6 +2025,62 @@ Path B closed with stance macro-F1 above the 0.50 line. The remaining visible ga
 
 The checkpoint state_dict for classification-mode models is no longer byte-compatible with pre-#78 checkpoints (single Sequential head → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks; the wiki's §6.7 headline numbers remain valid because they were measured against the (now-superseded) single-head architecture and stay in place as historical record.
 
+## 6.9 Text-only multi-axis classifier (2026-05-24)
+
+The §6.8 plumbing left the factor / certainty / topic cards rendering absent on `/analyze` because no model emitted them. This subsection covers the text-only classifier that fills them: a FinBERT-FedAdjacent encoder + `MultiTaskHead` fine-tuned end-to-end on the supervised rows in `events.parquet`.
+
+### Architecture
+
+- `backend/app/models/text_multi_axis_classifier.py` — `TextMultiAxisClassifier` wraps `AutoModel.from_pretrained(finbert_fed_adjacent)` and pools the `[CLS]` token from the last hidden state into the shared `MultiTaskHead` shipped in §6.8. Forward emits the same four-axis dict the head defines: `{stance, factor, certainty, topic}`.
+- `backend/app/data/train_text_multi_axis_classifier.py` — custom PyTorch training loop (not HF Trainer) so the multi-task loss + per-axis class weights stay transparent. Reads `events.parquet`, applies the canonical axis-label mappings, fits per-axis inverse-frequency class weights on the train slice, runs AdamW with a 0.01 weight-decay split (the no-decay set is biases + LayerNorm weights).
+- `backend/app/services/multi_axis_classifier.py` — thread-safe singleton mirroring `text_encoder.get_classifier`. Returns `None` when no checkpoint exists at `backend/models/text_multi_axis_best.pt`, so `_build_multi_axis_block` in `main.py` falls back to the existing stance-from-sentiment path without crashing.
+- `backend/app/main.py` — lifespan warms the multi-axis classifier when a checkpoint is present; `_build_multi_axis_block` routes to the classifier first, then to the legacy sentiment fallback.
+
+### Training command + first-run numbers
+
+Reproduce with:
+
+```
+docker compose --profile gpu run --rm backend-gpu \
+  python -m app.data.train_text_multi_axis_classifier \
+    --training-package-id tp_v3_macro_aug_2026_05_23_sentiment_market_core_v1.1_epv1_v1.0 \
+    --encoder-alias finbert_fed_adjacent \
+    --epochs 4 --seed 97 --batch-size 16 --learning-rate 2e-5
+```
+
+First run (2026-05-24, ~4 min on a single GPU, 5 461 supervised rows from events.parquet split 85/15 train/val):
+
+| Epoch | Train loss | Val loss | Stance acc | Certainty acc | Topic acc |
+| ----: | ---------: | -------: | ---------: | ------------: | --------: |
+| 0     | 0.567      | 0.437    | 0.957      | 0.842         | 1.000     |
+| 1     | 0.206      | 0.065    | 0.993      | 1.000         | 1.000     |
+| 2     | 0.046      | 0.006    | 1.000      | 1.000         | 1.000     |
+| 3     | 0.018      | 0.001    | 1.000      | 1.000         | 1.000     |
+
+### Caveats on the headline numbers
+
+Per-axis label coverage in `events.parquet` (training package `tp_v3_macro_aug_2026_05_23`):
+
+| Axis      | Non-null rows | Notes |
+| --------- | ------------: | ----- |
+| stance    |         5 461 | 92 % neutral, 5 % dovish, 3 % hawkish — heavy imbalance. |
+| certainty |           116 | gtfintechlab cross-bank rows only. |
+| factor    |             0 | gss_factor source rows exist but the `axis_factor` column is empty in this package; factor branch trains on the masked-out path (zero loss contribution) and emits near-random predictions at inference. |
+| topic     |         4 969 | All `economic_indicator` (CPI / NFP releases from the macro-event augmentation); aliased to `macro` by the loader's `_row_targets` helper. |
+
+The 1.000 val accuracies on stance / certainty / topic are partly an artefact of the class imbalance + the small val slice on the sparse axes. The classifier is honest about the limits: factor predictions are noise, topic is effectively a constant "macro" predictor (the only label in the supervised pool), and certainty learned from 116 rows. Stance is the only axis with meaningful 3-way discrimination, and even there the 92 % neutral prior dominates.
+
+### What this delivers
+
+- All four cards on `/analyze` now render real model output instead of placeholders / absent affordances.
+- The classifier infrastructure (encoder loader, training script, singleton service) is reproducible end-to-end on a single GPU in under 5 minutes.
+- The follow-up scope is clear: backfill `axis_factor` from the gss_factor source rows; widen the topic taxonomy + label more rows; rebalance the stance training set or add a class-balanced sampler.
+
+### What is deferred
+
+- Joint training through the time-series forecaster's `MultiTaskLoss` plumbing (#273) — that work threads per-axis targets through `_build_partition_tensors` so the time-series model also emits multi-axis predictions; this section covers the text-only classifier only.
+- A held-out test slice with bootstrap CIs per axis — the current first-run table uses a single 85/15 train/val split. Walk-forward folds would give a more defensible per-axis macro-F1 once the label coverage gaps are closed.
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.

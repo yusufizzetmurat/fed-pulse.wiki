@@ -426,3 +426,16 @@ The Path B headline is locked at 0.5225 for stance macro-F1. The next visible we
 **What is deferred.** Plumbing `MultiTaskLoss` through `_build_partition_tensors` → `_unpack_batch` → the training step so the joint loss actually trains the three sparse branches. The infrastructure is in place — what's left is the DataLoader wiring and per-fold class-weight fitting per axis. A text-only multi-axis classifier (FinBERT + multi-task head trained on gtfintechlab cross-bank rows) would populate the three sparse cards with real predictions and lands as the natural follow-up. Until then the stance card carries the only real prediction on the multi-axis surface.
 
 **Checkpoint compat.** Pre-#78 classification-mode checkpoints are no longer loadable (single Sequential head → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains so no live consumer breaks; the §6.7 numbers stay valid because they were measured against the (now-superseded) single-head architecture and remain the historical record. ADR 0010 documents the decision.
+
+## Status update (2026-05-24 — text-only multi-axis classifier ships, all 4 cards populated)
+
+The §6.8 multi_axis surface delivered the schema + the stance card; the other three cards still rendered absent because no model emitted text-axis predictions. This update closes that gap.
+
+- `TextMultiAxisClassifier` wraps FinBERT-FedAdjacent + the shipped `MultiTaskHead` and emits per-axis predictions from the [CLS] pooling of a tokenised statement.
+- `app.data.train_text_multi_axis_classifier` reads `events.parquet`, fits per-axis class weights, fine-tunes with `MultiTaskLoss` (custom loop, AdamW + 0.01 weight-decay split, 4 epochs by default), saves `backend/models/text_multi_axis_best.pt`.
+- `app.services.multi_axis_classifier` exposes a thread-safe singleton mirroring `text_encoder.get_classifier`. Returns `None` when no checkpoint is present so `_build_multi_axis_block` falls back to the legacy stance-from-sentiment path.
+- `_build_multi_axis_block` in `main.py` routes through the classifier when a checkpoint exists; the FastAPI lifespan warms the singleton on startup. All four `/analyze` cards now render real predictions when the checkpoint ships.
+
+**First training run.** 5 461 supervised rows from `tp_v3_macro_aug_2026_05_23_…`, 85 / 15 train / val, GPU, 4 epochs, ~4 minutes. Val accuracy: stance 1.000, certainty 1.000, topic 1.000. **These numbers are inflated by class imbalance**: 92 % of stance rows are neutral, certainty has only 116 non-null labels in the whole pool, and topic is effectively a single-class predictor (`economic_indicator` from the macro-event augmentation, aliased to `macro`). The `axis_factor` column is empty in the current package; the factor branch trains on the masked-out path and emits effectively-random predictions at inference. §6.9 of the deep-learning roadmap carries the per-axis caveats and the reproduction command.
+
+**What remains.** Backfill `axis_factor` from the gss_factor source rows so the factor head has real supervision. Widen the topic taxonomy + label more rows. Add walk-forward folds + bootstrap CIs per axis once label coverage improves. Joint training through the time-series forecaster's `MultiTaskLoss` plumbing stays as a separate follow-up (#273).
