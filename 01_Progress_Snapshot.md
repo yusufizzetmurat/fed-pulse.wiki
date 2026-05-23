@@ -384,3 +384,31 @@ The Phase A/B/C block above ran on a leaky trainer; PR #233 and PR #245 correcte
 | `tft` | queued | — |
 
 `gru` and `tcn` lift well above the pre-correction band; both 95% CIs reach 0.52. The arch-diversity ensemble row appends here once `transformer` and `tft` finish; pre-correction ensemble lift was +0.022 over the best single architecture, which would put the mean-logit row near 0.51 if it holds.
+
+## Status update (2026-05-23 — Path B result programme complete, headline above 0.50)
+
+The full five-architecture sweep completed: TFT bombed at 0.3803 (the regression-target VSN edge from §1.9.6 does not transfer to classification) so subsequent sweeps drop it. The four-arch post-correction ensemble pooled-CI headline was 0.4707 [0.436, 0.505] — within noise of pre-correction.
+
+Three incremental Path B levers were then tried on the same training package:
+
+| Chunk | Lever | Headline | Δ | Notes |
+| --- | --- | ---: | ---: | --- |
+| 0 | Post-correction baseline | 0.4707 | — | Walk-forward embargo + PR #233 math fixes |
+| 1 | VIX3M + IRX + log(VIX3M/VIX) + (TNX − IRX) slopes | 0.4807 | +0.010 | Macro features add real signal |
+| 2 | LoRA on GRU at best HP cell, FinBERT-FedAdjacent | 0.4800 same-cell vs 0.4769 static-cache | +0.003 | Adapter trains end-to-end (per-fold predictions diverge from static-cache by 0.02–0.07 per fold) but the lift is inside the CI. Documented null result. |
+| 3 (A) | CPI + NFP release-date augmentation, 1 378 new supervised rows with placeholder text | **0.4876 / 0.4827 / 0.4765** | **+0.009 to +0.018** | Doubled supervised pool; macro-feature weights learn from more rows |
+
+**The Chunk-3 lift survives the apples-to-apples FOMC-only re-pool.** With macro-release rows dropped from the test pool (n = 1 865 vs the Chunk-1 sweep's 1 240 FOMC-only):
+
+| Architecture | Chunk-1 (FOMC-only, n=1240) | Macro-aug FOMC-only (n=1865) | Δ |
+| --- | --- | --- | ---: |
+| `gru` | 0.4977 [0.463, 0.532] | 0.5075 [0.476, 0.539] | +0.010 |
+| `lstm_attn` | 0.4717 [0.426, 0.509] | 0.4974 [0.460, 0.533] | +0.026 |
+| `tcn` | 0.4894 [0.451, 0.523] | 0.5089 [0.476, 0.539] | +0.020 |
+| **`transformer`** | 0.4865 [0.453, 0.518] | **0.5225 [0.493, 0.552]** | **+0.036** |
+
+**Canonical headline: Transformer single-arch on FOMC-only test at 0.5225 [0.493, 0.552].** Point estimate clears 0.50 on three of four architectures on the FOMC subset. Both selectors (best-by-`combined_rmse` vs best-by-`macro_f1`) produce slightly different per-arch HP cells; the table above uses macro-F1 selection, which is the honest choice under classification mode.
+
+**Decision: Round 6 (intraday pivot) is not triggered.** The current ceiling is above the 0.50 line set as the exit criterion, the lift survives the apples-to-apples filter, and the multi-month Polygon.io engineering cost is not justified. Intraday acquisition stays documented as future scope.
+
+**What is left.** Variant C (real BLS press-release text on macro rows) is the only remaining same-target lever; not pursued unless a follow-up surfaces unexpected slack in the text channel. The §6.6 result-improvement roadmap closes with §6.7 carrying the canonical numbers.

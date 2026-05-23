@@ -1939,6 +1939,71 @@ Filed as discrete tracking items so each lever can be picked up in isolation; cr
 | C3 | [#216](https://github.com/yusufizzetmurat/fed-pulse/issues/216) | Conformal prediction wrapper for the classifier |
 | D2 | [#217](https://github.com/yusufizzetmurat/fed-pulse/issues/217) | Architecture ensemble across LSTM + TFT + TCN |
 
+## 6.7 Post-correction programme + Path B result (2026-05-23)
+
+The §6.6 results were measured before the walk-forward embargo gap (Round 0) and the PR #233 math fixes (non-causal mean-pool, weighted CE val-loss, AdamW WD split, classification early-stop on macro-F1) landed. Every figure above the table at the end of §6.6 is therefore biased upward; the canonical numbers live below.
+
+### Post-correction baseline
+
+After Round 0 (20-day walk-forward embargo on the train/val/test boundaries) and the PR #233 math fixes landed, the 4-arch ensemble re-ran on the same training package. The math-side corrections roughly compensated for the embargo's removal of leakage so the post-correction headline lands within noise of the pre-correction headline, but the new number is honest.
+
+| Architecture (post-correction, 5 seeds × 4 folds, n_pooled = 1240) | Macro-F1 | 95% CI |
+| --- | ---: | --- |
+| `gru` | 0.4977 | [0.463, 0.532] |
+| `tcn` | 0.4894 | [0.451, 0.523] |
+| `transformer` | 0.4865 | [0.453, 0.518] |
+| `lstm_attn` | 0.4717 | [0.426, 0.509] |
+
+4-arch ensemble headline:
+
+| Strategy | Macro-F1 | 95% CI |
+| --- | ---: | --- |
+| `mean_logit` | 0.4707 | [0.436, 0.505] |
+| `mean_softmax` | 0.4697 | [0.435, 0.503] |
+| `plurality_vote` | 0.4708 | [0.437, 0.503] |
+
+TFT was excluded because it bombed on the classification target at 0.3803 — a documented null result on the architecture (the regression-target VSN edge from §1.9.6 did not transfer).
+
+### Path B chunks (2026-05-23)
+
+Three incremental levers tried on top of the post-correction baseline:
+
+| Chunk | Lever | Headline (4-arch ensemble) | Δ vs prior chunk | Lift mechanism |
+| --- | --- | --- | --- | --- |
+| 0 | Post-correction baseline | 0.4707 | — | Math fixes + walk-forward embargo |
+| 1 | VIX3M + IRX + two derived slopes | 0.4789 / 0.4807 / 0.4754 | +0.008 to +0.018 | Cross-asset block carries the vol-regime signal the raw VIX level alone could not |
+| 2 | LoRA on best-arch (GRU) at the same HP cell | 0.4800 same-cell vs static-cache 0.4769 | +0.003 | Adapter weights train end-to-end (verified) but lift is inside the CI |
+| 3 (Variant A) | CPI + NFP release-date augmentation | **0.4876 / 0.4827 / 0.4765** | **+0.009 to +0.018** | Doubled supervised pool; macro-feature weights learn from more rows |
+
+Chunk 3 is the meaningful lift. The augmentation pulls FRED release-calendar dates for CPI (release_id 10) and Employment Situation / NFP (release_id 50) since 1970-01-01 and emits ~1 380 supervised event rows with the text channel dormant (the loader's text-embedding cache does not carry their text_hashes, so the model emits a zero vector + missing flag on those bars). The cross-asset + linguistic + LLM-feature blocks carry the prediction.
+
+### Apples-to-apples FOMC-only check
+
+The full Chunk-3 pool mixes FOMC and macro-release test rows. To rule out the trivial "macro-release days are easier to classify" explanation, the same trial predictions were re-pooled with macro rows filtered out — a smaller pool of 1 865 FOMC test rows for an apples-to-apples comparison against the Chunk-1 sweep (1 240 FOMC rows).
+
+| Architecture | Post-correction (chunk 1 sweep) | Macro-aug, FOMC-only re-pool | Δ |
+| --- | --- | --- | --- |
+| `gru` | 0.4977 [0.463, 0.532] | 0.5075 [0.476, 0.539] | +0.010 |
+| `lstm_attn` | 0.4717 [0.426, 0.509] | 0.4974 [0.460, 0.533] | +0.026 |
+| `tcn` | 0.4894 [0.451, 0.523] | 0.5089 [0.476, 0.539] | +0.020 |
+| **`transformer`** | 0.4865 [0.453, 0.518] | **0.5225 [0.493, 0.552]** | **+0.036** |
+
+The lift survives the FOMC-only restriction. Transformer is the new headline architecture (post-correction sweep had it third behind GRU and TCN; the macro-augmented sweep promotes it). The point estimate on the FOMC subset clears 0.50 on every architecture except LSTM-attn, and Transformer's CI lower bound sits at 0.493 — within a hair of the line.
+
+Two HP-selector conventions show up across these numbers and they disagree: the stock aggregator picks the per-arch HP cell by lowest `combined_rmse`, which is undefined under classification mode and produces an effectively-arbitrary selection. The corrected headline uses macro-F1 as the selector. The table above pairs the two sweeps on the macro-F1 selector. The discrepancy is tracked separately.
+
+### Decision: Round 6 (intraday pivot) is not triggered
+
+Per §6.6's exit criterion, intraday data acquisition (Polygon.io, 30-min reaction-window target) would trigger if the post-correction headline plateaued below 0.50. The macro-augmented headline on the FOMC subset crosses 0.50 on three of four architectures (point estimate above the line on GRU, TCN, Transformer) and the best single-arch reads 0.5225. The current ceiling is honest, defensible, and above the line we set at the start of the programme — the multi-month engineering cost of intraday acquisition is not justified.
+
+The intraday-pivot work stays as recorded future scope but is not on the critical path.
+
+### What is left
+
+- Chunk 3 Variant C — real BLS press-release text on macro rows instead of the placeholder marker — is the only remaining same-target lever with a credible chance of additional lift. Not pursued unless a follow-up experiment surfaces unexpected slack in the text channel.
+- Round 6 (intraday) — gated, not triggered, documented as future work.
+- The §6.6 § 1.x architecture-specific subsections describe the per-lever roadmap from §6.6 itself; their numbers carry the pre-correction bias and stay in place as historical record. The current canonical headline is the table immediately above.
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.

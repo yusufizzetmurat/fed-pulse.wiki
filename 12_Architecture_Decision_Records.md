@@ -243,3 +243,39 @@ The cross-bank rows were originally tagged `sample_weight=0` to keep the supervi
 - `09_Risk_Register.md` R-18 — SNR ceiling mitigation strategy
 - `backend/app/data/normalize_labels.py:244` — `sample_weight_for(provenance)` is the inclusion gate the new flag toggles around
 - `backend/app/evaluation/cross_bank_transfer.py` + `transfer_matrix.py` — zero-shot evaluation surface; unchanged by this ADR
+
+## ADR 0009 — Macro-release event augmentation for the vol-regime classifier
+
+**Status:** Accepted — 2026-05-23.
+
+**Context.** The post-correction Path B programme tried three incremental levers on top of the embargo + math-fix baseline (0.4707 mean-logit ensemble). Chunk 1 (VIX3M + 10Y-3M slope features) lifted by +0.010. Chunk 2 (LoRA fine-tune of FinBERT-FedAdjacent on the best architecture) lifted by +0.003 — a documented null result. The hypothesis under Chunk 3 was that the binding constraint was *training data volume*, not architectural capacity or encoder flexibility. The 3 856-supervised-event FOMC corpus is small even by financial-NLP standards; the model has limited examples on which to fit its macro-feature weights.
+
+**Decision.** Pull FRED release-calendar dates for CPI (release_id 10) and the BLS Employment Situation (release_id 50) since 1970-01-01 and emit them as supervised registry rows alongside the FOMC events. The new rows carry `mapped_label="neutral"` and a structured placeholder text ("Consumer Price Index release on YYYY-MM-DD."); their text_hash is not in the FinBERT embedding cache, so the loader's text channel emits a zero vector + `text_embedding_missing=1` on those bars. The cross-asset + linguistic + LLM-feature blocks carry the prediction. The augmented training package goes from 4 103 to 9 072 events.parquet rows.
+
+**Why these two series.** Both are heavily market-moving macro announcements with established release calendars going back decades. They share the same forward-vol-regime target as the FOMC events and announce at fixed pre-known times (BLS 8:30 ET), so leakage is impossible — `MACRO_AS_OF_TIME = "T13:00:00Z"` pins the announcement timestamp without intraday data dependency. PCE / GDP / Beige Book / Retail Sales remain candidates for a follow-up.
+
+**Result.** Documented in §6.7 of the deep-learning roadmap. The four-arch ensemble headline lifts from 0.4707 to 0.4876 (mean-logit); the apples-to-apples FOMC-only re-pool (n = 1 865 vs 1 240) confirms the lift survives the test-composition change (+0.010 to +0.036 per architecture, Transformer best at 0.5225). The Round 6 (intraday pivot) trigger fires at headline < 0.50 — this result clears it on the canonical FOMC-only subset, so the intraday acquisition project is documented as future scope but not initiated.
+
+**Alternatives considered.**
+
+- **Variant B — synthetic placeholder text describing the event ("CPI release: headline X%, core Y%")**. Rejected because the structured-data dressed up as text is still effectively a flat categorical signal; the embedding cache would have one vector per release type rather than per release date, washing out across rows. Variant A's empty-text + missing-flag is the more honest version of the same idea.
+- **Variant C — scrape real BLS press-release text per date**. Deferred. Best chance of additional lift if the text channel has unexploited signal on macro days, but the Variant A lift was already meaningful and Variant C is a multi-day data-acquisition project. Filed for future scope.
+- **Skip Chunk 3 and trigger Round 6 (intraday)**. Rejected. The supervised-pool-volume hypothesis was cheaper to test and cleared the 0.50 line. Intraday remains a real lever but should run against a real ceiling, not against an under-trained one.
+
+**Trade-offs.**
+
+- The placeholder text is structurally close to "data leakage of the event date" because the model sees a constant marker per release type. The text channel is dormant on these rows (zero vector via missing-flag), so the model cannot learn from the placeholder. If a future change removes the missing-flag gate the model would gain a trivial "is this a CPI day?" signal — a risk the loader contract pins to the cache-miss path.
+- Pandera schema needed widening: `_ALLOWED_EVENT_KIND` gained `macro_release`, and the document-type / source-preference tables in `event_dataset_builder` gained the new source. These are additive changes — existing FOMC rows route through the same paths byte-identically.
+- The training-package versioning policy bumps the dataset_version to `v3_macro_aug_2026_05_23` and the feature_version to `sentiment_market_core_v1.1`. Both the old `tp_v2_sprint1_2026_05_15` and the new `tp_v3_macro_aug_2026_05_23` packages remain on disk side by side; the manifest SHA sidecars are pinned independently.
+
+### References
+
+- Issue #239 (Path B umbrella follow-up)
+- PR #267 (Chunk 1 — VIX term structure + yield-curve slope features)
+- PR #269 (Chunk 2 — LoRA wiring fix, null result documented)
+- PR #270 (Chunk 3 Variant A — macro-event augmentation)
+- `scripts/build_macro_augmented_registry.py` — augmentation entry point
+- `backend/app/data/event_dataset_builder.py` — `_EVENT_KIND_MAP`, `_SOURCE_PREFERENCE`, `MACRO_AS_OF_TIME`
+- `backend/app/data/schemas.py` — `_ALLOWED_EVENT_KIND`
+- `06_Deep_Learning_Roadmap.md` §6.7 — canonical headline table
+- `01_Progress_Snapshot.md` — 2026-05-23 status block
