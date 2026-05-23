@@ -412,3 +412,17 @@ Three incremental Path B levers were then tried on the same training package:
 **Decision: Round 6 (intraday pivot) is not triggered.** The current ceiling is above the 0.50 line set as the exit criterion, the lift survives the apples-to-apples filter, and the multi-month Polygon.io engineering cost is not justified. Intraday acquisition stays documented as future scope.
 
 **What is left.** Variant C (real BLS press-release text on macro rows) is the only remaining same-target lever; not pursued unless a follow-up surfaces unexpected slack in the text channel. The §6.6 result-improvement roadmap closes with §6.7 carrying the canonical numbers.
+
+## Status update (2026-05-24 — multi-task head + /analyze multi_axis surface)
+
+The Path B headline is locked at 0.5225 for stance macro-F1. The next visible weakness was the `/analyze` response: the stance card carried a real prediction, but factor / certainty / topic rendered placeholders because no model branch emitted them. Issue #78 closes the per-axis API surface and stages the joint-training infrastructure.
+
+- `MultiTaskHead` replaces the single classification head on the forecaster. Four output branches (stance 3-class, factor scalar in `[-1, 1]`, certainty 3-class, topic 4-class) share a pre-classifier stem that mirrors the legacy LayerNorm + Linear + GELU + Dropout stack. Stance remains the canonical 3-class output the CrossEntropy loss path reads.
+- `MultiTaskLoss` ships with per-axis weighted + masked loss. Sparse axes (factor / certainty / topic, <5% label coverage) contribute zero loss on unlabelled rows, so the optimiser never trains against a synthetic placeholder mean.
+- The loader extracts per-axis targets off the event row (string → idx for stance / certainty / topic; float in `[-1, 1]` for factor) and `_build_multi_task_target_tensors` materialises the aligned target + mask tensor dict.
+- `AnalyzeResponse.multi_axis` now carries a `MultiAxisBlock` with the stance card populated from the existing sentiment classifier output. Factor / certainty / topic are `None` for now and the frontend renders absence honestly.
+- Frontend types + `MultiAxisCards` consume the new schema. Certainty labels align with the data taxonomy (`{certain, uncertain, neutral}`); the topic card reads `topic.label` with `topic.primary` kept as a back-compat alias for persisted history entries.
+
+**What is deferred.** Plumbing `MultiTaskLoss` through `_build_partition_tensors` → `_unpack_batch` → the training step so the joint loss actually trains the three sparse branches. The infrastructure is in place — what's left is the DataLoader wiring and per-fold class-weight fitting per axis. A text-only multi-axis classifier (FinBERT + multi-task head trained on gtfintechlab cross-bank rows) would populate the three sparse cards with real predictions and lands as the natural follow-up. Until then the stance card carries the only real prediction on the multi-axis surface.
+
+**Checkpoint compat.** Pre-#78 classification-mode checkpoints are no longer loadable (single Sequential head → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains so no live consumer breaks; the §6.7 numbers stay valid because they were measured against the (now-superseded) single-head architecture and remain the historical record. ADR 0010 documents the decision.

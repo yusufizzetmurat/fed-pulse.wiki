@@ -2004,6 +2004,27 @@ The intraday-pivot work stays as recorded future scope but is not on the critica
 - Round 6 (intraday) — gated, not triggered, documented as future work.
 - The §6.6 § 1.x architecture-specific subsections describe the per-lever roadmap from §6.6 itself; their numbers carry the pre-correction bias and stay in place as historical record. The current canonical headline is the table immediately above.
 
+## 6.8 Multi-task head + per-axis output surface (2026-05-24)
+
+Path B closed with stance macro-F1 above the 0.50 line. The remaining visible gap was on the `/analyze` response: the stance card carried a real prediction but the other three axis cards (factor, certainty, topic) rendered placeholders because no model emitted them. Issue #78 ships the multi-task head and the per-axis API surface that the cards consume.
+
+### What landed
+
+- `backend/app/models/multi_task_head.py` — four output branches sharing a pre-classifier stem (LayerNorm + Linear + GELU + Dropout) that mirrors the legacy single-head Sequential. Branches: stance (3-class), factor (scalar, tanh-bounded to `[-1, 1]`), certainty (3-class over `{certain, uncertain, neutral}`), topic (4-class over `{macro, forward_guidance, market_reaction, other}`).
+- `backend/app/models/lstm.py` — classification mode now wires `MultiTaskHead` instead of the single-output Sequential head. The stance branch is the canonical 3-class output the CrossEntropy loss path reads via `forward()`; the full multi-task dict is accessible via `forward_multi_task()`. Regression mode is unchanged.
+- `backend/app/training/loss.py` (new) — `MultiTaskLoss` with per-axis weighted + masked loss; only contributes on rows where the axis label is populated. Sparse axes (factor / certainty / topic, <5% label coverage) cannot lock onto a synthetic placeholder mean because masked rows contribute zero. Threading the masked loss through the training-loop partition tensors is staged for a follow-up so the headline stance F1 stays stable in the meantime.
+- `backend/app/training/loaders.py` — per-axis target extraction off the event row (string → idx for stance / certainty / topic; float in `[-1, 1]` for factor) populates new `target_*_idx` / `target_*` / `target_*_present` fields on `FeatureVector`. `_build_multi_task_target_tensors` materialises the aligned target + mask tensor dict the loss reads.
+- `backend/app/schemas.py` + `backend/app/main.py` — `AnalyzeResponse.multi_axis` ships the new `MultiAxisBlock`. The stance card is populated from the existing sentiment classifier output (the same model the legacy `sentiment` field reads); factor / certainty / topic are `None` for now and the frontend renders absence honestly.
+- `frontend/components/analyze/MultiAxisCards.tsx` + `frontend/lib/analyze/types.ts` — the prop schema mirrors the backend, the topic card consumes the new `label` field (with `primary` kept as a back-compat alias for persisted history entries), and certainty labels are aligned with the canonical `{certain, uncertain, neutral}` taxonomy.
+
+### What is deferred to a follow-up
+
+- Plumbing the `MultiTaskLoss` through `_build_partition_tensors` → `_unpack_batch` → the training step so the joint loss actually trains all four branches. The infrastructure is in place — what's left is the DataLoader wiring and per-fold class-weight fitting per axis.
+- A text-only multi-axis classifier (FinBERT or similar with a multi-task head) trained on the gtfintechlab cross-bank rows. This would populate the factor / certainty / topic cards with real predictions from the input statement. Until then, those cards render absent.
+- Per-axis macro-F1 + bootstrap CI appendix table. This depends on the joint training landing first.
+
+The checkpoint state_dict for classification-mode models is no longer byte-compatible with pre-#78 checkpoints (single Sequential head → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks; the wiki's §6.7 headline numbers remain valid because they were measured against the (now-superseded) single-head architecture and stay in place as historical record.
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.

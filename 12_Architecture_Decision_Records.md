@@ -279,3 +279,35 @@ The cross-bank rows were originally tagged `sample_weight=0` to keep the supervi
 - `backend/app/data/schemas.py` — `_ALLOWED_EVENT_KIND`
 - `06_Deep_Learning_Roadmap.md` §6.7 — canonical headline table
 - `01_Progress_Snapshot.md` — 2026-05-23 status block
+
+## ADR 0010 — Multi-task head replaces the single classification head
+
+**Status.** Accepted (2026-05-24).
+
+**Context.** The `/analyze` response surfaces four multi-axis cards (stance, factor, certainty, topic) on the frontend, but only stance carried a real prediction prior to #78. The other three rendered placeholders because no model branch emitted them. The forecaster's classification head was a single `nn.Sequential` ending in a `Linear(head_hidden_size, n_classes)` so adding three more output channels required either three parallel models or a single head with four output branches. Per-axis label coverage on the supervised corpus is uneven: stance ~100%, factor and certainty <5% (gtfintechlab cross-bank rows plus the gss_factor source only), topic ~0% upstream.
+
+**Decision.** Replace the single Sequential head with a `MultiTaskHead` module that shares a pre-classifier stem (LayerNorm + Linear + GELU + Dropout) and branches into four output projections: a 3-class stance classifier (the canonical headline target), a tanh-bounded scalar factor regressor in `[-1, 1]`, a 3-class certainty classifier, and a 4-class topic classifier. The training loss path stays on stance-only for now (the existing `CrossEntropyLoss` reads the stance branch via `forward()`); `MultiTaskLoss` with per-axis weighted + masked loss ships as staged infrastructure for a follow-up that wires the joint loss through the DataLoader.
+
+**Why a shared stem instead of independent heads.** Each axis has a small label budget; an independent stem per branch would over-parametrise the sparser axes and reduce per-row capacity for the headline stance branch. The shared stem mirrors the existing single-head pre-classifier exactly, so the per-branch capacity is comparable to the baseline and the head shape change is one-for-one against `lstm.py:230-247`.
+
+**Why masked loss instead of imputed labels.** Imputing a placeholder label (e.g., "neutral" on missing rows) would teach the optimiser to predict the placeholder mean. A masked loss contributes zero on axes whose label is absent for that row, so the gradient signal on the sparse branches comes only from real labels. Sparse axes will report low confidence on the inference path; the frontend renders absence rather than a fake value.
+
+**Checkpoint compatibility break.** The `state_dict` shape for classification-mode models is no longer compatible with pre-#78 checkpoints (single Sequential → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks; the §6.7 headline numbers measured against the single-head architecture stay in place as historical record. A flag-gated dual mode was considered and rejected because it would double the forward / save / load surface and rot into dead code within one PR (the flag would default to multi-task and never be turned off in practice).
+
+**Alternatives considered.**
+
+- **Separate text-only multi-axis classifier** (FinBERT + multi-task head trained on gtfintechlab labels). Would give real predictions on every axis but ships as a fully separate model — much larger scope. Recorded as the natural follow-up.
+- **Keep the legacy head; add the multi-axis block as None placeholders.** Rejected because the head shape change unblocks the joint-training follow-up without a second migration.
+- **Train only stance + factor + certainty; drop topic entirely.** Rejected because the 4-class topic branch costs ~200 parameters and can be evaluated honestly once the joint training lands.
+
+**Result.** `/analyze.multi_axis` carries the new `MultiAxisBlock` schema. The stance card is populated from the existing sentiment classifier; factor / certainty / topic are explicitly `None` until the joint-training follow-up. Frontend renders `None` cards as absent (no placeholder values).
+
+### References
+
+- Issue #78 (Multi-task head + per-axis evaluation)
+- `backend/app/models/multi_task_head.py` — new module
+- `backend/app/models/lstm.py:230-260` — head dispatch
+- `backend/app/training/loss.py` — `MultiTaskLoss`
+- `backend/app/training/loaders.py:1040-1130, 2480-2560` — per-axis target extraction + tensor builder
+- `backend/app/schemas.py` — `MultiAxisBlock`
+- `06_Deep_Learning_Roadmap.md` §6.8 — what landed / what is deferred
