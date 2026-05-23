@@ -1631,6 +1631,50 @@ What this says:
 
 The result-improvement programme has now landed its planned exit: pooled-CI macro-F1 ≥ 0.45 achieved at 0.4701 [0.428, 0.508] by the 3-architecture mean-logit ensemble. Path 2 (intraday pivot) remains the next durable lever if a future window wants to break past ~0.50, but the umbrella issue's success condition is met.
 
+### Post-correction result-improvement programme (2026-05-23, umbrella issue #237)
+
+The Phase A/B/C numbers above were measured before PR #233's four math fixes (non-causal mean-pool on transformer / tft / informer, weighted-CE val-loss accumulator, AdamW WD split, classification early-stop on macro-F1) **and** before the walk-forward embargo fix in PR #245. A zero-day gap between train_end and val_start let the 10-day forward target leak 9 bars into the val input window; every macro-F1 above is leakage-inflated. The 2026-05-23 re-baseline rebuilds the tier and architecture surfaces under the corrected trainer + the default `--embargo-days 20`, so the headline numbers below are the canonical reference. Pre-correction figures are retained for transparency, not as benchmark targets.
+
+**Walk-forward partition contract (post-correction).** `embargo_days=20` calendar days is the production default in `app.train_forecaster`; `load_walk_forward_split` purges val rows whose event date sits within 20 days of `train_end` and test rows within 20 days of `val_end`. The fold manifest dates are unchanged; the embargo applies as a runtime filter on top.
+
+**GARCH(1,1) classical-finance reference** (`scripts/garch_baseline.py`, pooled-CI across 5 folds, ~2 549 test events):
+
+| Baseline | Pooled macro-F1 | 95% bootstrap CI |
+| --- | ---: | --- |
+| GARCH(1,1) (one fit per fold, forecast applied to all val/test events in that fold) | **0.2260** | [0.182, 0.272] |
+
+This is the naive variant — one fit per fold, one forecast — which collapses the 3-class regime prediction to a near-constant mid-bin class assignment and so lands close to the random-prediction floor. It is intentionally the lower-bound classical baseline; a per-event refit GARCH would be stronger and is the natural follow-up if the writeup wants a more competitive non-DL row.
+
+**Tier table (post-correction, single-HP, n=20 seed × fold cells per tier, pooled across 4 folds with 5 seeds):**
+
+| Tier | Channels | Pooled macro-F1 | 95% bootstrap CI | Δ vs Tier 2 |
+| --- | --- | ---: | --- | ---: |
+| 0 | text-only (NLP, no rich) | 0.3444 | [0.304, 0.385] | -0.073 |
+| 1 | market-only (legacy 6-feature) | 0.2647 | [0.208, 0.319] | -0.153 |
+| 2 | + rich (35-dim feature block) | 0.4178 | [0.376, 0.457] | baseline |
+| 3 | + NLP (FOMC, `finbert_fed_adjacent`) | **0.4553** | [0.413, 0.487] | **+0.038** |
+| 4 | + NLP + LLM | 0.4257 | [0.387, 0.466] | +0.008 |
+| 5 | + LLM (no NLP) | 0.4427 | [0.407, 0.474] | +0.025 |
+| 6 | + NLP (xbank, `finbert_fed_adjacent_xbank`) | 0.4423 | [0.407, 0.478] | +0.025 |
+| 7 | + NLP (xbank) + LLM | 0.4376 | [0.401, 0.475] | +0.020 |
+
+What the post-correction tier table says:
+
+- **Tier 3 is the new single-tier headline at 0.4553** — UP from the pre-correction 0.408 even after the embargo cost lands. PR #233's math fixes (non-causal mean-pool + weighted-CE val-loss + AdamW WD split + early-stop on macro-F1) more than offset the leakage removal. The pooled-CI 95% bound still does not exceed 0.50 on either side.
+- **Tier 0 (text-only) ≥ Tier 1 (market-only) by +0.08.** Text alone is a meaningful regime signal even without rich market features. The pre-correction wiki did not separate text-only from market-only; that gap is one of the cleaner findings of the re-baseline.
+- **B1 substitutability holds.** Tier 5 (LLM-only, 0.4427), Tier 3 (NLP-only, 0.4553), Tier 6 (xbank-NLP, 0.4423) all land in the 0.44 - 0.46 band. Adding LLM features on top of NLP (Tier 4, 0.4257) does NOT stack — Tier 4 actually drops slightly vs Tier 3, consistent with the pre-correction finding that NLP and LLM features encode the same hawkish-vs-dovish axis.
+- **Cross-bank supervision (Tier 6, 0.4423) ≈ FOMC-only NLP (Tier 3, 0.4553)** within bootstrap CI. The 15k cross-bank rows are an effective substitute for FOMC-only NLP but not an additive lift. Same finding as pre-correction Phase C.
+- **Tier 1's 0.2647 is below chance** (1/3 ≈ 0.333 for 3-class macro-F1). Market features alone do not produce a 3-class regime classifier — they collapse to a degenerate prediction distribution. This is the canonical "vol prediction needs the text signal" finding.
+- **Architecture sweep is in flight** at this commit and will produce the mean-logit / mean-softmax / plurality-vote ensemble row under #239. The pre-correction ensemble at 0.4701 stood +0.022 above the best single architecture; if that lift carries over, the post-correction ensemble lands around 0.46-0.48 — still short of the umbrella #237 exit at 0.50. The Round 6 (intraday) trigger decision sits on that pending number; this subsection will be updated when the arch sweep lands.
+
+**Cumulative lift table** (placeholder until the arch sweep + ensemble aggregator complete; row to follow):
+
+| Cell | Pooled macro-F1 | 95% CI | Δ vs Tier 2 post-correction baseline (0.4178) |
+| --- | ---: | --- | ---: |
+| Tier 3 (rich + NLP, single arch) | 0.4553 | [0.413, 0.487] | +0.038 |
+| Mean-logit ensemble (5-arch, Phase A re-run) | _pending_ | _pending_ | _pending_ |
+| LoRA + in-loop FinBERT ceiling probe (Round 5 #244) | _pending_ | _pending_ | _pending_ |
+
 ### Path 2 contingency — intraday-window reaction modelling
 
 Recorded in advance of the Phase A/B/C results so the option is durable, not retrofitted.
