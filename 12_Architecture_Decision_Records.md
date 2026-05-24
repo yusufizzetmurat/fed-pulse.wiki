@@ -384,3 +384,37 @@ The cross-bank rows were originally tagged `sample_weight=0` to keep the supervi
 - `frontend/components/analyze/RegimeClassificationCard.tsx` — UI surface
 - `06_Deep_Learning_Roadmap.md` §6.12 — what landed + per-fold rollout
 - Romano, Y., Sesia, M., Candès, E. (2020). "Classification with Valid and Adaptive Coverage."
+
+## ADR 0013 — Multi-task auxiliary loss for the text classifier
+
+**Status.** Accepted (2026-05-24).
+
+**Context.** Path B closed the canonical vol-regime headline at macro-F1 = 0.5225 with stance as the only supervision signal on the text encoder. The gtfintechlab cross-bank corpus carries three more sentence-level axes per row — `factor`, `certainty`, `topic` — that were unused at training time. The §6.3 / R-19 SNR ceiling caps stance-only point prediction somewhere around 0.40-0.50; auxiliary supervision on related-but-distinct labels is one of the few moves that can lift the shared backbone without changing the primary target.
+
+**Decision.** Land a `MultiTaskLoss` module that takes four `(logits, targets, mask)` tuples and returns a weighted sum (`λ_stance · L_stance + λ_factor · L_factor + λ_certainty · L_certainty + λ_topic · L_topic`). Default lambdas are `(1.0, 0.3, 0.3, 0.3)` — stance keeps its full weight; auxiliary terms enter at 30 % so they regularise rather than dominate. Per-axis class weights are fitted from the train partition's per-axis mask-aware inverse-frequency distribution (so a 92 %-neutral stance axis and a 60 %-balance factor axis are weighted independently, not by a single global weight). The text-only multi-axis classifier (§6.9) consumes this loss directly; the regime classifier's `train_model` consumes it once the model class grows the auxiliary heads (filed as the next step against #273).
+
+**Why four axes and these four.** The four axes — stance, factor, certainty, topic — are the only sentence-level labels with consistent annotation coverage across the gtfintechlab cross-bank rows (~100 % on stance + factor + certainty, ~35 % on topic). Two-axis (stance + factor) was rejected as too conservative — the certainty axis is the single largest miss on Path B's confusion matrix and is the clearest auxiliary-supervision win available. Eight-axis (adding forward-vs-backward-looking, intensity, scope, etc.) was rejected as label-noise; the cross-bank annotations get less reliable past the four primary axes and the marginal training signal on a 60 %-agreement axis is likely net-negative.
+
+**Why mask-weighted (zero gradient on unlabeled rows), not row-filtered.** Filtering rows that lack a topic label from the topic-loss branch is mathematically equivalent to a 0-mask, but the in-memory bookkeeping for a row-filtering path is intricate enough to be a correctness liability (different axes have different row subsets; a single batch can have 4 different row counts feeding 4 different optimizer steps). The mask form keeps batch-level row alignment constant across all four heads and pushes the zero-contribution semantics into a single multiplication inside the loss module. The tests pin this — a batch where all topic masks are 0 produces exactly zero gradient on the topic head and non-zero gradient on the other heads.
+
+**Why per-axis class weights, not one global class weight.** Each axis has its own imbalance profile (stance ≈ 92 % neutral on FOMC-only rows; factor ≈ 60 % "balance-of-risks"; certainty ≈ 70 % "plain"; topic distribution is the most balanced). A global class weight collapses these into one number that helps one axis and hurts another. The per-axis weights ship as torch tensors stashed inside the loss module, computed once at fold construction by `_fit_axis_class_weights_from_mask`.
+
+**Alternatives considered.**
+
+- **PCGrad / GradNorm for adaptive lambda balancing.** Rejected for the first iteration — the four lambdas are few enough that a small grid sweep at the next training pass is cheaper than the GradNorm bookkeeping. If the fixed-lambda result is below Path B's headline, GradNorm enters as the next variant.
+- **Two-stage training (stance only, then joint).** Considered. Single-stage is simpler and the empirical evidence in the multi-task literature (Caruana 1997; Liu et al. 2019 MT-DNN) consistently supports single-stage joint training on related tasks. If joint training underperforms stance-only it points at task incompatibility, not stage scheduling.
+- **Uncertainty-weighted loss (Kendall, Gal, Cipolla 2018).** Rejected because the trainable noise scalars need consistent gradient signal across thousands of optimisation steps to stabilise; at ~600 steps per fold the scalars do not have time to converge. Fixed lambdas are the conservative choice at this corpus size.
+- **Skip the topic axis (35 % coverage).** Considered. The masking handles low-coverage axes correctly (contributes informative gradient on the 35 % of rows that have a label, zero on the rest), and the 0.3 lambda keeps the contribution from overwhelming. Dropping the axis is reversible if the joint-train run shows topic supervision hurts.
+
+**Result.** `backend/app/models/multi_task_loss.py` ships as the canonical auxiliary-loss surface. The text-only multi-axis classifier (§6.9) trains against it with the default lambdas. The regime classifier consumes it next once the auxiliary heads are wired on the model class, against the same Path B baseline cell + LLM-features-off variant — so the joint-vs-stance-only comparison is apples-to-apples on architecture, hyperparameters, fold protocol, and corpus.
+
+### References
+
+- Issue #273 (Wire MultiTaskLoss through the training loop)
+- PR #280 (multi-task foundation + per-bank classifier eval)
+- `backend/app/models/multi_task_loss.py` — loss module
+- `backend/app/training/loop.py:_build_partition_multi_task_tensors` — fold-side target + mask builder
+- `backend/app/training/loop.py:_fit_axis_class_weights_from_mask` — per-axis inverse-frequency weights
+- `06_Deep_Learning_Roadmap.md` §6.13 — what landed + axis-choice rationale
+- Caruana, R. (1997). "Multitask Learning."
+- Liu, X., He, P., Chen, W., Gao, J. (2019). "Multi-Task Deep Neural Networks for Natural Language Understanding."

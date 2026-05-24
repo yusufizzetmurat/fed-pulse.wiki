@@ -2100,6 +2100,8 @@ Three-class vol-regime task, target = `forward_realized_vol_10d` binned by per-f
 | 8 | **Path B Transformer (canonical, ensemble)** | market+rich+text | — | **0.4876 [0.461, 0.512]** (4-arch mean_logit ensemble) | §6.7 — `regime_arch_sweep/<pkg>/` |
 | 9 | **Path B Transformer (canonical, single-arch)** | market+rich+text | — | **0.5225 [0.493, 0.552]** (Transformer on FOMC-only test pool) | §6.7 — `apples-to-apples FOMC-only re-pool` |
 
+Row 9 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores, and §6.13 for the multi-task auxiliary-loss foundation that the next iteration of the canonical checkpoint will train against.
+
 The Path B headline at row 9 is the current SOTA: the macro-event-augmented Transformer single-arch on the FOMC-only test slice, which is the only baseline above the project's exit criterion (macro-F1 ≥ 0.50). Rows 0-1 mark the floor; rows 2-7 cover the classical + tiered comparisons the thesis cites; rows 8-9 are the current best.
 
 The blank "post-correction" cells for rows 2-7 will be filled by a small re-run pass: GARCH + per-tier on `tp_v3_macro_aug_2026_05_23_…` with the 20-day embargo applied. This is queued behind the in-flight `regime_arch_sweep` (LLM-features-off variant); when both land, the table updates to a fully apples-to-apples post-correction comparison.
@@ -2206,6 +2208,41 @@ RAPS adds a regularisation term that grows with set size, pushing the threshold 
 - Conditional conformal (per-class or per-regime calibration) — addresses per-class coverage gaps if marginal coverage hides imbalances.
 - RAPS regularisation — only if APS over-fragments on some classes in production calibration.
 - Cross-fold manifest aggregation into a single "production" manifest — each checkpoint stays per-fold; the inference path uses the live checkpoint's sibling manifest.
+
+## 6.13 Multi-task auxiliary-loss foundation for the regime classifier (2026-05-24)
+
+Path B closed at 0.5225 with stance as the only supervision signal on the text side. The labels in the gtfintechlab cross-bank corpus carry three more axes per row — `factor` (what the speaker is reasoning about: balance-of-risks, macro-trajectory, policy-rule), `certainty` (how committed the language is: hedged, plain, emphatic), `topic` (the policy domain the sentence touches). PR #280 lands the infrastructure that lets a single training pass learn from all four axes at once, with the long-running bet that learning these auxiliary structures pushes the shared backbone past the SNR ceiling on the primary stance / vol-regime target.
+
+### What landed
+
+- `backend/app/models/multi_task_loss.py` — new `MultiTaskLoss` module. Takes four `(logits, targets, mask)` tuples (stance / factor / certainty / topic), applies per-axis class-weighted cross-entropy, multiplies each by its lambda, and returns the weighted sum. Rows whose mask is 0 contribute exactly 0 to that axis's loss — verified end-to-end so an unlabeled topic does not train the topic head to predict garbage.
+- `backend/app/models/config.py` — `ModelConfig.multi_task_loss: bool` + the four lambda fields (`lambda_stance` / `lambda_factor` / `lambda_certainty` / `lambda_topic`) with defaults `(1.0, 0.3, 0.3, 0.3)`. The stance term keeps its full weight; the auxiliary terms enter at 30 % so they regularise rather than dominate.
+- `backend/app/train_forecaster.py` — five new CLI flags (`--multi-task-loss` + the four lambdas) threaded through `_build_model_config` and both sweep candidate builders (random-search + exhaustive) so a sweep can ablate over lambda values the same way it ablates over hidden size.
+- `backend/app/training/loop.py` — two helpers, `_build_partition_multi_task_tensors` (turns fold rows into the six axis target + mask tensors) and `_fit_axis_class_weights_from_mask` (per-axis inverse-frequency class weights so the 92 % neutral / 60 % "balance" / similar imbalances do not collapse the auxiliary heads onto their majority class). These are ready for the regime classifier's `train_model` inner step to call once the auxiliary heads are wired on the model side.
+- `backend/app/data/train_text_multi_axis_classifier.py` — the text-only multi-axis classifier (§6.9) now consumes `MultiTaskLoss` directly. The shipped numbers in §6.9 use this loss with the default lambda balance, which is also the reference configuration the regime classifier's joint training will start from.
+- `backend/app/data/train_text_multi_axis_classifier.py:_evaluate_per_bank` — per-bank breakdown emitted next to the canonical checkpoint as `<checkpoint_stem>.per_bank_metrics.json`. Reloads the best-epoch weights before scoring so the per-bank table matches the persisted checkpoint, not the last-epoch in-memory state. Block-bootstrap CI (block_size=20, n_resamples=1000) on each per-bank cell so the numbers carry an uncertainty interval, not a point estimate.
+- Twelve new tests across `tests/unit/test_multi_task_loss_config.py` (six tests on the loss math + masking edge cases + lambda zeroing + per-axis class-weight independence) and `tests/unit/test_classifier_per_bank_eval.py` (six tests on the per-bank evaluator, including the suffixless-checkpoint-path case the Copilot reviewer flagged).
+
+### Why four axes, not two or eight
+
+- **Two axes (stance + factor) would be the most conservative move** — but the certainty axis is the single biggest miss on Path B's confusion matrix. The model labels a hedged statement as neutral with the same confidence it labels an emphatic statement as hawkish; certainty supervision should fix that without changing the primary target.
+- **The topic axis has the weakest label coverage** (~35 % of rows in the cross-bank corpus, vs 100 % for stance + factor + certainty) and would be a natural drop candidate. It stays in for now because the masking is load-bearing on the loss math regardless of axis — a 35 %-coverage axis still contributes informative gradient on 35 % of rows, and the 0.3 lambda keeps its contribution from overwhelming.
+- **Eight axes** (adding e.g. forward-vs-backward-looking, intensity, scope) was considered and rejected as label-noise. The cross-bank corpus annotations get less reliable past the four primary axes; the marginal training signal from a 60 %-agreement axis is likely net-negative.
+
+### What is deferred to the joint-training run
+
+The plumbing lands without the joint training pass against the regime target itself; that requires the regime classifier model class to grow four output heads (it currently emits one stance head) and the `train_model` inner step to call `MultiTaskLoss` with the four `(logits, targets, mask)` tuples instead of `primary_loss_fn(logits, batch_y)`. The model-side change is filed as the next step against #273; gating on the in-flight `tp_v3_macro_aug` sweep finishing so the joint-train comparison runs against the same baseline cell the canonical Path B headline locked in §6.7. Lambda calibration starts at the defaults above; if total loss collapses or auxiliary metrics dominate the optimisation, the lambdas drop to (1.0, 0.1, 0.1, 0.1) before the next pass.
+
+### References
+
+- Issue #273 (Wire MultiTaskLoss through the training loop)
+- PR #280 (multi-task foundation + per-bank classifier eval)
+- `backend/app/models/multi_task_loss.py` — loss module + per-axis class-weighting
+- `backend/app/training/loop.py:_build_partition_multi_task_tensors` — partition-side target + mask builder
+- `backend/app/training/loop.py:_fit_axis_class_weights_from_mask` — inverse-frequency class weights per axis
+- `backend/app/data/train_text_multi_axis_classifier.py:_write_per_bank_breakdown` — per-bank table emission
+- `06_Deep_Learning_Roadmap.md` §6.9 — text-only multi-axis classifier this loss already trains
+- `12_Architecture_Decision_Records.md` ADR 0013 — why this lambda balance + which axes
 
 ## 9. Pipeline schema validation
 
