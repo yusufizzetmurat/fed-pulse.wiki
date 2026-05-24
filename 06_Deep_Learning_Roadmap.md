@@ -2111,7 +2111,65 @@ The blank "post-correction" cells for rows 2-7 will be filled by a small re-run 
 - **Tier 1 (market only).** Tests the predictive power of price + volume + macro features under the same recurrent architecture, without any FOMC text. The Tier 2 / Tier 3 / Tier 4 lifts measure incremental signal from the four feature families (credibility / linguistic / MP-surprise / multi-axis) and the pooled FinBERT embeddings.
 - **Tier 0 (text only).** The mirror experiment to Tier 1 — text without market history. Shows the standalone signal in the FOMC corpus.
 - **Tier 4 (full late-fusion).** The current canonical multi-modal architecture; SOTA before Path B's macro-event augmentation lifted the headline by another ~+0.09.
-- **Path B Transformer.** The current canonical headline. Any proposed upgrade (InfoNCE + gated fusion, in flight; see §6.11) must clear this row by a meaningful margin (target +0.01 macro-F1 with overlapping CIs caveated).
+- **Path B Transformer.** The current canonical headline. Any proposed upgrade (InfoNCE + gated fusion, see §6.11) must clear this row by a meaningful margin (target +0.01 macro-F1 with overlapping CIs caveated).
+
+## 6.11 Gated InfoNCE multi-modal forecaster — null result (2026-05-24)
+
+After Path B closed at 0.5225, the natural next direction was a Kong et al. 2025 style multi-modal architecture: keep the text and market modalities separate, project both into a shared latent dim, add a symmetric InfoNCE alignment loss on top of the classification loss, fuse via a per-row sigmoid gate. The hope was a small but real lift over the concat baseline by forcing the encoder to learn that a specific FOMC text belongs to a specific market reaction.
+
+The implementation landed in PR #277:
+
+- `backend/app/models/multimodal_forecaster.py` — `MultiModalForecasterModel` runs market features through the recurrent core and takes the FinBERT pooled embedding directly, so the two paths stay independent until the fusion stage.
+- `backend/app/models/gated_infonce_fusion.py` — projection heads (market hidden → latent, text 768 → latent) plus the per-row sigmoid gate from Eq. 11.
+- `backend/app/training/info_nce_loss.py` — symmetric NT-Xent with a fixed temperature (0.07). Learned temperature was rejected because our B=16-64 batches sit ~3 orders of magnitude below the regime where a gradient-trained log-τ converges stably.
+- `backend/app/training/loop.py` — adds a `gated_infonce` branch that calls `forward_with_modality_outputs` and folds the contrastive term into the loss via `total = cls_loss + λ · info_nce(r_t, t_t)`.
+- `backend/app/evaluation/metrics.py` — `EvaluationMetrics.gate_summary` captures the mean gate value, the per-class gate, and the per-fold row count so the thesis appendix can quote modality reliance rather than treating the gate as a black box.
+
+### Lambda sweep on the canonical training package
+
+Two HP cells × three λ values on `tp_v3_macro_aug_2026_05_23_…`, Transformer, seed 97, 4 walk-forward folds (post-correction trainer, embargo=20, LLM-features-off matching the in-flight 5-arch concat baseline). Each cell uses `--fusion-mode gated_infonce` against the corresponding concat baseline at the same HP.
+
+**Weak HP cell** (h=128, layers=2, dropout=0.1, lr=3e-4, wd=1e-4):
+
+| Config | n | mean macro-F1 | Δ vs same-HP concat |
+| --- | ---: | ---: | ---: |
+| Concat (5 seeds × 4 folds) | 20 | 0.4456 | — |
+| InfoNCE λ=0.05 | 4 | **0.4593** | **+0.014** |
+| InfoNCE λ=0.10 | 4 | 0.4421 | −0.004 |
+| InfoNCE λ=0.30 | 4 | 0.4231 | −0.023 |
+
+**Strong HP cell** (h=256, layers=2, dropout=0.2, lr=1e-3, wd=1e-4 — the best concat cell across the full 400-trial sweep):
+
+| Config | n | mean macro-F1 | Δ vs same-HP concat |
+| --- | ---: | ---: | ---: |
+| Concat (5 seeds × 4 folds) | 20 | **0.4680** | — |
+| InfoNCE λ=0.30 | 4 | 0.4659 | −0.002 |
+| InfoNCE λ=0.10 | 4 | 0.4639 | −0.004 |
+| InfoNCE λ=0.05 | 4 | 0.4273 | −0.041 |
+
+The +0.014 lift at the weak HP cell did not replicate at the strong HP cell. The best InfoNCE configuration across both cells (λ=0.30 at h=256) sat 0.002 below the concat baseline — within fold-level noise, not a real lift. The λ pattern also flipped between HP cells (low λ wins at h=128, high λ wins at h=256), which is a sign of optimisation noise rather than a robust signal from the contrastive term.
+
+### Why InfoNCE did not help here
+
+The literature on contrastive multi-modal learning is clear about three conditions for the alignment loss to pay off; the current setting fails all three.
+
+**1. Batch size + corpus size.** CLIP runs B=32 768 over 400 million pairs, so each anchor sees ~32 767 negatives per step and the contrastive task is non-trivial. With B=64 and ~1 500 supervised rows per fold, each anchor sees 63 negatives per step and the queue of distinct negatives across an epoch saturates at the corpus size. The contrastive surface is essentially flat — almost any embedding can discriminate 63 samples. Even moving to a MoCo-style FIFO queue would hit the corpus ceiling almost immediately, because the queue would simply be "every other row in the corpus, slightly stale".
+
+**2. Modality redundancy.** Tier 3 (market + rich + NLP) sits inside Tier 2's (market + rich) standard deviation in §6.3 (macro-F1 0.260 ± 0.075 vs 0.269 ± 0.077). The market features already encode the FOMC text's effect because VIX and realised vol close-of-day on the event already reflect the market's reaction to the announcement. Forcing alignment between two views that are already aligned by the data pipeline cannot create signal that wasn't there.
+
+**3. Shared backbone.** The market projection comes from the same recurrent core that also processes the text-adapter output upstream. The two "modality" representations are not as independent as CLIP's separate text-tower and image-tower; they share structural priors before the projection step. Contrastive alignment has less geometric room to actually pull them anywhere.
+
+The result is consistent with the prediction those three conditions make — InfoNCE is a sound architectural choice that scales with data + batch size, our setting sits well below the threshold where it pays off, and the implementation is correctly null rather than buggy.
+
+### What this would look like under an intraday pivot
+
+The Round 6 intraday-reaction-window target (gated, not triggered because Path B cleared 0.50) would meaningfully change all three of those conditions:
+
+- **Modality redundancy disappears under causal separation.** Daily-bar features at close-of-day T encode the post-announcement reaction by construction. Intraday features at T-30 min capture the pre-announcement market state; the FOMC text drops at T; the target window is T+30 to T+60 min. Text and pre-announcement market now sit as two *independent causes* of the reaction rather than two views of the same outcome.
+- **Effective corpus grows ~10×.** Multiple reaction windows per event (overlapping 30-min slices at 5-min offsets), plus cross-bank intraday rows from the same gtfintechlab corpus the multi-axis classifier already consumes, plausibly take the supervised pool from ~1 500 to ~5 000–15 000 rows. Combined with B=256+ this approaches the regime where contrastive losses start paying off.
+- **Independent encoders become natural.** Intraday cleanly splits into a high-frequency market encoder over pre-announcement bars and a separate FinBERT text encoder, meeting only at the fusion / alignment step — exactly the CLIP-style topology where contrastive losses have been shown to work.
+
+The infrastructure shipped in PR #277 (`MultiModalForecasterModel`, `InfoNCELoss`, `GatedInfoNCEFusion`, `gate_summary` diagnostic) carries forward unchanged into that setting. The InfoNCE thread on the current daily-bar target closes as a documented null result; concat fusion stays as the canonical multi-modal architecture for the current 0.5225 headline.
 
 ## 9. Pipeline schema validation
 
