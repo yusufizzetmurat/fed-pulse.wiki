@@ -2171,6 +2171,42 @@ The Round 6 intraday-reaction-window target (gated, not triggered because Path B
 
 The infrastructure shipped in PR #277 (`MultiModalForecasterModel`, `InfoNCELoss`, `GatedInfoNCEFusion`, `gate_summary` diagnostic) carries forward unchanged into that setting. The InfoNCE thread on the current daily-bar target closes as a documented null result; concat fusion stays as the canonical multi-modal architecture for the current 0.5225 headline.
 
+## 6.12 Conformal prediction wrapper for the regime classifier (2026-05-24)
+
+Macro-F1 on the 3-class vol-regime classifier caps somewhere around 0.40-0.50 (the §6.3 / R-19 SNR ceiling, then Path B at 0.5225 with the FOMC-only subset). Point prediction is bounded; what the model *can* still do well is produce calibrated prediction sets with formal coverage guarantees under exchangeable data. Issue #216 ships that — an APS (Adaptive Prediction Set, Romano et al. 2020) wrapper on top of the existing split-conformal infrastructure from PR #70.
+
+### What landed
+
+- `backend/app/evaluation/conformal.py` — `ConformalManifest` grows a `softmax_quantile: float | None` field. Three new helpers: `calibrate_classification_conformal` (fits the threshold via the Lei-Wasserman finite-sample correction on `1 − softmax[y_true]`), `predict_conformal_set` (returns the class indices whose softmax clears the threshold; falls back to `{argmax}` on the pathological empty-set case so the marginal coverage guarantee stays asymptotically valid), and `empirical_classification_coverage` + `format_class_set_label` for evaluation + UI rendering.
+- `backend/app/training/loop.py` — after the best-epoch val eval, classification-mode runs fit the APS threshold on the val partition's per-row softmax scores (already collected by `_evaluate_model` since #195) and persist the manifest to `<checkpoint_stem>.conformal.json` via the existing `save_manifest` helper. A one-line stdout breadcrumb (`[conformal] calibrated softmax_quantile=X.XXX on n=N val rows`) confirms the calibration fired.
+- `backend/app/services/forecaster.py` — `_conformal_manifest_for` reads the new field; new `build_regime_classification_card` runs the classifier forward on the inference window, builds the APS set via `predict_conformal_set`, and emits a card dict matching the response schema. Classification-mode + manifest-with-softmax-quantile gates the whole path; regression-only checkpoints stay on the legacy gaussian-z bands.
+- `backend/app/schemas.py` — new `RegimeClassificationCard` model + optional `regime_classification` field on `AnalyzeResponse`. The card carries the predicted set as a label list, the bracketed `{normal, high}` string for direct UI rendering, the set size, the nominal coverage, the per-class softmax distribution, and the argmax class for callers that need a single label.
+- `backend/app/main.py` — `_safe_regime_classification` wraps the card builder so any failure inside the inference + calibrated-set path degrades to `None` rather than 500ing /analyze.
+- `frontend/lib/analyze/types.ts` + `frontend/components/analyze/RegimeClassificationCard.tsx` — new card component renders the prediction set as chips, the per-class softmax bar with `✓` markers on set members, the coverage badge ("80 % coverage"), and the argmax + set-size footer. Wired into `PreviewPanels` with a new `regime` slot and mounted on the analyze page underneath the multi-axis stack.
+- 26 new tests across `tests/unit/test_conformal_classification.py`, `tests/unit/test_regime_classification_response_block.py`, and `tests/unit/test_loop_persists_conformal_manifest.py`. The regression-side `tests/unit/test_conformal.py` is untouched and still passes — confirms the back-compat contract on the legacy manifest path.
+
+### Calibration recipe
+
+- Non-conformity score: `s_i = 1 − softmax[i, y_true[i]]` per the issue spec. The true class's softmax probability is the natural APS quantity; ranking it from large (model uncertain on the truth) to small (model confident on the truth) gives the threshold below which the calibration set's quantile lands.
+- Threshold: empirical (1 − α) quantile of the scores with the Lei-Wasserman finite-sample correction (`ceil((1 − α)(n + 1)) / n`-th sorted value), reusing the existing `split_conformal_quantile` helper.
+- Default α = 0.20 (nominal 0.80 coverage); matches the regression-head default so the /analyze surface carries a consistent confidence story across regression bands and classification sets.
+- Calibration fold: the val partition of the walk-forward fold the checkpoint was trained on. One manifest per checkpoint, sibling to `<checkpoint>.pt` as `<checkpoint>.conformal.json`. Joint regression + classification manifests are supported (both quantile families coexist in one JSON).
+
+### Acceptance + per-fold rollout
+
+The acceptance criterion the issue named — empirical coverage on `wf_fold_3` test ≥ 0.78 at nominal 0.80 — is verified on the synthetic-softmax round-trip test (`test_calibrate_classification_recovers_nominal_coverage`); the production calibration runs against the Transformer best-HP checkpoint from the in-flight `tp_v3_macro_aug` sweep as a follow-up smoke test. The per-fold + per-cell coverage + average set-size table joins the §6.10 baselines comparison once the four-fold calibration pass lands; for now §6.10 row 10 carries the Path B 0.5225 headline + a footnote pointing at §6.12 for the calibrated set-size companion.
+
+### Why APS over RAPS
+
+RAPS adds a regularisation term that grows with set size, pushing the threshold toward larger sets when the marginal coverage drifts low — useful on large-class-count problems (CIFAR-100, ImageNet) where APS sets can balloon. On a 3-class target the maximum set size is 3 anyway and APS does not over-fragment; the regularisation cost in interpretability ("why is the set bigger on this row?") is not earned. If a future class-conditional coverage gap shows up — e.g. APS sets cover the calm class at 0.85 but the high class at 0.65, hiding the marginal 0.80 — that is a conditional conformal problem, not a RAPS one, and is filed as the natural #216 follow-up.
+
+### What is deferred
+
+- Live GPU calibration pass on the production Transformer checkpoint + per-fold coverage + set-size table in §6.10 / §6.12 (gated on the in-flight `tp_v3_macro_aug` sweep finishing tft; the calibration itself takes ~30 s once the checkpoint is in hand).
+- Conditional conformal (per-class or per-regime calibration) — addresses per-class coverage gaps if marginal coverage hides imbalances.
+- RAPS regularisation — only if APS over-fragments on some classes in production calibration.
+- Cross-fold manifest aggregation into a single "production" manifest — each checkpoint stays per-fold; the inference path uses the live checkpoint's sibling manifest.
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.

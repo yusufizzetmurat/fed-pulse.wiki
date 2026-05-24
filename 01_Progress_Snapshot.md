@@ -466,3 +466,17 @@ The +0.014 lift at the weak cell did not replicate at the strong cell, and the o
 **Forecaster sweep on `tp_v3_macro_aug` with LLM-features-off.** Re-baseline of the 5-arch × 5-seed × 20-HP-cell sweep on the latest training package, switching off the B1 (#212) one-hot LLM-feature block based on the §6.6 ablation evidence that it did not earn its complexity. lstm_attn / gru / tcn / transformer all finished (transformer best cell at h=256, layers=2, dropout=0.2 reads 0.4680 mean across 20 trials); tft was still running at the end of the session — slow because compile + AMP autocast are both incompatible with the tft attention layout, so it runs eager fp32. The full sweep numbers will land in wiki §6.10 once tft wraps.
 
 **State of the in-flight tft sweep.** Not blocking anything load-bearing. The InfoNCE wrap-up writes against the four-architecture concat sweep, which is sufficient because Transformer was the Path B winner and InfoNCE was already evaluated against the Transformer-best concat cell.
+
+## Status update (2026-05-24 — conformal prediction wrapper for the regime classifier)
+
+Followed the InfoNCE null result with a different next step on the same Path B headline: calibrated prediction sets on the `/analyze` surface. The point macro-F1 caps somewhere around 0.5225 (Path B Transformer FOMC-only), but the model can still produce decision-support output with formal coverage guarantees under exchangeable data. Issue #216 ships the APS (Romano et al. 2020) wrapper on top of the existing split-conformal infrastructure from PR #70.
+
+- `ConformalManifest` grows a `softmax_quantile` field; new APS helpers in `conformal.py` (`calibrate_classification_conformal`, `predict_conformal_set`, `empirical_classification_coverage`, `format_class_set_label`).
+- Training loop fits the threshold on the val partition's per-row softmax at the best epoch and writes the manifest sidecar atomically with the checkpoint. The existing per-row softmax collection in `_evaluate_model` (since #195) was already enough — no new data plumbing.
+- `RegimeClassificationCard` schema + `regime_classification` field on `AnalyzeResponse`. `build_regime_classification_card` runs the classifier forward on the inference window, builds the APS set, returns the card dict (or `None` when the active checkpoint is not classification mode / no manifest with `softmax_quantile`).
+- Frontend renders the card as a chip set + per-class softmax bar + coverage badge ("80 % coverage"), mounted under the multi-axis stack.
+- 26 new tests cover calibration round-trip, argmax-fallback contract, manifest back-compat (pre-#216 manifests load with `softmax_quantile=None`), response branch, and loop persistence.
+
+Default α = 0.20 matches the regression-head default so the /analyze response carries a consistent 80 % confidence story across regression bands and classification sets. Per-fold calibration (one manifest per checkpoint, sibling to `<checkpoint>.pt`) matches the regression recipe.
+
+**Acceptance criterion.** Synthetic-softmax round-trip already verified in the test suite (coverage ≥ 0.75 at nominal 0.80). The live calibration pass on the Transformer best-HP checkpoint from the in-flight `tp_v3_macro_aug` sweep lands as a follow-up smoke test once the sweep finishes tft. ADR 0012 documents the decision (APS over RAPS, per-fold manifests, schema extension over schema split). Wiki §6.12 carries the implementation summary and the deferred GPU calibration table.

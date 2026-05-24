@@ -349,3 +349,38 @@ The cross-bank rows were originally tagged `sample_weight=0` to keep the supervi
 - `06_Deep_Learning_Roadmap.md` §6.11 — lambda-sweep table + the "why it did not help" + intraday-pivot framing
 - `data/artifacts/infonce_lambda_sweep/<pkg>/transformer/` — strong-HP run
 - `data/artifacts/infonce_lambda_sweep/<pkg>/transformer_h128/` — weak-HP run (snapshotted)
+
+## ADR 0012 — Conformal prediction wrapper for the regime classifier
+
+**Status.** Accepted (2026-05-24).
+
+**Context.** Macro-F1 on the 3-class vol-regime classifier caps around 0.40-0.50 (the §6.3 / R-19 SNR ceiling). Point prediction is bounded, but a calibrated prediction set — "the next 10 days will land in {normal, high} with 80 % coverage" — is decision-support output the model can produce with formal coverage guarantees under exchangeable data. The regression head already had split-conformal bands from PR #70 (`backend/app/evaluation/conformal.py`); the classification head was still surfacing uncalibrated max-softmax confidence on `/analyze`. Issue #216 wants the classification analog with the same per-fold calibration discipline.
+
+**Decision.** Extend the existing `ConformalManifest` with a `softmax_quantile: float | None` field; add APS-style (Romano et al. 2020) classification helpers (`calibrate_classification_conformal`, `predict_conformal_set`, `empirical_classification_coverage`, `format_class_set_label`) to `conformal.py`; wire calibration into the training loop after the best-epoch val eval (uses the per-row softmax + targets `_evaluate_model` already collects since #195); persist the manifest as a sidecar `<checkpoint_stem>.conformal.json` (same convention the regression bands use); ship a new `RegimeClassificationCard` on `AnalyzeResponse` + a frontend card component that renders the predicted set as chips with a coverage badge.
+
+**Why APS and not RAPS.** APS includes every class whose `1 − softmax[j]` clears the calibrated threshold; RAPS adds a regularisation term that penalises set size, useful on large-class problems (CIFAR-100, ImageNet) where APS sets can balloon. On a 3-class target the maximum set size is 3 anyway and APS does not over-fragment; the regularisation cost in interpretability ("why is the set bigger on this row?") is not earned. RAPS is filed as the natural #216 follow-up if a future class-conditional coverage gap shows up.
+
+**Why per-fold manifests (one per checkpoint), not a single cross-fold manifest.** Each checkpoint is trained on its own train partition and is the right thing to calibrate on its own val partition. A single cross-fold manifest would either pool val partitions from different walk-forward epochs (mixing data from different temporal regimes) or pick one fold's manifest as canonical (which fold?). The per-fold convention matches the regression-side recipe and keeps the calibration audit-traceable to the checkpoint that produced it.
+
+**Why schema extension, not split.** The existing `ConformalManifest` carries the regression head's residual quantiles. Adding `softmax_quantile` as an optional field means a future joint regression + classification checkpoint can carry both quantile families in one manifest. Pre-#216 manifests on disk load cleanly with `softmax_quantile=None`; regression-only manifests serialise without the key (the back-compat test pins this).
+
+**Alternatives considered.**
+
+- **Separate `ClassificationConformalManifest` class.** Rejected: doubles the I/O surface for no real win, and joint regression + classification checkpoints would need a tuple manifest anyway. Schema extension is the lighter touch.
+- **Calibration as a standalone script (out-of-loop).** Considered. In-loop is simpler (one job writes both the checkpoint and the manifest atomically), and re-calibration without retraining is a small follow-up if ever needed. Keeping the manifest atomic with the checkpoint avoids the "I have a checkpoint but no manifest" deployment trap.
+- **Uncalibrated max-softmax as the response confidence.** That's what shipped before; the issue body explicitly cites this as the gap to close. Max-softmax is overconfident on out-of-distribution rows and carries no formal coverage guarantee.
+- **Surfacing set + confidence on the existing `sentiment` block.** Rejected: `sentiment` is the FOMC text sentiment classifier (NLP-side), not the vol-regime classifier. Mixing the two surfaces on one card is confusing.
+
+**Result.** `/analyze.regime_classification` carries the new `RegimeClassificationCard` when the active checkpoint is classification mode AND the sibling manifest has a `softmax_quantile`. Regression-only checkpoints leave the field at `None` and the legacy gaussian-z bands on the close/vol series stay the only confidence surface. The frontend renders the card as a set of chips + per-class softmax bar + coverage badge; the in-progress GPU calibration run will land the per-fold coverage + set-size table in §6.10 / §6.12 once the in-flight `tp_v3_macro_aug` sweep finishes tft.
+
+### References
+
+- Issue #216 (Conformal prediction wrapper for the regime classifier)
+- PR #70 (split-conformal for the regression head — the precursor)
+- `backend/app/evaluation/conformal.py` — schema + classification helpers
+- `backend/app/training/loop.py:_maybe_write_classification_conformal_manifest` — calibration insertion site
+- `backend/app/services/forecaster.py:build_regime_classification_card` — inference + set construction
+- `backend/app/schemas.py` — `RegimeClassificationCard`
+- `frontend/components/analyze/RegimeClassificationCard.tsx` — UI surface
+- `06_Deep_Learning_Roadmap.md` §6.12 — what landed + per-fold rollout
+- Romano, Y., Sesia, M., Candès, E. (2020). "Classification with Valid and Adaptive Coverage."
