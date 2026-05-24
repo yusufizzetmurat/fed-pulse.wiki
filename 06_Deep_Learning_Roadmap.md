@@ -2081,6 +2081,38 @@ The 1.000 val accuracies on stance / certainty / topic are partly an artefact of
 - Joint training through the time-series forecaster's `MultiTaskLoss` plumbing (#273) — that work threads per-axis targets through `_build_partition_tensors` so the time-series model also emits multi-axis predictions; this section covers the text-only classifier only.
 - A held-out test slice with bootstrap CIs per axis — the current first-run table uses a single 85/15 train/val split. Walk-forward folds would give a more defensible per-axis macro-F1 once the label coverage gaps are closed.
 
+## 6.10 Consolidated baselines vs SOTA comparison (2026-05-24)
+
+The vol-regime classifier numbers in §6.3 (pre-correction) and §6.7 (post-correction Path B) live in separate experiment chunks. This section pulls every baseline that exists today into one table so the thesis can cite a single "baselines → SOTA" comparison. Cells split by the **walk-forward embargo correction** that landed in PR #245 — pre-correction numbers are biased upward by ~9-of-10-bar target-window overlap between train and val/test, and stay in place only as historical record.
+
+Three-class vol-regime task, target = `forward_realized_vol_10d` binned by per-fold quantiles; macro-F1 pooled across all walk-forward folds with block-bootstrap CI (block_size=20, n_resamples=1000).
+
+| # | Baseline | Modalities | Pre-correction macro-F1 (biased) | Post-correction macro-F1 | Source |
+| -: | --- | --- | ---: | ---: | --- |
+| 0 | Most-frequent class | none | ~0.166 | ~0.166 | analytical (balanced quantile bins → single-class predictor gets F1=0.5 on majority, 0 elsewhere) |
+| 1 | Stratified random | none | ~0.333 | ~0.333 | analytical (3-class chance under balanced quantiles) |
+| 2 | GARCH(1,1) | market returns only | 0.226 [0.182, 0.272] | _pending re-run on tp_v3_macro_aug_ | `data/artifacts/garch_baseline/<pkg>/garch_pooled_test_macro_f1.json` (#246) |
+| 3 | Tier 1 — market-only LSTM | market | 0.159 ± 0.111 | _pending_ | `regime_baseline_tiers/<pkg>/tier1_market_only/` |
+| 4 | Tier 0 — text-only FinBERT-FedAdjacent | text | 0.413 (best fold) | _pending_ | `…/tier0_text_only/` (#247) |
+| 5 | Tier 2 — market + rich features | market+rich | 0.269 ± 0.077 | _pending_ | `…/tier2_market_rich/` |
+| 6 | Tier 3 — market + rich + NLP | market+rich+text | 0.260 ± 0.075 | _pending_ | `…/tier3_market_rich_nlp/` |
+| 7 | Tier 4 — market + rich + NLP + LLM-features | market+rich+text+LLM | 0.434 (best fold) | _pending_ | `…/tier4_market_rich_nlp_llm/` |
+| 8 | **Path B Transformer (canonical, ensemble)** | market+rich+text | — | **0.4876 [0.461, 0.512]** (4-arch mean_logit ensemble) | §6.7 — `regime_arch_sweep/<pkg>/` |
+| 9 | **Path B Transformer (canonical, single-arch)** | market+rich+text | — | **0.5225 [0.493, 0.552]** (Transformer on FOMC-only test pool) | §6.7 — `apples-to-apples FOMC-only re-pool` |
+
+The Path B headline at row 9 is the current SOTA: the macro-event-augmented Transformer single-arch on the FOMC-only test slice, which is the only baseline above the project's exit criterion (macro-F1 ≥ 0.50). Rows 0-1 mark the floor; rows 2-7 cover the classical + tiered comparisons the thesis cites; rows 8-9 are the current best.
+
+The blank "post-correction" cells for rows 2-7 will be filled by a small re-run pass: GARCH + per-tier on `tp_v3_macro_aug_2026_05_23_…` with the 20-day embargo applied. This is queued behind the in-flight `regime_arch_sweep` (LLM-features-off variant); when both land, the table updates to a fully apples-to-apples post-correction comparison.
+
+### Why each baseline matters for the thesis
+
+- **Most-frequent + Stratified random.** Define the absolute floor. A model below the stratified row (~0.33) is doing worse than coin-flipping in class-proportional mode.
+- **GARCH(1,1).** Forty-year-old statistical baseline. If a deep-learning model can't beat GARCH, the deep stack is not earning its complexity. (Path B clears it by ~0.30 macro-F1 absolute.)
+- **Tier 1 (market only).** Tests the predictive power of price + volume + macro features under the same recurrent architecture, without any FOMC text. The Tier 2 / Tier 3 / Tier 4 lifts measure incremental signal from the four feature families (credibility / linguistic / MP-surprise / multi-axis) and the pooled FinBERT embeddings.
+- **Tier 0 (text only).** The mirror experiment to Tier 1 — text without market history. Shows the standalone signal in the FOMC corpus.
+- **Tier 4 (full late-fusion).** The current canonical multi-modal architecture; SOTA before Path B's macro-event augmentation lifted the headline by another ~+0.09.
+- **Path B Transformer.** The current canonical headline. Any proposed upgrade (InfoNCE + gated fusion, in flight; see §6.11) must clear this row by a meaningful margin (target +0.01 macro-F1 with overlapping CIs caveated).
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
