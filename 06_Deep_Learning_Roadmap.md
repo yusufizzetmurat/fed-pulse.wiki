@@ -2004,6 +2004,18 @@ The intraday-pivot work stays as recorded future scope but is not on the critica
 - Round 6 (intraday) — gated, not triggered, documented as future work.
 - The §6.6 § 1.x architecture-specific subsections describe the per-lever roadmap from §6.6 itself; their numbers carry the pre-correction bias and stay in place as historical record. The current canonical headline is the table immediately above.
 
+### Target convention correction (2026-05-24)
+
+A target-math audit on 2026-05-24 surfaced an off-by-one in the 10-day forward realised-vol window. `_forward_realized_vol` (and the sibling `_volatility_shift`) sliced ``close[t-1 .. t+window-1]``, which made the first return ``log(close[t]/close[t-1])`` — the announcement-day close-to-close move. `close[t]` is also a model **input feature** (`FeatureVector.market_close` at the as-of bar), so the target's first return was mechanically derivable from one of the input features. A small but real leak path.
+
+The fix replaces the slice with the strict-forward window ``close[t .. t+window]`` so the returns produced are exactly ``log(close[t+1]/close[t])`` through ``log(close[t+window]/close[t+window-1])`` — RV_{t+1:t+window} in textbook notation. ``close[t]`` participates only as the denominator of the first return, never as a numerator, so the announcement-day return no longer enters the target. The same fix lands on `_volatility_shift`'s post-window for consistency (the pre-window was already strict-pre).
+
+**Status of the 0.5225 headline above.** It was computed under the deprecated convention. The new convention produces a different (not necessarily lower) headline that has to be re-measured under the same protocol. The 0.5225 number stays here as the historical record of the deprecated-target Transformer-FOMC-only run; the new canonical number lands in a follow-up subsection once the Transformer best-HP cell re-runs on the corrected training package (`tp_v3_macro_aug_2026_05_24_fwd_strict_v1.0`). The §6.10 baselines table inherits the same caveat — every "post-correction" cell carries the deprecated target. Re-running the per-tier comparison under the new target is part of the same follow-up.
+
+**Why this is worth absorbing the re-baseline cost.** The thesis claim is "the model predicts forward vol regime." If the target window includes the announcement-day return that overlaps a known input feature, a reviewer can point at any lift above GARCH and ask whether the model is forecasting or recovering its own input. The strict-forward target makes the contract unambiguous. The methodology cost of *not* fixing this is higher than the schedule cost of re-running the canonical cell.
+
+ADR 0014 captures the design decisions behind the convention switch; the audit findings and the fix landed together in the same PR.
+
 ## 6.8 Multi-task head + per-axis output surface (2026-05-24)
 
 Path B closed with stance macro-F1 above the 0.50 line. The remaining visible gap was on the `/analyze` response: the stance card carried a real prediction but the other three axis cards (factor, certainty, topic) rendered placeholders because no model emitted them. Issue #78 ships the multi-task head and the per-axis API surface that the cards consume.

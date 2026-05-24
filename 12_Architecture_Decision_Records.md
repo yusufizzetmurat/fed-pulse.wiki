@@ -418,3 +418,33 @@ The cross-bank rows were originally tagged `sample_weight=0` to keep the supervi
 - `06_Deep_Learning_Roadmap.md` §6.13 — what landed + axis-choice rationale
 - Caruana, R. (1997). "Multitask Learning."
 - Liu, X., He, P., Chen, W., Gao, J. (2019). "Multi-Task Deep Neural Networks for Natural Language Understanding."
+
+## ADR 0014 — Strict-forward 10-day realised-vol target
+
+**Status.** Accepted (2026-05-24).
+
+**Context.** A target-math audit on 2026-05-24 found that `_forward_realized_vol` (the canonical Phase 9 V2 classification target, #195) was computing log returns over the slice ``close[t-1 .. t+window-1]`` rather than the strict-forward slice ``close[t .. t+window]``. Mechanically, this folded ``log(close[t]/close[t-1])`` — the announcement-day close-to-close move — into the target as the first of its 10 returns. ``close[t]`` is also a model **input feature** (`FeatureVector.market_close` at the as-of bar), so the target's first return was mechanically derivable from the input feature set. The leak is small (the target is the std across 10 returns, so day-``t``'s contribution is one of ten terms), but the contract is impure. Path B's canonical 0.5225 headline (§6.7), the §6.10 baselines table, and every "post-correction" number on classification mode were produced under this convention. The sibling helper `_volatility_shift` had the same off-by-one on its post-window; that helper is used to build the regression-mode event-day target via `_append_event_day_target`, not as a direct model input, so the leak path is different but the convention drift is the same.
+
+**Decision.** Replace both post-event slices with the strict-forward window ``close[t .. t+window]`` so the returns produced are exactly ``log(close[t+1]/close[t])`` through ``log(close[t+window]/close[t+window-1])`` — RV_{t+1:t+window} in textbook notation. ``close[t]`` participates only as the denominator of the first return, never as a numerator. The boundary guard tightens from ``on_or_after + window > len(series)`` to ``on_or_after + window >= len(series)`` so the strict-forward slice always has ``window + 1`` valid closes. The pre-window in `_volatility_shift` was already strict-pre (``close[t-window-1 .. t-1]``); no change required there.
+
+**Why fix it now, before more training.** The thesis claim is "the model forecasts forward vol regime from FOMC text + market history." If the target window includes a return that overlaps with an input feature, a reviewer can challenge any lift above GARCH as the model recovering its own input. The strict-forward target removes that challenge. The methodology cost of *not* fixing this is higher than the cost of one canonical re-run; the issue surfaces under standard code review and there is no defensible reason to ship results under the deprecated convention once the gap is known.
+
+**Why not keep the deprecated convention and just exclude ``close[t]`` from the feature set.** Equivalent in correctness, more disruptive in practice. ``market_close`` at the as-of bar is the natural anchor for every market-side feature (close-relative volume, close-relative return-since-event, etc.) and for the rich-feature scaling step; removing it propagates through more than a dozen feature transforms and the rich-feature scaler fit. The target side is the single point of repair.
+
+**Why this is a feature/protocol change, not a code refactor.** Per `docs/benchmark-policy.md`, target-definition changes require a `training_package_id` bump and re-emission of `events.parquet`. The new package gets the suffix `…_fwd_strict_v1.0`. The deprecated package stays on disk to reproduce the historical 0.5225 number on demand; new training runs all point at the strict-forward package.
+
+**Alternatives considered.**
+
+- **Event-study CAR convention (day-``t`` close-to-close is part of the reaction window, intentionally).** Defensible in pure event-study framings, where the input side ends at ``close[t-1]`` and the target measures the announcement's impact. Fed-pulse is built as a forecaster, not an event study — the input side carries ``close[t]`` and downstream features derived from it. Under that input convention, the event-study target convention is the wrong fit.
+- **Surface the day-``t`` return as a derived input feature and add it to the model.** Considered. The model would then have explicit access to the announcement-day return as a feature; the target window would still need to be strict-forward to avoid the same leakage on the *other* return now in the feature set (the ``close[t-1]``-relative return). Adds feature-set complexity without changing the target-side fix.
+- **Annotate the deprecated convention in the docstring + keep it.** Rejected. The audit motivation was not documentation drift; it was a structural overlap that a reviewer can point at as look-ahead. Annotation doesn't address the structural concern.
+
+**Result.** `backend/app/data/event_dataset_builder.py:_forward_realized_vol` + `_volatility_shift` use the strict-forward window. Five new tests in `tests/unit/test_forward_realized_vol_strict_forward.py` pin the convention so a future refactor cannot regress silently. A new training package (`tp_v3_macro_aug_2026_05_24_fwd_strict_v1.0`) ships from the corrected pipeline; the Transformer best-HP cell and the §6.10 per-tier baselines re-run against it. Path B's 0.5225 stays on the wiki under §6.7 with an explicit "deprecated target convention" caveat as historical record; the new canonical headline lands once the Transformer re-run finishes (gated on the in-flight `tp_v3_macro_aug_2026_05_23_…` arch sweep completing — the deprecated-target sweep already in flight is allowed to finish so the per-arch row in §6.10 records both conventions).
+
+### References
+
+- `backend/app/data/event_dataset_builder.py:_forward_realized_vol` — strict-forward target builder
+- `backend/app/data/event_dataset_builder.py:_volatility_shift` — strict-forward post-window
+- `tests/unit/test_forward_realized_vol_strict_forward.py` — convention regression tests
+- `06_Deep_Learning_Roadmap.md` §6.7 (Target convention correction subsection) — what the change means for the headline
+- `docs/benchmark-policy.md` — version-bump policy on target-definition changes
