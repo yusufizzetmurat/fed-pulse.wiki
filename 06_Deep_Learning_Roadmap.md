@@ -2044,6 +2044,42 @@ The wiki keeps both readings explicit until §6.10 finishes the apples-to-apples
 - Report: `data/artifacts/strict_forward_rebaseline/tp_v3_macro_aug_2026_05_25_fwd_strict_…/transformer/forecaster_sweep_results.json`
 - Log: `/tmp/fed-pulse/strict_forward_rebaseline/20260524T212404Z/transformer_canonical.log`
 
+### Multi-task joint training on strict-forward (2026-05-25) — null result
+
+First end-to-end pass of the #273 wiring (PR #282) against the strict-forward package. Same Transformer best-HP cell, same 5×4 protocol, `multi_task_loss=True` with default lambdas (λ_stance=1.0, λ_factor=λ_certainty=λ_topic=0.3). Auxiliary heads (factor / certainty / topic) on the same shared backbone as the primary vol-regime head; supervision drawn from the multi-axis target tensors materialised on the train partition via `_build_partition_multi_task_tensors`.
+
+| Variant | Macro-F1 (5 seeds × 4 folds, n=20) | 95% CI | Std |
+| --- | ---: | --- | ---: |
+| Stance-only baseline | 0.4308 | [0.419, 0.443] | 0.037 |
+| **Multi-task (λ_aux = 0.3 each)** | **0.4371** | [0.421, 0.459] | 0.064 |
+| Δ | **+0.0063** | overlapping | +0.027 (worse) |
+
+Per-fold:
+
+| Fold | Baseline | Multi-task | Δ |
+| --- | ---: | ---: | ---: |
+| wf_fold_1 | 0.4135 | 0.3572 | −0.057 |
+| wf_fold_2 | 0.4420 | 0.4872 | +0.045 |
+| wf_fold_3 | 0.4153 | 0.4406 | +0.025 |
+| wf_fold_4 | 0.4524 | 0.4636 | +0.011 |
+
+**Reading.** The point estimate moved up 1.5 %, but the CIs overlap heavily and per-fold variance grew by ~70 % (std 0.037 → 0.064). 3 of 4 folds gained, but wf_fold_1 dropped 0.057 — enough on its own to kill the headline. The auxiliary heads are pulling the backbone in inconsistent directions across folds at the default lambda balance.
+
+**Hypothesis.** wf_fold_1's earliest-period train partition has a different distribution of factor / certainty / topic labels than the later folds, so the auxiliary gradient signal there points away from the vol-regime axis. The other three folds, drawing from later periods with richer cross-bank annotation density, get a slightly cleaner regularisation effect.
+
+**Follow-ups that could rescue the multi-task path** (filed but not yet run):
+
+- **Lambda sweep** — λ_aux ∈ {0.1, 0.2, 0.5} per axis; zero-out one axis at a time to isolate which one hurts wf_fold_1.
+- **Two-stage training** — 20 epochs stance-only warm-up, then 20 epochs with the auxiliary heads unfrozen.
+- **Per-fold auxiliary weighting** — fit the λs on a held-out val slice rather than fixing globally.
+
+**For now**, the canonical strict-forward headline stays the stance-only **0.4308**. The multi-task wiring (#273 / PR #282) is the foundation that makes those follow-ups cheap to run when the GPU is free; the current default-lambda result lands as a documented null.
+
+**Raw artefacts.**
+
+- Report: `data/artifacts/multi_task_joint_train/tp_v3_macro_aug_2026_05_25_fwd_strict_…/transformer/forecaster_sweep_results.json`
+- Log: `/tmp/fed-pulse/multi_task_joint_train/20260524T220300Z/transformer_mtl.log`
+
 ## 6.8 Multi-task head + per-axis output surface (2026-05-24)
 
 Path B closed with stance macro-F1 above the 0.50 line. The remaining visible gap was on the `/analyze` response: the stance card carried a real prediction but the other three axis cards (factor, certainty, topic) rendered placeholders because no model emitted them. Issue #78 ships the multi-task head and the per-axis API surface that the cards consume.
