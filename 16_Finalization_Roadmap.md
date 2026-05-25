@@ -39,11 +39,13 @@ Multi-axis text classifier. Per-statement labels for stance, factor, certainty, 
 
 Three side-by-side forecasts on a shared encoder:
 
-- Regime classification at 10 days (existing head)
-- 2y Treasury yield change at 5 days (new head)
-- Terminal-rate change at 5 days (new head)
+- Regime classification at 10 days (existing head, dual-head regression retrofit via #304)
+- 2y Treasury yield change at 5 days (new head, regression-primary)
+- Terminal-rate change at 5 days (new head, regression-primary)
 
 The 2y and terminal rate heads are added because the rates complex carries a higher SNR for FOMC-driven movement than equity vol: the text communicates expected policy path and the front of the curve prices it directly. The mechanism is one step shorter, the data is freely available from FRED + CME, and the existing multi-task plumbing accommodates them without architectural changes.
+
+**Output methodology.** For the new rates heads, regression is the primary target (bps change, the natural finance unit); an auxiliary 3-class label (easing / neutral / tightening) is computed alongside as an optional product-surface output. For the existing vol-regime head, #304 retrofits a parallel regression head on `log(RV)` so the same model produces both a calibrated bin label and a continuous estimate. The shift away from classification-only is deliberate: 3-bin quantile classification on a continuous target ignores ordering, wastes intra-bin gradient, and drifts the bin edges across folds. The dual-head formulation keeps the productized output (conformal sets, calm / normal / high badge) while giving the encoder a richer learning signal and a defensible apples-to-apples comparison between classification-only, regression-only, and dual-head configurations.
 
 ### Panel 3 — Historical analog retrieval (new)
 
@@ -68,6 +70,7 @@ flowchart LR
     B1[#291 Rates data foundations]:::todo
     C1[#292 Multi-target heads + conformal]:::todo
     C2[#293 Market reaction panel]:::todo
+    C3[#304 Dual-head retrofit on vol-regime]:::todo
     D1[#294 Retrieval encoder + API]:::todo
     D2[#295 Retrieval panel]:::todo
     E1[#296 Trajectory model + panel]:::todo
@@ -77,6 +80,7 @@ flowchart LR
     F3[#298 Demo + report figures]:::todo
 
     B1 --> C1 --> C2
+    C3 --> F3
     A0 --> D1 --> D2
     A0 --> E1
     C1 --> F1
@@ -102,9 +106,10 @@ The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pul
 
 | # | Title | Scope | Depends on |
 |---|---|---|---|
-| [#291](https://github.com/yusufizzetmurat/fed-pulse/issues/291) | Rates-complex data foundations (2y / 5y Treasury + terminal rate) | FRED ingestion, strict-forward targets, MAE/dir-acc metrics, bootstrap CI | — |
-| [#292](https://github.com/yusufizzetmurat/fed-pulse/issues/292) | Multi-target heads on shared encoder (regime + rates) | Mount rates heads, extend conformal schema, per-head calibration | #291 |
+| [#291](https://github.com/yusufizzetmurat/fed-pulse/issues/291) | Rates-complex data foundations (2y / 5y Treasury + terminal rate) | FRED ingestion, strict-forward targets in raw bps, optional auxiliary 3-class labels, MAE / R² / dir-acc metrics with bootstrap CI | — |
+| [#292](https://github.com/yusufizzetmurat/fed-pulse/issues/292) | Multi-target heads on shared encoder (regime + rates, regression-primary) | Mount rates heads as regression by default, optional classification surface, extend conformal schema for both head shapes | #291 |
 | [#293](https://github.com/yusufizzetmurat/fed-pulse/issues/293) | Market reaction panel — response surface + frontend | `RatesReactionCard` schema, `MarketReactionPanel` React component | #292 |
+| [#304](https://github.com/yusufizzetmurat/fed-pulse/issues/304) | Dual-head output methodology — regression + classification on shared target | Retrofit regression head on `log(RV)` alongside existing classifier; three-way comparison (classification-only / regression-only / dual-head); methodological note for the report | none (lands compatibly with #292) |
 | [#294](https://github.com/yusufizzetmurat/fed-pulse/issues/294) | Historical analog retrieval — encoder fine-tune + /analyze/analogs | Sentence-transformer fine-tune, contrastive objective, retrieval endpoint | cross-bank encoder |
 | [#295](https://github.com/yusufizzetmurat/fed-pulse/issues/295) | Historical analog panel (frontend) | `HistoricalAnalogPanel`, top-3 analog cards, "what happened next" mini-charts | #294 |
 | [#296](https://github.com/yusufizzetmurat/fed-pulse/issues/296) | Hawkish / dovish trajectory model + panel | Sequence model over meetings, `/analyze/trajectory`, `TrajectoryPanel` | cross-bank encoder |
@@ -120,6 +125,7 @@ The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pul
 One PR per child issue is the default. Per the bigger-PR preference established earlier in the project:
 
 - **#292 + #293** can land as one PR — multi-target heads plus their panel. Expected size ~2.5 kLoC.
+- **#304** stays standalone or bundles with #292 if both land in the same window. Standalone size ~0.8 kLoC; bundled with #292 it bumps the multi-target PR to ~3 kLoC.
 - **#294 + #295** can land as one PR — retrieval encoder plus its panel. Expected size ~2.3 kLoC.
 - **#296** is already a single bundle (model + panel). Expected size ~2.0 kLoC.
 - **#297** stays standalone — touches every head, deserves its own review surface. Expected size ~1.2 kLoC.
@@ -178,7 +184,8 @@ Tracked under [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302). T
 Tracked in `09_Risk_Register.md` once the new heads land. Known risks at the time of writing:
 
 - **Cross-bank encoder transfer might disappoint.** If MLM-pretrained encoder on BIS speeches does not lift downstream FOMC retrieval or per-axis classifier metrics, the retrieval panel falls back to FinBERT-FedAdjacent and the encoder story shifts to "tested but did not transfer cleanly". This is reported honestly either way.
-- **Rates targets might not show the expected SNR advantage.** The hypothesis is that 2y and terminal-rate heads beat the vol-regime head in macro-F1 by a meaningful margin. If they don't, the multi-target panel still ships but the headline finding becomes "rates complex is comparable, not better".
+- **Rates targets might not show the expected SNR advantage.** The hypothesis is that 2y and terminal-rate regression heads beat the vol-regime classifier in directional accuracy and R² by a meaningful margin. If they don't, the multi-target panel still ships but the headline finding becomes "rates complex is comparable, not better".
+- **Dual-head retrofit might show no lift over classification-only.** #304 is set up so that even a null result is a publishable methodological finding: three configurations evaluated on the same fold protocol, the comparison is the artefact. If regression beats classification, that's a reason to revisit how vol-regime literature reports results; if the dual head matches but does not exceed classification-only, the result still validates the existing baseline.
 - **Trajectory model SNR is uncertain.** Predicting next-meeting stance from prior meetings has no published baseline on this corpus. If the directional-accuracy improvement over a naive baseline is below the ≥ 5 pp acceptance threshold, the panel ships with an honest "no lift" badge.
 - **Deployability cold-start latency on free PaaS.** Free Fly.io / Railway / Render tiers spin down on idle, giving 10-30 s cold starts. Acceptable for a defense demo if warmed before the run; documented in the deploy guide.
 - **HF Hub artefact size.** The cross-bank pretrained encoder + multi-head checkpoint + embedding caches together push ~3-4 GB. Within HF Hub limits but worth pinning the LFS quota.
