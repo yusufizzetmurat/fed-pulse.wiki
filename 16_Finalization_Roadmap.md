@@ -47,6 +47,14 @@ The 2y and terminal rate heads are added because the rates complex carries a hig
 
 **Output methodology.** For the new rates heads, regression is the primary target (bps change, the natural finance unit); an auxiliary 3-class label (easing / neutral / tightening) is computed alongside as an optional product-surface output. For the existing vol-regime head, #304 retrofits a parallel regression head on `log(RV)` so the same model produces both a calibrated bin label and a continuous estimate. The shift away from classification-only is deliberate: 3-bin quantile classification on a continuous target ignores ordering, wastes intra-bin gradient, and drifts the bin edges across folds. The dual-head formulation keeps the productized output (conformal sets, calm / normal / high badge) while giving the encoder a richer learning signal and a defensible apples-to-apples comparison between classification-only, regression-only, and dual-head configurations.
 
+**SNR-lifting methodology.** Three issues sit alongside the panel work and push past the empirical noise floor without changing the encoder or the architecture:
+
+- **#305 Surprise decomposition.** The Kuttner / Gürkaynak-Sack-Swanson construction: actual rate change = expected (priced before the meeting) + surprise. Subtracting the expected component leaves a target whose variance is dominated by what the text added. The hypothesis is that text-only models fit the surprise target meaningfully better than the raw level target, because the surprise target removes noise the text cannot predict.
+- **#306 Retrieval-augmented forecasting.** The retrieval encoder built for Panel 3 earns double duty as a model component: the top-k analog statements' realized post-event reactions become input features on the forecaster head. Retrieval-augmented prediction lifts SNR by injecting an empirical prior from analog events.
+- **#307 Macro-regime conditioning.** The FOMC-text → market mapping is regime-dependent — "patient" is dovish in 2014 and neutral in 2022. Adding macro-regime indicators (rate level, VIX percentile, recession dummy, curve slope) as gate features directly addresses the "same text, different meaning" failure mode and is expected to narrow cross-fold variance even when it doesn't move the mean.
+
+Pre-meeting expectation features (futures-implied next-move probability, 5d trailing yield trajectory, VIX term-structure slope, etc.) are folded into #291 as the supply-side prerequisite for #305 and as conditioning inputs that the encoder can consume regardless of which heads are mounted.
+
 ### Panel 3 — Historical analog retrieval (new)
 
 A sentence-transformer fine-tuned on the FOMC corpus, starting from the cross-bank pretrained encoder. Indexes every historical FOMC statement. New `/analyze/analogs` endpoint returning top-k similar past statements with the regime that followed each. Answers the natural Fed-watcher question "when did the Fed last sound like this?".
@@ -67,12 +75,15 @@ flowchart LR
 
     A0[Cross-bank pretraining<br/>parallel session]:::now
 
-    B1[#291 Rates data foundations]:::todo
+    B1[#291 Rates data + pre-meeting features]:::todo
     C1[#292 Multi-target heads + conformal]:::todo
     C2[#293 Market reaction panel]:::todo
     C3[#304 Dual-head retrofit on vol-regime]:::todo
+    C4[#305 Surprise decomposition]:::todo
+    C5[#307 Macro-regime conditioning]:::todo
     D1[#294 Retrieval encoder + API]:::todo
     D2[#295 Retrieval panel]:::todo
+    D3[#306 Retrieval-augmented features]:::todo
     E1[#296 Trajectory model + panel]:::todo
     F1[#297 XAI attribution]:::todo
     F2[#201 Design system polish]:::todo
@@ -80,8 +91,11 @@ flowchart LR
     F3[#298 Demo + report figures]:::todo
 
     B1 --> C1 --> C2
+    B1 --> C4 --> F3
+    C1 --> C5 --> F3
     C3 --> F3
     A0 --> D1 --> D2
+    D1 --> D3 --> F3
     A0 --> E1
     C1 --> F1
     D1 --> F1
@@ -106,12 +120,15 @@ The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pul
 
 | # | Title | Scope | Depends on |
 |---|---|---|---|
-| [#291](https://github.com/yusufizzetmurat/fed-pulse/issues/291) | Rates-complex data foundations (2y / 5y Treasury + terminal rate) | FRED ingestion, strict-forward targets in raw bps, optional auxiliary 3-class labels, MAE / R² / dir-acc metrics with bootstrap CI | — |
+| [#291](https://github.com/yusufizzetmurat/fed-pulse/issues/291) | Rates-complex data foundations (2y / 5y Treasury + terminal rate) + pre-meeting expectation features | FRED ingestion, strict-forward targets in raw bps, optional auxiliary 3-class labels, MAE / R² / dir-acc metrics with bootstrap CI, pre-meeting expectation columns on every FeatureVector | — |
 | [#292](https://github.com/yusufizzetmurat/fed-pulse/issues/292) | Multi-target heads on shared encoder (regime + rates, regression-primary) | Mount rates heads as regression by default, optional classification surface, extend conformal schema for both head shapes | #291 |
 | [#293](https://github.com/yusufizzetmurat/fed-pulse/issues/293) | Market reaction panel — response surface + frontend | `RatesReactionCard` schema, `MarketReactionPanel` React component | #292 |
 | [#304](https://github.com/yusufizzetmurat/fed-pulse/issues/304) | Dual-head output methodology — regression + classification on shared target | Retrofit regression head on `log(RV)` alongside existing classifier; three-way comparison (classification-only / regression-only / dual-head); methodological note for the report | none (lands compatibly with #292) |
+| [#305](https://github.com/yusufizzetmurat/fed-pulse/issues/305) | Surprise decomposition — predict the FOMC-attributable component of the rates move | Kuttner / GSS construction; surprise heads alongside level heads; three-way comparison of raw level / quantile classification / surprise regression | #291 (pre-meeting features), #292 |
+| [#307](https://github.com/yusufizzetmurat/fed-pulse/issues/307) | Macro-regime conditioning — gating features for regime-dependent text→market mapping | Macro-regime indicator columns (rate level, VIX percentile, recession dummy, curve slope, time since last move) on FeatureVector; with-vs-without ablation | #291, #292 |
 | [#294](https://github.com/yusufizzetmurat/fed-pulse/issues/294) | Historical analog retrieval — encoder fine-tune + /analyze/analogs | Sentence-transformer fine-tune, contrastive objective, retrieval endpoint | cross-bank encoder |
 | [#295](https://github.com/yusufizzetmurat/fed-pulse/issues/295) | Historical analog panel (frontend) | `HistoricalAnalogPanel`, top-3 analog cards, "what happened next" mini-charts | #294 |
+| [#306](https://github.com/yusufizzetmurat/fed-pulse/issues/306) | Retrieval-augmented forecasting — top-k analog reactions as input features | Index top-k analog reactions per FeatureVector with strict-forward time discipline; ablation showing the lift; retrieval system earns double duty as UI + model component | #294, #292 |
 | [#296](https://github.com/yusufizzetmurat/fed-pulse/issues/296) | Hawkish / dovish trajectory model + panel | Sequence model over meetings, `/analyze/trajectory`, `TrajectoryPanel` | cross-bank encoder |
 | [#297](https://github.com/yusufizzetmurat/fed-pulse/issues/297) | XAI attribution layer across panels (integrated gradients) | Per-head attribution helper, response schema extension, frontend overlay | any head from #292 / #294 / #296 |
 | [#201](https://github.com/yusufizzetmurat/fed-pulse/issues/201) | Design-system unification and product polish | Tokens, navigation, calendar, asset selector, history view, a11y pass | panels exist |
@@ -126,14 +143,15 @@ One PR per child issue is the default. Per the bigger-PR preference established 
 
 - **#292 + #293** can land as one PR — multi-target heads plus their panel. Expected size ~2.5 kLoC.
 - **#304** stays standalone or bundles with #292 if both land in the same window. Standalone size ~0.8 kLoC; bundled with #292 it bumps the multi-target PR to ~3 kLoC.
-- **#294 + #295** can land as one PR — retrieval encoder plus its panel. Expected size ~2.3 kLoC.
+- **#305 + #307** bundle as one "SNR-lifting methodology" PR (~1.8 kLoC). Both share the multi-target plumbing extension and the §16 comparison-table update, so reviewing them together avoids reworking the same code path twice.
+- **#294 + #295 + #306** can bundle as one "retrieval and its features" PR (~2.8 kLoC) since the retrieval index is the dependency for both the panel and the feature columns. Alternatively split if review surface exceeds 3 kLoC.
 - **#296** is already a single bundle (model + panel). Expected size ~2.0 kLoC.
 - **#297** stays standalone — touches every head, deserves its own review surface. Expected size ~1.2 kLoC.
 - **#201** may split into a tokens-and-shell PR plus a per-panel polish PR if it gets too wide.
 - **#302** typically splits into two PRs — Stages 1+4 (Hub push + container + cloud deploy) as the critical-path PR, Stages 2+3+5 (training packages + caches + reproducibility script) as a follow-up. Each ~1-1.5 kLoC.
 - **#298** stays standalone and closes last.
 
-That gives roughly 7-8 PRs total for the remaining roadmap, each comfortably in the 1.5-3 kLoC review-friendly range.
+That gives roughly 8-9 PRs total for the remaining roadmap, each comfortably in the 1.5-3 kLoC review-friendly range. The three SNR-lifting issues (#305, #306, #307) account for one extra PR each over the previous count and slot naturally into the existing wave bundles.
 
 ---
 
@@ -189,6 +207,8 @@ Tracked in `09_Risk_Register.md` once the new heads land. Known risks at the tim
 - **Trajectory model SNR is uncertain.** Predicting next-meeting stance from prior meetings has no published baseline on this corpus. If the directional-accuracy improvement over a naive baseline is below the ≥ 5 pp acceptance threshold, the panel ships with an honest "no lift" badge.
 - **Deployability cold-start latency on free PaaS.** Free Fly.io / Railway / Render tiers spin down on idle, giving 10-30 s cold starts. Acceptable for a defense demo if warmed before the run; documented in the deploy guide.
 - **HF Hub artefact size.** The cross-bank pretrained encoder + multi-head checkpoint + embedding caches together push ~3-4 GB. Within HF Hub limits but worth pinning the LFS quota.
+- **Scope risk on the SNR-lifting lane.** Adding #305 (surprise decomposition), #306 (retrieval-augmented features), and #307 (regime conditioning) to the pre-submission roadmap is aggressive given the 2026-06-05 anchor. The trade-off is deliberate: each of the three is a defensible methodological contribution on its own, and #305 in particular is the highest-expected-value SNR move available. If any of the three falls behind, the panels still ship without it and the report frames the missing piece as future work rather than a gap.
+- **Pre-meeting expectation feature quality.** Futures-implied next-move probabilities and OIS curves both have data-quality edge cases (rolls, expiry, sparse history before ~2003). #291 documents the cleaning recipe; some early-history events may have to be dropped if pre-meeting features are missing, which slightly shrinks the labeled set for #305.
 
 Explicitly out of scope:
 
@@ -239,11 +259,11 @@ Once §16 closes:
 
 Pre-submission scope is exactly the issues in §5 plus [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302). Every other open issue is accounted for in the tables above. The total pre-submission deliverable count is:
 
-- **10 child issues** — #291, #292, #293, #294, #295, #296, #297, #298, #302, #304
+- **13 child issues** — #291, #292, #293, #294, #295, #296, #297, #298, #302, #304, #305, #306, #307
 - **2 absorbing umbrellas** — #201 (design system polish, pre-existing), #299 (this roadmap's umbrella)
 - **4 absorbed in-flight items** — #273, #33, #213, #99 (closed or folded as work lands)
 
-That is the complete list.
+That is the complete list. The thirteen child issues partition cleanly into four panels (#291-#296, #304, #305, #306, #307), three cross-cutting concerns (#297 XAI, #302 deployability, #201 design polish), and one closing-out deliverable (#298 demo + figures).
 
 ---
 
