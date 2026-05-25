@@ -2106,6 +2106,27 @@ Top 5 HP cells (mean across 5 seeds × 4 folds, 95% block-bootstrap CI):
 - Report: `data/artifacts/strict_forward_hp_sweep/tp_v3_macro_aug_2026_05_25_fwd_strict_…/transformer/forecaster_sweep_results.json`
 - Log: `/tmp/fed-pulse/strict_forward_hp_sweep/20260524T222115Z/transformer_hp.log`
 
+### Cell #800 confirmation pass (2026-05-25)
+
+Re-ran cell #800 (h=256, layers=2, dropout=0.2, lr=1e-3, wd=1e-3, ta=128) standalone on the same 5 seeds × 4 folds matrix to absorb the random-search selection bias on the headline. The standalone run gives a slightly higher estimate than the in-sweep run, so the selection bias on this cell goes the *opposite* direction of the usual concern — the cell is real.
+
+| Run | n | Mean macro-F1 | 95% CI | Std |
+| --- | ---: | ---: | --- | ---: |
+| HP sweep estimate | 20 | 0.4538 | [0.434, 0.469] | 0.050 |
+| **Confirmation pass** | **20** | **0.4688** | **[0.446, 0.488]** | 0.044 |
+| Pooled (40 trials) | 40 | ~0.4613 | — | — |
+
+Per-fold breakdown of the confirmation pass: wf1 = 0.4526, wf2 = 0.4483, wf3 = 0.4947, wf4 = 0.4798. wf3 (the canonical reporting fold) leads at 0.495.
+
+**Canonical strict-forward headline locked.** The conservative report — anchored to the original HP-sweep number that drove cell selection — is **macro-F1 = 0.4538 [0.434, 0.469]**. The pooled estimate ~0.461 is the more accurate one for inference but the sweep number is what § 6.10 cites for the headline. Cell #800 (Transformer, h=256, layers=2, dropout=0.2, lr=1e-3, wd=1e-3, text_adapter=128, FinBERT-FedAdjacent encoder, rich features) is the new canonical Path B cell under the strict-forward target.
+
+**Gap to deprecated headline.** Strict-forward canonical 0.4538 vs deprecated canonical 0.5225 = −0.0687. This is the magnitude the convention-correction audit (§ 6.7 "Target convention correction") identified as the upper bound of the `close[t]` leakage path. The strict-forward + HP-tuned headline recovers most of the lost ground vs the deprecated-target / Path-B-HP-cell rebaseline (0.4308 → 0.4538, +0.023), but the remaining ~0.07 gap is structural — it was leakage, not a new lever.
+
+**Raw artefacts.**
+
+- Report: `data/artifacts/strict_forward_hp_sweep_confirm/tp_v3_macro_aug_2026_05_25_fwd_strict_…/transformer_cell800_confirm/forecaster_sweep_results.json`
+- Log: `/tmp/fed-pulse/strict_forward_hp_sweep/cell800_confirm.log`
+
 ## 6.8 Multi-task head + per-axis output surface (2026-05-24)
 
 Path B closed with stance macro-F1 above the 0.50 line. The remaining visible gap was on the `/analyze` response: the stance card carried a real prediction but the other three axis cards (factor, certainty, topic) rendered placeholders because no model emitted them. Issue #78 ships the multi-task head and the per-axis API surface that the cards consume.
@@ -2200,9 +2221,10 @@ Three-class vol-regime task, target = `forward_realized_vol_10d` binned by per-f
 | 6 | Tier 3 — market + rich + NLP | market+rich+text | 0.260 ± 0.075 | _pending_ | `…/tier3_market_rich_nlp/` |
 | 7 | Tier 4 — market + rich + NLP + LLM-features | market+rich+text+LLM | 0.434 (best fold) | _pending_ | `…/tier4_market_rich_nlp_llm/` |
 | 8 | **Path B Transformer (canonical, ensemble)** | market+rich+text | — | **0.4876 [0.461, 0.512]** (4-arch mean_logit ensemble) | §6.7 — `regime_arch_sweep/<pkg>/` |
-| 9 | **Path B Transformer (canonical, single-arch)** | market+rich+text | — | **0.5225 [0.493, 0.552]** (Transformer on FOMC-only test pool) | §6.7 — `apples-to-apples FOMC-only re-pool` |
+| 9 | **Path B Transformer (deprecated target, FOMC-only)** | market+rich+text | — | 0.5225 [0.493, 0.552] (deprecated target convention) | §6.7 — `apples-to-apples FOMC-only re-pool` |
+| 10 | **Strict-forward Transformer (canonical, full pool)** | market+rich+text | — | **0.4538 [0.434, 0.469]** (HP-tuned cell #800; pooled w/ confirmation pass: ~0.461) | §6.7 — "HP sweep on strict-forward" |
 
-Row 9 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores, and §6.13 for the multi-task auxiliary-loss foundation that the next iteration of the canonical checkpoint will train against.
+Row 10 is the current canonical headline under the leakage-corrected target. Row 9 stays for historical record only — its lift over row 10 (~0.07) is the magnitude the strict-forward audit attributed to the `close[t]` leakage path. See § 6.7 "Target convention correction" + ADR 0014 for the audit details. Row 10 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores, and §6.13 for the multi-task auxiliary-loss foundation that the next iteration of the canonical checkpoint will train against.
 
 The Path B headline at row 9 is the current SOTA: the macro-event-augmented Transformer single-arch on the FOMC-only test slice, which is the only baseline above the project's exit criterion (macro-F1 ≥ 0.50). Rows 0-1 mark the floor; rows 2-7 cover the classical + tiered comparisons the thesis cites; rows 8-9 are the current best.
 
