@@ -10,9 +10,9 @@ The premise of the roadmap: the 10-day vol-regime classifier is locked at macro-
 
 ## 1. North star
 
-Build a shared FOMC-text encoder via cross-central-bank pretraining and apply it to multiple downstream tasks — statement decomposition, market reaction forecasting (regime + rates), historical analog retrieval, and policy-trajectory sequence modelling — comparing LSTM and Transformer architectures, evaluating each under walk-forward + conformal calibration, and surfaced as panels in a unified dashboard.
+Build a shared FOMC-text encoder via cross-central-bank pretraining and apply it to multiple downstream tasks — statement decomposition, market reaction forecasting (regime + rates), historical analog retrieval, and policy-trajectory sequence modelling — comparing LSTM and Transformer architectures, evaluating each under walk-forward + conformal calibration, and surfaced as panels in a unified dashboard that is deployable on any machine via a container + an HF token.
 
-This is one sentence and it has to do a lot of work. Every issue below maps to a clause in it.
+This is one sentence and it has to do a lot of work. Every issue below maps to a clause in it. The "deployable on any machine" clause is non-negotiable: a research repo that only runs on the author's machine does not clear the product bar regardless of how strong the methodology is.
 
 ---
 
@@ -73,6 +73,7 @@ flowchart LR
     E1[#296 Trajectory model + panel]:::todo
     F1[#297 XAI attribution]:::todo
     F2[#201 Design system polish]:::todo
+    F4[#302 Deployability]:::todo
     F3[#298 Demo + report figures]:::todo
 
     B1 --> C1 --> C2
@@ -84,11 +85,14 @@ flowchart LR
     C2 --> F2
     D2 --> F2
     E1 --> F2
+    A0 --> F4
+    C1 --> F4
     F1 --> F3
     F2 --> F3
+    F4 --> F3
 ```
 
-Wave 1 (foundations) unblocks Wave 2 (market reaction panel). Wave 3 (retrieval) is independent of Waves 1-2 once the cross-bank encoder lands. Wave 4 (trajectory) is independent of Waves 2-3 and depends only on the cross-bank encoder. Wave 5 (cross-cutting) starts once at least one head from Waves 2-4 is mounted; #298 closes last.
+Wave 1 (foundations) unblocks Wave 2 (market reaction panel). Wave 3 (retrieval) is independent of Waves 1-2 once the cross-bank encoder lands. Wave 4 (trajectory) is independent of Waves 2-3 and depends only on the cross-bank encoder. Wave 5 (cross-cutting) starts once at least one head from Waves 2-4 is mounted; #298 closes last and depends on deployability (#302) being live so the demo can hit the deployed URL.
 
 The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299).
 
@@ -106,6 +110,7 @@ The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pul
 | [#296](https://github.com/yusufizzetmurat/fed-pulse/issues/296) | Hawkish / dovish trajectory model + panel | Sequence model over meetings, `/analyze/trajectory`, `TrajectoryPanel` | cross-bank encoder |
 | [#297](https://github.com/yusufizzetmurat/fed-pulse/issues/297) | XAI attribution layer across panels (integrated gradients) | Per-head attribution helper, response schema extension, frontend overlay | any head from #292 / #294 / #296 |
 | [#201](https://github.com/yusufizzetmurat/fed-pulse/issues/201) | Design-system unification and product polish | Tokens, navigation, calendar, asset selector, history view, a11y pass | panels exist |
+| [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302) | Deployability — make inference + retraining portable to any machine | HF Hub push of encoders + checkpoints + training packages + caches, `hf://` registry support, inference container, cloud deploy, reproducibility script | #292 (canonical checkpoint), cross-bank encoder |
 | [#298](https://github.com/yusufizzetmurat/fed-pulse/issues/298) | End-to-end demo flow + thesis report figures | `demo_end_to_end.py` script, figure-generation notebook, §6 figure refresh | all of the above |
 
 ---
@@ -119,9 +124,10 @@ One PR per child issue is the default. Per the bigger-PR preference established 
 - **#296** is already a single bundle (model + panel). Expected size ~2.0 kLoC.
 - **#297** stays standalone — touches every head, deserves its own review surface. Expected size ~1.2 kLoC.
 - **#201** may split into a tokens-and-shell PR plus a per-panel polish PR if it gets too wide.
+- **#302** typically splits into two PRs — Stages 1+4 (Hub push + container + cloud deploy) as the critical-path PR, Stages 2+3+5 (training packages + caches + reproducibility script) as a follow-up. Each ~1-1.5 kLoC.
 - **#298** stays standalone and closes last.
 
-That gives roughly 6-7 PRs total for the remaining roadmap, each comfortably in the 1.5-3 kLoC review-friendly range.
+That gives roughly 7-8 PRs total for the remaining roadmap, each comfortably in the 1.5-3 kLoC review-friendly range.
 
 ---
 
@@ -129,21 +135,53 @@ That gives roughly 6-7 PRs total for the remaining roadmap, each comfortably in 
 
 The roadmap is considered complete when all of the following hold:
 
-- Eight panel / cross-cutting child issues closed and merged to `dev`.
+- Nine child issues closed and merged to `dev` (eight panel / cross-cutting + deployability).
 - Every panel renders end-to-end with live backend data on the `/analyze` page.
 - This wiki page reports per-head metrics with block-bootstrap CIs under the canonical walk-forward protocol.
-- Demo script in #298 runs cleanly on a fresh checkout via documented commands.
+- A fresh machine with only Docker and an HF token can pull the inference container, start it, and receive a valid `/analyze` response. The deployed surface is reachable at a public URL.
+- A documented `make reproduce-all` command on a fresh checkout fetches the training package + caches from HF and runs a training smoke successfully.
+- Demo script in #298 runs cleanly on the deployed URL via documented commands.
 - §6 figures regenerated and referenced from the report.
 
 ---
 
-## 8. Risks and what is out of scope
+## 8. Deployability lane
+
+The four panels are necessary but not sufficient for a software-product deliverable. Today the system runs only on the author's machine: inference depends on local `/data/` mounts and local checkpoints; retraining additionally depends on local training packages and embedding caches. Both must be portable to a fresh machine.
+
+Tracked under [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302). The lane is split into five stages:
+
+| Stage | What | Why |
+|---|---|---|
+| 1 | Inference artefacts on the Hub — encoder backbones + canonical multi-head forecaster checkpoint pushed as HF model repos; registry resolver accepts `hf://` URIs | Without this, no machine other than the author's can run inference. |
+| 2 | Training package portability — canonical training package pushed to HF Datasets; loaders accept HF Dataset references | Without this, retraining requires the local parquet tree. |
+| 3 | Embedding cache portability — ~1-2 GB of derived caches pushed to HF Hub with lazy-fetch on first use | Without this, even with packages on HF, recomputing caches takes hours per encoder. |
+| 4 | Inference container + cloud deploy — Dockerfile that loads everything via `from_pretrained` at boot, backend on Fly.io / Railway / Render, frontend on Vercel | Without this, "deployable" stops at "can be downloaded"; we need a public URL. |
+| 5 | Reproducibility script + docs — `make reproduce-all` that pulls package + caches from HF and runs a training smoke; end-to-end documentation | Without this, the reproducibility claim is documented but not validated. |
+
+**Acceptance:** a fresh machine with only Docker + an HF token can pull the inference container, start it, hit `/analyze` from a browser, and receive a valid response. A public URL exists. A documented `make reproduce-all` on a fresh checkout fetches the canonical artefacts from HF and runs a training smoke.
+
+**Dependencies:**
+- Stage 1 partly depends on #292 closing so the canonical multi-head forecaster checkpoint exists. Encoder backbones can be pushed earlier.
+- Stages 2-5 can run in parallel once Stage 1 lands.
+- Cross-bank pretraining feeds the encoder push in Stage 1.
+
+**Explicitly out of scope on this lane:**
+- Push-button hyperparameter sweep on cloud GPUs (research workflow, not product).
+- Multi-region deploy, autoscaling, observability stack.
+- Any modification of the existing model architecture or training code beyond the path-resolution layer.
+
+---
+
+## 9. Risks and what is out of scope
 
 Tracked in `09_Risk_Register.md` once the new heads land. Known risks at the time of writing:
 
 - **Cross-bank encoder transfer might disappoint.** If MLM-pretrained encoder on BIS speeches does not lift downstream FOMC retrieval or per-axis classifier metrics, the retrieval panel falls back to FinBERT-FedAdjacent and the encoder story shifts to "tested but did not transfer cleanly". This is reported honestly either way.
 - **Rates targets might not show the expected SNR advantage.** The hypothesis is that 2y and terminal-rate heads beat the vol-regime head in macro-F1 by a meaningful margin. If they don't, the multi-target panel still ships but the headline finding becomes "rates complex is comparable, not better".
 - **Trajectory model SNR is uncertain.** Predicting next-meeting stance from prior meetings has no published baseline on this corpus. If the directional-accuracy improvement over a naive baseline is below the ≥ 5 pp acceptance threshold, the panel ships with an honest "no lift" badge.
+- **Deployability cold-start latency on free PaaS.** Free Fly.io / Railway / Render tiers spin down on idle, giving 10-30 s cold starts. Acceptable for a defense demo if warmed before the run; documented in the deploy guide.
+- **HF Hub artefact size.** The cross-bank pretrained encoder + multi-head checkpoint + embedding caches together push ~3-4 GB. Within HF Hub limits but worth pinning the LFS quota.
 
 Explicitly out of scope:
 
@@ -154,9 +192,10 @@ Explicitly out of scope:
 
 ---
 
-## 9. Pointers
+## 10. Pointers
 
 - Umbrella tracking issue — [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299)
+- Deployability tracking issue — [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302)
 - Earlier phase plan — [Project Plan](05_Project_Plan)
 - Deep-learning backlog this page consolidates — [DL Roadmap](06_Deep_Learning_Roadmap)
 - Architecture and lifecycle — [System Architecture](03_System_Architecture), [ML Lifecycle](11_ML_Lifecycle)
