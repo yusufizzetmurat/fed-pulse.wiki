@@ -300,6 +300,7 @@ Two merge batches (#67–#71 and #106–#110) added the following components. Th
 | `DELETE` | `/history/{id}` | Delete a persisted analysis | #68 |
 | `GET` | `/fomc/calendar` | Past 6 months + next 12 months of FOMC meetings | #68 |
 | `GET` | `/train-jobs/{job_id}` | (was already live; now structlog-tagged) | #71 |
+| `POST` | `/analyze/analogs` | Top-k historical FOMC statements matched against the input text — returns event date, cosine similarity, stored stance label, and post-event 10-day realised volatility per analog. Backed by a sentence-transformer fine-tune of `finbert_fed_adjacent_xbank_dapt` plus an on-disk embedding index built from `events.parquet`. | #294 |
 
 ### Frontend components added
 

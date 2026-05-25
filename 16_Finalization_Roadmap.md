@@ -353,12 +353,12 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 
 | Issue | Tier | Wave | Status | Notes |
 |---|---|---|---|---|
-| #291 | MUST | 1 | PR open (#312) | rates panel + 3 forward bps targets + 12 pre-meeting columns + regression metric panel; events.parquet contract extended back-compatibly |
+| #291 | MUST | 1 | merged (#312, squash `5ecfaf6`) | rates panel + 3 forward bps targets + 12 pre-meeting columns + regression metric panel; double-shift production bug surfaced in review and fixed before merge |
 | #292 | MUST | 2 | not started | — |
 | #293 | MUST | 2 | not started | — |
 | #302 | MUST | 5 | not started | — |
 | #298 | MUST | 5 | not started | — |
-| #294 | SHOULD | 3 | not started | cross-bank encoder dependency |
+| #294 | SHOULD | 3 | PR open (#313) | retrieval encoder fine-tune (sentence-transformer MNRL on FOMC same-meeting pairs, base `finbert_fed_adjacent_xbank_dapt`) + on-disk analog index + new `/analyze/analogs` endpoint serving top-k past statements with stance + forward realised vol |
 | #295 | SHOULD | 3 | not started | depends on #294 |
 | #304 | SHOULD | 2 | not started | empirical motivation already in §3 |
 | #297 | SHOULD | 5 | not started | — |
