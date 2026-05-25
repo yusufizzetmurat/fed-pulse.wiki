@@ -57,6 +57,8 @@ The 2y and terminal rate heads are added because the rates complex carries a hig
 
 Pre-meeting expectation features (futures-implied next-move probability, 5d trailing yield trajectory, VIX term-structure slope, etc.) are folded into #291 as the supply-side prerequisite for #305 and as conditioning inputs that the encoder can consume regardless of which heads are mounted.
 
+**Data-pipeline audit.** A separate audit of the existing FeatureVector surfaces a structural redundancy worth investigating before scaling other methodology. The forecaster head currently reads two text paths in parallel: (a) a rich 128-dim text feature from the encoder over the full document, and (b) five lossy derived features (`sentiment_score`, `stance_label`, `factor_labels`, `certainty_score`, `topic_label`) produced by per-sentence inference + hand-rolled majority-vote / mean aggregation. Path (b) is a degraded version of the same signal path (a) extracts — the per-sentence classifier sees sentences in isolation while the encoder sees the full document with context, and majority vote / argmax both destroy structure the encoder preserves. The multi-task joint-training null result (#273, PR #282) is circumstantial evidence that the encoder already extracts the multi-axis signal implicitly. [#309](https://github.com/yusufizzetmurat/fed-pulse/issues/309) runs the ablation to decide whether the derived features stay as forecaster inputs, get separated from the forecaster (Panel 1 presentation only), or get dropped entirely. [#310](https://github.com/yusufizzetmurat/fed-pulse/issues/310) is the conditional follow-up: if the ablation justifies keeping derived features, replace the argmax collapse with softmax distributions, swap the domain-mismatched ProsusAI sentiment model, and switch to salience-weighted aggregation.
+
 ### Panel 3 — Historical analog retrieval (new)
 
 A sentence-transformer fine-tuned on the FOMC corpus, starting from the cross-bank pretrained encoder. Indexes every historical FOMC statement. New `/analyze/analogs` endpoint returning top-k similar past statements with the regime that followed each. Answers the natural Fed-watcher question "when did the Fed last sound like this?".
@@ -131,6 +133,8 @@ The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pul
 | [#294](https://github.com/yusufizzetmurat/fed-pulse/issues/294) | Historical analog retrieval — encoder fine-tune + /analyze/analogs | Sentence-transformer fine-tune, contrastive objective, retrieval endpoint | cross-bank encoder |
 | [#295](https://github.com/yusufizzetmurat/fed-pulse/issues/295) | Historical analog panel (frontend) | `HistoricalAnalogPanel`, top-3 analog cards, "what happened next" mini-charts | #294 |
 | [#306](https://github.com/yusufizzetmurat/fed-pulse/issues/306) | Retrieval-augmented forecasting — top-k analog reactions as input features | Index top-k analog reactions per FeatureVector with strict-forward time discipline; ablation showing the lift; retrieval system earns double duty as UI + model component | #294, #292 |
+| [#309](https://github.com/yusufizzetmurat/fed-pulse/issues/309) | Multi-axis derived features ablation — does the forecaster head need them? | `--use-derived-text-features` toggle, three-way comparison (baseline / ablation / replacement-with-pre-meeting), ADR on whether derived features feed the forecaster or stay panel-only | #291 (for the replacement arm) |
+| [#310](https://github.com/yusufizzetmurat/fed-pulse/issues/310) | Derived feature improvements (conditional on #309 keeping them) | Feed softmax distributions instead of argmax, replace ProsusAI sentiment with an in-domain model, switch majority vote to salience-weighted aggregation | #309 (won't-fix if #309 says drop derived features) |
 | [#296](https://github.com/yusufizzetmurat/fed-pulse/issues/296) | Hawkish / dovish trajectory model + panel | Sequence model over meetings, `/analyze/trajectory`, `TrajectoryPanel` | cross-bank encoder |
 | [#297](https://github.com/yusufizzetmurat/fed-pulse/issues/297) | XAI attribution layer across panels (integrated gradients) | Per-head attribution helper, response schema extension, frontend overlay | any head from #292 / #294 / #296 |
 | [#201](https://github.com/yusufizzetmurat/fed-pulse/issues/201) | Design-system unification and product polish | Tokens, navigation, calendar, asset selector, history view, a11y pass | panels exist |
@@ -147,6 +151,8 @@ One PR per child issue is the default. Per the bigger-PR preference established 
 - **#304** stays standalone or bundles with #292 if both land in the same window. Standalone size ~0.8 kLoC; bundled with #292 it bumps the multi-target PR to ~3 kLoC.
 - **#305 + #307** bundle as one "SNR-lifting methodology" PR (~1.8 kLoC). Both share the multi-target plumbing extension and the §16 comparison-table update, so reviewing them together avoids reworking the same code path twice.
 - **#294 + #295 + #306** can bundle as one "retrieval and its features" PR (~2.8 kLoC) since the retrieval index is the dependency for both the panel and the feature columns. Alternatively split if review surface exceeds 3 kLoC.
+- **#309** is small (~0.4 kLoC) and bundles cleanly with #304 (dual-head retrofit) since both touch the forecaster's input-fusion path. Combined PR ~1.2 kLoC.
+- **#310** is conditional on #309 and stays standalone if it runs. Expected size ~0.8 kLoC.
 - **#296** is already a single bundle (model + panel). Expected size ~2.0 kLoC.
 - **#297** stays standalone — touches every head, deserves its own review surface. Expected size ~1.2 kLoC.
 - **#201** may split into a tokens-and-shell PR plus a per-panel polish PR if it gets too wide.
@@ -281,11 +287,11 @@ Once §16 closes:
 
 Pre-submission scope is exactly the issues in §5 plus [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302). Every other open issue is accounted for in the tables above. The total pre-submission deliverable count is:
 
-- **13 child issues** — #291, #292, #293, #294, #295, #296, #297, #298, #302, #304, #305, #306, #307
+- **15 child issues** — #291, #292, #293, #294, #295, #296, #297, #298, #302, #304, #305, #306, #307, #309, #310
 - **2 absorbing umbrellas** — #201 (design system polish, pre-existing), #299 (this roadmap's umbrella)
 - **4 absorbed in-flight items** — #273, #33, #213, #99 (closed or folded as work lands)
 
-That is the complete list. The thirteen child issues partition cleanly into four panels (#291-#296, #304, #305, #306, #307), three cross-cutting concerns (#297 XAI, #302 deployability, #201 design polish), and one closing-out deliverable (#298 demo + figures).
+That is the complete list. The fifteen child issues partition into four panels + their methodology (#291-#296, #304, #305, #306, #307, #309, #310), three cross-cutting concerns (#297 XAI, #302 deployability, #201 design polish), and one closing-out deliverable (#298 demo + figures).
 
 ---
 
@@ -296,8 +302,8 @@ The thirteen child issues partition into three tiers based on whether the submis
 | Tier | Definition | Issues | Count |
 |---|---|---|---|
 | **MUST** | Submission is incomplete without it; cuts here mean failing the product bar | #291, #292, #293, #302, #298 | 5 |
-| **SHOULD** | Strong submission if shipped, materially weaker if cut; cuts here mean a thinner story but still defensible | #294, #295, #304, #297, #201 | 5 |
-| **STRETCH** | Ships if MUST + SHOULD close cleanly; cuts here are publishable as follow-up work | #296, #305, #306, #307 | 4 |
+| **SHOULD** | Strong submission if shipped, materially weaker if cut; cuts here mean a thinner story but still defensible | #294, #295, #304, #297, #201, #309 | 6 |
+| **STRETCH** | Ships if MUST + SHOULD close cleanly; cuts here are publishable as follow-up work | #296, #305, #306, #307, #310 | 5 |
 
 **Reading the tiers:**
 
@@ -309,8 +315,8 @@ The STRETCH tier is the SNR-lifting work and the trajectory panel. Each is publi
 
 **Cut decision tree.** If the burn-down (§13) shows progress trailing the schedule guardrails, cuts are taken in this order:
 
-1. **First cut:** anything in STRETCH not yet in active development. Preferred cut order — #307 (smallest standalone value, simplest cut to absorb) → #306 (depends on retrieval panel anyway) → #305 (largest methodological loss, cut last) → #296 (full panel; cutting late is expensive).
-2. **Second cut:** SHOULD items not yet in active development. Preferred order — #297 (XAI; demoable without it) → #295 (retrieval panel; can keep the API surface but no UI) → #304 (dual-head; keeps existing classifier untouched) → #201 (design polish; functional UI without it).
+1. **First cut:** anything in STRETCH not yet in active development. Preferred cut order — #310 (conditional on #309 anyway) → #307 (smallest standalone value, simplest cut to absorb) → #306 (depends on retrieval panel) → #305 (largest methodological loss, cut last) → #296 (full panel; cutting late is expensive).
+2. **Second cut:** SHOULD items not yet in active development. Preferred order — #297 (XAI; demoable without it) → #309 (data-pipeline audit; defer to a follow-up paper if needed) → #295 (retrieval panel; can keep the API surface but no UI) → #304 (dual-head; keeps existing classifier untouched) → #201 (design polish; functional UI without it).
 3. **Third cut:** never. If we are about to cut into MUST, the timeline has failed and the right move is to ask the advisor for a brief extension rather than ship an incomplete submission.
 
 An issue is considered cut when it has not entered active development by the corresponding deadline in §13. Once an issue is in flight, it finishes — partial-implementations create maintenance debt that costs more than the cut would have saved.
@@ -357,10 +363,12 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #304 | SHOULD | 2 | not started | empirical motivation already in §3 |
 | #297 | SHOULD | 5 | not started | — |
 | #201 | SHOULD | 5 | in progress | pre-existing umbrella, ongoing UI polish |
+| #309 | SHOULD | 2 | not started | data-pipeline audit; bundles cleanly with #304 |
 | #296 | STRETCH | 4 | not started | cross-bank encoder dependency |
 | #305 | STRETCH | 2 | not started | depends on #291 pre-meeting features |
 | #306 | STRETCH | 3 | not started | depends on #294 |
 | #307 | STRETCH | 2 | not started | depends on #292 |
+| #310 | STRETCH | 2 | not started | conditional on #309; closes won't-fix if #309 drops derived features |
 
 **Parallel session state** (cross-bank pretraining + DAPT — separate from the §5 roadmap children):
 
