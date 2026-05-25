@@ -353,7 +353,7 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 
 | Issue | Tier | Wave | Status | Notes |
 |---|---|---|---|---|
-| #291 | MUST | 1 | not started | — |
+| #291 | MUST | 1 | PR open | rates panel + 3 forward bps targets + 12 pre-meeting columns + regression metric panel; events.parquet contract extended back-compatibly |
 | #292 | MUST | 2 | not started | — |
 | #293 | MUST | 2 | not started | — |
 | #302 | MUST | 5 | not started | — |
