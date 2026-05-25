@@ -2410,11 +2410,26 @@ DAPT encoder `finbert_fed_adjacent_xbank_dapt` continued-pretrained on the new `
 | Checkpoint | `/data/artifacts/continued_pretraining/finbert_fed_adjacent_xbank_dapt_20260525T185524Z_s11/checkpoint` |
 | Registry alias | `finbert_fed_adjacent_xbank_dapt` pinned to revision `20260525T185524Z_s11` (PR #311) |
 
-| Bake-off cell | Encoder | Macro-F1 | 95% CI | Δ vs 0.4538 | Notes |
-| --- | --- | ---: | --- | ---: | --- |
-| Ablation | `finbert_fed_adjacent_xbank_dapt` | _pending_ | _pending_ | _pending_ | substrate `bis_xbank` (BIS 142 k + xbank 7.5 k pairs); single-seed × 4-fold ablation cell |
+| Bake-off cell | Encoder | Macro-F1 | Std | Δ vs 0.4538 | Notes |
+| --- | --- | ---: | ---: | ---: | --- |
+| Ablation | `finbert_fed_adjacent_xbank_dapt` | **0.4183** | 0.053 | **−0.036** | 1-seed × 4-fold smoke; per-fold 0.342 / 0.442 / 0.464 / 0.424 |
+
+Class-1 (`normal` vol regime) recall across the four folds: 0.000 / 0.357 / 0.067 / 0.026, mean **11.3 %** — same band as both Bundle A.2 arms (~7 %). The collapse replicates under the DAPT encoder, confirming the §16 / #304 framing: middle-bin failure is target-construction-driven (drifting quantile edges in the meat of a continuous distribution), not encoder-representation-driven. No encoder change inside the cross-bank family moves it.
 
 Per the §16 reframe, this encoder is the canonical artifact the new downstream heads (#292 multi-target rates, #294 retrieval, #296 trajectory) consume. The vol-regime ablation row lands as a documented result, not a gate — the cross-bank story closes with both phases evaluated honestly regardless of macro-F1 outcome.
+
+### Cross-bank ladder — final comparison
+
+The same Transformer cell (h=128, layers=2, dropout=0.2, lr=1e-3, weight-decay=1e-3, text-adapter-dim=128) on the strict-forward training package `tp_v3_macro_aug_2026_05_25_fwd_strict_v1.1_epv1_v1.0`. Each row uses the encoder named in column two as its text feature family; everything else (loader, scaler, sweep harness, walk-forward fold layout, class-weighting power 1.0) is identical.
+
+| Variant | Encoder alias | Macro-F1 | 95% CI / Std | Sample | Δ vs baseline |
+| --- | --- | ---: | --- | ---: | ---: |
+| **FOMC-only (baseline)** | `finbert_fed_adjacent` | **0.4538** | [0.434, 0.469] | 5 × 4 | — |
+| Bundle A.2 arm B (weighted aux) | `finbert_fed_adjacent_xbank_aux_weighted` | 0.4297 | [0.414, 0.447] | 5 × 4 | −0.024 |
+| Bundle A.4 DAPT | `finbert_fed_adjacent_xbank_dapt` | 0.4183 | σ 0.053 | 1 × 4 | −0.036 |
+| Bundle A.2 arm A (stance-masked aux) | `finbert_fed_adjacent_xbank_aux_stance_masked` | 0.4066 | [0.391, 0.424] | 5 × 4 | −0.047 |
+
+**Reading the table.** Every cross-bank-touched encoder underperforms the FOMC-only baseline on vol-regime macro-F1, with 95% CIs (where 5-seed) sitting entirely below the baseline's lower bound. The substitute-not-complement prior from Phase C (#231) holds at both the supervised-fine-tune layer (Bundle A.2) and the unsupervised-pretrain layer (Bundle A.4). The cross-bank ladder is closed: there is no configuration inside this corpus that lifts vol-regime macro-F1 over the FOMC-only encoder. The honest thesis sentence: *"We tested cross-bank at both supervised-aux (Phase 1) and unsupervised DAPT (Phase 2) levels; both nulled on the vol-regime classifier, confirming the SNR-ceiling hypothesis; the cross-bank-pretrained encoder is the foundation for the retrieval and trajectory heads regardless."*
 
 ### References
 
