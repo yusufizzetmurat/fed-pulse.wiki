@@ -199,10 +199,59 @@ Explicitly out of scope:
 
 ---
 
-## 10. Pointers
+## 10. Open issues outside this roadmap — where they slot
+
+This section maps every other open issue (as of 2026-05-25) to its disposition relative to the finalization roadmap. Anything not listed here is either tracked above in §5 / §8 or already closed. The intent is that a reviewer scanning the issue tracker can tell at a glance which open issues are pre-submission deliverables and which are explicitly deferred.
+
+### Absorbed into existing finalization issues
+
+| Issue | Title | Absorbed into | Notes |
+|---|---|---|---|
+| [#273](https://github.com/yusufizzetmurat/fed-pulse/issues/273) | Wire MultiTaskLoss through the training loop | (already complete) | PR #282 wired multi-task loss through the training loop end-to-end. Ready to verify and close. |
+| [#33](https://github.com/yusufizzetmurat/fed-pulse/issues/33) | Optional DAPT on Financial PhraseBank | Cross-bank encoder workstream | DAPT is running in the parallel session alongside the BIS-speeches MLM pretraining; treat as part of the encoder bake-off. |
+| [#213](https://github.com/yusufizzetmurat/fed-pulse/issues/213) | B2 — End-to-end fine-tune small LM on vol-regime | [#294](https://github.com/yusufizzetmurat/fed-pulse/issues/294) cross-bank encoder fine-tune | LoRA-style fine-tune of the encoder is the recipe used by the retrieval encoder work; original formulation was deferred per the 2026-05-12 pivot. |
+| [#99](https://github.com/yusufizzetmurat/fed-pulse/issues/99) | Pydantic strict mode on response models | [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302) deployability hygiene | Strict response schemas are a deployability prerequisite — fold into the container-readiness work. |
+
+### Explicitly deferred to post-submission
+
+These are real and worth doing, but each requires substantial work (data + GPU + integration) that would push the roadmap past 2026-06-05. Each is one strong follow-up issue post-defence.
+
+| Issue | Title | Why deferred |
+|---|---|---|
+| [#209](https://github.com/yusufizzetmurat/fed-pulse/issues/209) | A4 — Sequence length extension to 60 trading days | Architecture parameter sweep; expected lift is modest and competes with the dashboard surface for thesis attention. |
+| [#214](https://github.com/yusufizzetmurat/fed-pulse/issues/214) | C1 — Ingest FOMC press conference Q&A transcripts | Corpus expansion; cross-bank pretraining already adds far more text material than this would. |
+| [#215](https://github.com/yusufizzetmurat/fed-pulse/issues/215) | C2 — SEP dot-plot ingestion as a structured feature | Strong feature, but ingestion + alignment + integration is heavy lift; better as an input to a follow-up trajectory paper. |
+| [#217](https://github.com/yusufizzetmurat/fed-pulse/issues/217) | D2 — Architecture ensemble (LSTM + TFT + TCN) | Engineering complexity without proportional NLP-flavoured methodology lift. |
+| [#236](https://github.com/yusufizzetmurat/fed-pulse/issues/236) | GARCH(1,1)-residual target | Strong methodology — predict the GARCH residual rather than raw vol. Adds a fourth target comparison on top of the already-rich #304 dual-head experiment; defer rather than dilute. |
+| [#72](https://github.com/yusufizzetmurat/fed-pulse/issues/72) | External corpus adapters for four replication packages | Substantial data work; thesis already validates transfer via the cross-bank pretraining. |
+| [#81](https://github.com/yusufizzetmurat/fed-pulse/issues/81) | v2 — embedding bake-off (nomic, BGE, Qwen, FinBERT-FedAdjacent, voyage) | Cross-bank work covers the most important encoder comparison (single-bank vs cross-bank); going wider is post-submission. |
+| [#83](https://github.com/yusufizzetmurat/fed-pulse/issues/83) | v2 — cross-source transfer matrix (FOMC → speeches / testimony / press-conf / Beige Book / NY Fed) | Cross-bank pretraining is the closest analogue at the institution level; cross-source is a complementary follow-up. |
+
+### Hygiene
+
+Once §16 closes:
+
+- Close [#273](https://github.com/yusufizzetmurat/fed-pulse/issues/273) with a pointer to PR #282 (multi-task wiring delivered).
+- Close each "Absorbed into existing finalization issues" entry with a pointer to the absorbing issue or PR.
+- Open a new "post-submission backlog" tracking issue listing every deferred item above so they remain visible after the defence.
+
+### Finish-line summary
+
+Pre-submission scope is exactly the issues in §5 plus [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302). Every other open issue is accounted for in the tables above. The total pre-submission deliverable count is:
+
+- **10 child issues** — #291, #292, #293, #294, #295, #296, #297, #298, #302, #304
+- **2 absorbing umbrellas** — #201 (design system polish, pre-existing), #299 (this roadmap's umbrella)
+- **4 absorbed in-flight items** — #273, #33, #213, #99 (closed or folded as work lands)
+
+That is the complete list.
+
+---
+
+## 11. Pointers
 
 - Umbrella tracking issue — [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299)
 - Deployability tracking issue — [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302)
+- Dual-head methodology issue — [#304](https://github.com/yusufizzetmurat/fed-pulse/issues/304)
 - Earlier phase plan — [Project Plan](05_Project_Plan)
 - Deep-learning backlog this page consolidates — [DL Roadmap](06_Deep_Learning_Roadmap)
 - Architecture and lifecycle — [System Architecture](03_System_Architecture), [ML Lifecycle](11_ML_Lifecycle)
