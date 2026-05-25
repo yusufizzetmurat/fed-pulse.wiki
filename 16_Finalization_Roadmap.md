@@ -159,15 +159,35 @@ That gives roughly 8-9 PRs total for the remaining roadmap, each comfortably in 
 
 ## 7. Acceptance for finalization
 
-The roadmap is considered complete when all of the following hold:
+The roadmap has three closure tiers (defined in §11). Acceptance is keyed to each tier so partial closure still ships a defensible submission rather than an incomplete one.
 
-- Nine child issues closed and merged to `dev` (eight panel / cross-cutting + deployability).
-- Every panel renders end-to-end with live backend data on the `/analyze` page.
-- This wiki page reports per-head metrics with block-bootstrap CIs under the canonical walk-forward protocol.
+**MUST closure (submittable thesis).** Required for the submission to be considered complete:
+
+- Every MUST-tier child issue (§11) closed and merged to `dev`.
+- At least one new panel renders end-to-end with live backend data on the `/analyze` page beyond the existing statement-decomposition panel.
 - A fresh machine with only Docker and an HF token can pull the inference container, start it, and receive a valid `/analyze` response. The deployed surface is reachable at a public URL.
-- A documented `make reproduce-all` command on a fresh checkout fetches the training package + caches from HF and runs a training smoke successfully.
+- This wiki page reports per-head metrics with block-bootstrap CIs under the canonical walk-forward protocol for every mounted head.
 - Demo script in #298 runs cleanly on the deployed URL via documented commands.
+
+**SHOULD closure (strong thesis).** Lifts the submission from minimum-viable to defensible product + methodology:
+
+- Every SHOULD-tier child issue (§11) closed and merged to `dev`.
+- Retrieval panel renders top-3 analog cards with real backend data.
+- Dual-head methodology comparison (#304) reported in §16 with the three configurations evaluated on the same fold protocol.
+- XAI overlay (#297) available across every mounted head.
+- Design system unified (#201) across all panels.
+
+**STRETCH closure (publishable extension).** Methodological depth that turns the submission into a publishable contribution:
+
+- Every STRETCH-tier child issue (§11) closed and merged to `dev`.
+- Trajectory panel mounted.
+- Surprise decomposition comparison (#305) reported with the three target formulations side by side.
+- Retrieval-augmented features ablation (#306) reported.
+- Macro-regime conditioning ablation (#307) reported.
+- A documented `make reproduce-all` command on a fresh checkout fetches the training package + caches from HF and runs a training smoke successfully.
 - §6 figures regenerated and referenced from the report.
+
+If MUST closes but SHOULD slips, the submission is honest about which methodological lanes are deferred. If MUST slips, escalate per the schedule guardrails in §13.
 
 ---
 
@@ -269,7 +289,99 @@ That is the complete list. The thirteen child issues partition cleanly into four
 
 ---
 
-## 11. Pointers
+## 11. Tiering
+
+The thirteen child issues partition into three tiers based on whether the submission is incomplete without them, materially weaker without them, or genuinely follow-up extensions. The tiering exists so cuts under schedule pressure are pre-decided rather than emergency-decided.
+
+| Tier | Definition | Issues | Count |
+|---|---|---|---|
+| **MUST** | Submission is incomplete without it; cuts here mean failing the product bar | #291, #292, #293, #302, #298 | 5 |
+| **SHOULD** | Strong submission if shipped, materially weaker if cut; cuts here mean a thinner story but still defensible | #294, #295, #304, #297, #201 | 5 |
+| **STRETCH** | Ships if MUST + SHOULD close cleanly; cuts here are publishable as follow-up work | #296, #305, #306, #307 | 4 |
+
+**Reading the tiers:**
+
+The MUST tier is the floor — rates data + multi-target heads + reaction panel + deployable container + demo. Without any one of those, the submission has a structural gap that the report cannot paper over.
+
+The SHOULD tier is what turns the submission from minimum-viable to defensible product + methodology — retrieval panel + dual-head methodology comparison + XAI overlay + design polish.
+
+The STRETCH tier is the SNR-lifting work and the trajectory panel. Each is publishable independently as follow-up; cutting any of the four does not invalidate the thesis story but each retained one adds methodological depth.
+
+**Cut decision tree.** If the burn-down (§13) shows progress trailing the schedule guardrails, cuts are taken in this order:
+
+1. **First cut:** anything in STRETCH not yet in active development. Preferred cut order — #307 (smallest standalone value, simplest cut to absorb) → #306 (depends on retrieval panel anyway) → #305 (largest methodological loss, cut last) → #296 (full panel; cutting late is expensive).
+2. **Second cut:** SHOULD items not yet in active development. Preferred order — #297 (XAI; demoable without it) → #295 (retrieval panel; can keep the API surface but no UI) → #304 (dual-head; keeps existing classifier untouched) → #201 (design polish; functional UI without it).
+3. **Third cut:** never. If we are about to cut into MUST, the timeline has failed and the right move is to ask the advisor for a brief extension rather than ship an incomplete submission.
+
+An issue is considered cut when it has not entered active development by the corresponding deadline in §13. Once an issue is in flight, it finishes — partial-implementations create maintenance debt that costs more than the cut would have saved.
+
+---
+
+## 12. Report and defense logistics
+
+The wiki + ADRs + per-head metric tables are the methodology source of truth. The submission report extracts from those; the defense talks against the same artefacts. These items are not engineering deliverables but they are submission-critical.
+
+**Report draft.** Lives at `fed-pulse.wiki/_drafts/thesis_report.md` (kept out of the public sidebar so working revisions do not clutter the wiki history). Final PDF is generated via pandoc against the wiki's existing markdown structure plus the §6 / §16 metric tables. The report does not contain new prose that is not already in the wiki; it reorders + summarises.
+
+**Pre-submission review window.** Two passes:
+
+- **Internal pass** — ≥ 48 h before the 2026-06-05 anchor. The report draft + the deployed product URL are self-reviewed against the README contracts and the wiki's §16 acceptance bullets. Anything missing is either patched or explicitly flagged in the report's "limitations" section.
+- **Advisor pass** — ≥ 24 h before 2026-06-05. The draft + the demo URL go to the advisor with a brief talking-points summary so the conversation is grounded.
+
+**Demo warm-up procedure.** Free-tier PaaS deploys cold-start in 10–30 seconds; uncontrolled cold starts in front of an examiner are a unforced error. Before any live demo (including the defense itself):
+
+1. Hit `/health` 5 minutes before the session to wake the container.
+2. Hit `/analyze` 2 minutes before with a known statement to warm the embedding + retrieval caches.
+3. Verify `/analyze/analogs` (if shipped) returns within 500 ms.
+4. Keep a screenshot of a known-good `/analyze` response open in a tab as a fallback if the live demo glitches.
+
+**Slide deck.** Source lives at `docs/defense-slides.md` (or a Quarto / Marp pipeline producing a PDF). Pulls every figure from `fed-pulse.wiki/assets/` so there are not two sources of truth between the report and the slides.
+
+**Defense talking points.** Stored at `docs/defense-talking-points.md`. Recommended structure — one slide per shipped panel, one per methodological contribution that closed (cross-bank encoder, dual-head methodology, multi-target, any STRETCH lever that closed), one slide for honest limitations (SNR ceiling, class-1 collapse pattern, scope cuts).
+
+---
+
+## 13. Burn-down
+
+Live status against the roadmap. Updated by whichever session is closing work. Anyone reading this should see exactly what is in flight without checking the issue tracker. The table is markdown so updates are diff-friendly.
+
+| Issue | Tier | Wave | Status | Notes |
+|---|---|---|---|---|
+| #291 | MUST | 1 | not started | — |
+| #292 | MUST | 2 | not started | — |
+| #293 | MUST | 2 | not started | — |
+| #302 | MUST | 5 | not started | — |
+| #298 | MUST | 5 | not started | — |
+| #294 | SHOULD | 3 | not started | cross-bank encoder dependency |
+| #295 | SHOULD | 3 | not started | depends on #294 |
+| #304 | SHOULD | 2 | not started | empirical motivation already in §3 |
+| #297 | SHOULD | 5 | not started | — |
+| #201 | SHOULD | 5 | in progress | pre-existing umbrella, ongoing UI polish |
+| #296 | STRETCH | 4 | not started | cross-bank encoder dependency |
+| #305 | STRETCH | 2 | not started | depends on #291 pre-meeting features |
+| #306 | STRETCH | 3 | not started | depends on #294 |
+| #307 | STRETCH | 2 | not started | depends on #292 |
+
+**Parallel session state** (cross-bank pretraining + DAPT — separate from the §5 roadmap children):
+
+| Workstream | Status |
+|---|---|
+| Cross-bank Phase 1 (supervised aux fine-tune) | null result on 5-seed × 4-fold sweep; both arms below baseline CI |
+| Cross-bank Phase 2 (DAPT, ~12 GPU-hr) | queued, not started |
+| `class_weight_power` knob (null-result probe) | code merged via PR #308; default `1.0` (byte-identical to legacy) |
+| Bundle A.2 PRs to `dev` | 8 merged, all CI green |
+
+**Schedule guardrails.**
+
+- If by **EOD 2026-05-28** fewer than three MUST items are merged to `dev`, escalate to the advisor for either a brief extension or a scope-cut decision.
+- If by **EOD 2026-05-31** fewer than four MUST items are merged, all STRETCH work pauses and resources shift to closing MUST.
+- If by **EOD 2026-06-02** any MUST item remains unmerged, the submission target shifts to MUST-only acceptance and the SHOULD / STRETCH content is explicitly framed in the report as future work.
+
+These guardrails are conservative on purpose. Hitting them early is much cheaper than discovering on 2026-06-04 that the timeline failed.
+
+---
+
+## 14. Pointers
 
 - Umbrella tracking issue — [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299)
 - Deployability tracking issue — [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302)
