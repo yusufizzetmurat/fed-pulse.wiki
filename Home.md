@@ -36,6 +36,7 @@ Evaluate whether FOMC-text signals improve short-horizon market forecasts, and w
 - [Pipelines at a Glance](14_Pipelines_at_a_Glance) — focused diagrams (online inference, offline training, forecaster internals, data structure on disk). Read this first if you want to grasp the system in five minutes.
 - [Progress Snapshot](01_Progress_Snapshot) — current status, latest results, open risks.
 - [Project Plan](05_Project_Plan) — phase roadmap and milestones.
+- [Finalization Roadmap](16_Finalization_Roadmap) — four-panel dashboard plan from 2026-05-25 to 2026-06-05 submission.
 - [Deep Learning Roadmap](06_Deep_Learning_Roadmap) — technical backlog.
 - [ML Lifecycle](11_ML_Lifecycle) — strategic-scope view of data, training, evaluation (planning-era detail).
 

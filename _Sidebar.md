@@ -5,6 +5,7 @@
 - [Pipelines at a Glance](14_Pipelines_at_a_Glance)
 - [Progress Snapshot](01_Progress_Snapshot)
 - [Project Plan](05_Project_Plan)
+- [Finalization Roadmap](16_Finalization_Roadmap)
 - [DL Roadmap](06_Deep_Learning_Roadmap)
 - [ML Lifecycle](11_ML_Lifecycle)
 

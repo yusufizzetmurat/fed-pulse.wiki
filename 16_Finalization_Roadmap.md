@@ -1,0 +1,163 @@
+# Finalization Roadmap
+
+Anchor date: 2026-06-05 (final submission). Today when this page is current: 2026-05-25. All dates are UTC.
+
+This page is the master document for everything that needs to ship between today and submission. It supersedes the open scope listed in `05_Project_Plan.md` §3 onward; that page stays as historical context for the earlier phases.
+
+The premise of the roadmap: the 10-day vol-regime classifier is locked at macro-F1 = 0.4538 [0.434, 0.469] under the strict-forward target convention (see §6.7 row 10) and is sitting close to the documented SNR ceiling on that target. Pushing further on the same target hits diminishing returns. The remaining runway is better spent expanding the dashboard surface so the submission deliverable is a multi-head, multi-panel Fed-watcher product backed by one shared encoder, rather than a single classifier whose ceiling we keep poking.
+
+---
+
+## 1. North star
+
+Build a shared FOMC-text encoder via cross-central-bank pretraining and apply it to multiple downstream tasks — statement decomposition, market reaction forecasting (regime + rates), historical analog retrieval, and policy-trajectory sequence modelling — comparing LSTM and Transformer architectures, evaluating each under walk-forward + conformal calibration, and surfaced as panels in a unified dashboard.
+
+This is one sentence and it has to do a lot of work. Every issue below maps to a clause in it.
+
+---
+
+## 2. What is already locked
+
+The infrastructure these panels share is in place. The roadmap below only adds new heads, new endpoints, and new panels — it does not rewrite anything.
+
+- Walk-forward + 20-day embargo + block-bootstrap CI protocol — `docs/benchmark-policy.md`
+- Multi-task encoder + per-axis loss + per-bank evaluation — PRs in §6.13
+- Strict-forward target convention — §6.7 "Target convention correction", `tests/unit/test_forward_realized_vol_strict_forward.py`
+- Conformal prediction wrapper (regression + classification) — §6.12, ADR 0012
+- Multi-axis text classifier (stance / factor / certainty / topic) — already mounted on `/analyze`
+- Cross-bank pretraining against `samchain/BIS_speeches_97_23_MLM` — running in a parallel session against the FinBERT-FedAdjacent base
+
+---
+
+## 3. The four panels
+
+### Panel 1 — Statement decomposition (already shipped)
+
+Multi-axis text classifier. Per-statement labels for stance, factor, certainty, and topic. Visual polish and design-system unification tracked under [#201](https://github.com/yusufizzetmurat/fed-pulse/issues/201).
+
+### Panel 2 — Market reaction forecast (new)
+
+Three side-by-side forecasts on a shared encoder:
+
+- Regime classification at 10 days (existing head)
+- 2y Treasury yield change at 5 days (new head)
+- Terminal-rate change at 5 days (new head)
+
+The 2y and terminal rate heads are added because the rates complex carries a higher SNR for FOMC-driven movement than equity vol: the text communicates expected policy path and the front of the curve prices it directly. The mechanism is one step shorter, the data is freely available from FRED + CME, and the existing multi-task plumbing accommodates them without architectural changes.
+
+### Panel 3 — Historical analog retrieval (new)
+
+A sentence-transformer fine-tuned on the FOMC corpus, starting from the cross-bank pretrained encoder. Indexes every historical FOMC statement. New `/analyze/analogs` endpoint returning top-k similar past statements with the regime that followed each. Answers the natural Fed-watcher question "when did the Fed last sound like this?".
+
+### Panel 4 — Hawkish / dovish trajectory (new)
+
+A sequence-of-meetings model predicting next-meeting stance from the last N meeting-level embeddings + market context. Distinct from the per-statement classifier — different time scale, different mechanism. New `/analyze/trajectory` endpoint and a chart panel showing the last 12 meetings as semantic markers with a projected next point and confidence band.
+
+---
+
+## 4. Sequencing
+
+```mermaid
+flowchart LR
+    classDef done fill:#dcfce7,stroke:#16a34a,color:#111
+    classDef now  fill:#fef3c7,stroke:#ca8a04,color:#111
+    classDef todo fill:#eff6ff,stroke:#2563eb,color:#111
+
+    A0[Cross-bank pretraining<br/>parallel session]:::now
+
+    B1[#291 Rates data foundations]:::todo
+    C1[#292 Multi-target heads + conformal]:::todo
+    C2[#293 Market reaction panel]:::todo
+    D1[#294 Retrieval encoder + API]:::todo
+    D2[#295 Retrieval panel]:::todo
+    E1[#296 Trajectory model + panel]:::todo
+    F1[#297 XAI attribution]:::todo
+    F2[#201 Design system polish]:::todo
+    F3[#298 Demo + report figures]:::todo
+
+    B1 --> C1 --> C2
+    A0 --> D1 --> D2
+    A0 --> E1
+    C1 --> F1
+    D1 --> F1
+    E1 --> F1
+    C2 --> F2
+    D2 --> F2
+    E1 --> F2
+    F1 --> F3
+    F2 --> F3
+```
+
+Wave 1 (foundations) unblocks Wave 2 (market reaction panel). Wave 3 (retrieval) is independent of Waves 1-2 once the cross-bank encoder lands. Wave 4 (trajectory) is independent of Waves 2-3 and depends only on the cross-bank encoder. Wave 5 (cross-cutting) starts once at least one head from Waves 2-4 is mounted; #298 closes last.
+
+The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299).
+
+---
+
+## 5. Issue index
+
+| # | Title | Scope | Depends on |
+|---|---|---|---|
+| [#291](https://github.com/yusufizzetmurat/fed-pulse/issues/291) | Rates-complex data foundations (2y / 5y Treasury + terminal rate) | FRED ingestion, strict-forward targets, MAE/dir-acc metrics, bootstrap CI | — |
+| [#292](https://github.com/yusufizzetmurat/fed-pulse/issues/292) | Multi-target heads on shared encoder (regime + rates) | Mount rates heads, extend conformal schema, per-head calibration | #291 |
+| [#293](https://github.com/yusufizzetmurat/fed-pulse/issues/293) | Market reaction panel — response surface + frontend | `RatesReactionCard` schema, `MarketReactionPanel` React component | #292 |
+| [#294](https://github.com/yusufizzetmurat/fed-pulse/issues/294) | Historical analog retrieval — encoder fine-tune + /analyze/analogs | Sentence-transformer fine-tune, contrastive objective, retrieval endpoint | cross-bank encoder |
+| [#295](https://github.com/yusufizzetmurat/fed-pulse/issues/295) | Historical analog panel (frontend) | `HistoricalAnalogPanel`, top-3 analog cards, "what happened next" mini-charts | #294 |
+| [#296](https://github.com/yusufizzetmurat/fed-pulse/issues/296) | Hawkish / dovish trajectory model + panel | Sequence model over meetings, `/analyze/trajectory`, `TrajectoryPanel` | cross-bank encoder |
+| [#297](https://github.com/yusufizzetmurat/fed-pulse/issues/297) | XAI attribution layer across panels (integrated gradients) | Per-head attribution helper, response schema extension, frontend overlay | any head from #292 / #294 / #296 |
+| [#201](https://github.com/yusufizzetmurat/fed-pulse/issues/201) | Design-system unification and product polish | Tokens, navigation, calendar, asset selector, history view, a11y pass | panels exist |
+| [#298](https://github.com/yusufizzetmurat/fed-pulse/issues/298) | End-to-end demo flow + thesis report figures | `demo_end_to_end.py` script, figure-generation notebook, §6 figure refresh | all of the above |
+
+---
+
+## 6. PR bundling
+
+One PR per child issue is the default. Per the bigger-PR preference established earlier in the project:
+
+- **#292 + #293** can land as one PR — multi-target heads plus their panel. Expected size ~2.5 kLoC.
+- **#294 + #295** can land as one PR — retrieval encoder plus its panel. Expected size ~2.3 kLoC.
+- **#296** is already a single bundle (model + panel). Expected size ~2.0 kLoC.
+- **#297** stays standalone — touches every head, deserves its own review surface. Expected size ~1.2 kLoC.
+- **#201** may split into a tokens-and-shell PR plus a per-panel polish PR if it gets too wide.
+- **#298** stays standalone and closes last.
+
+That gives roughly 6-7 PRs total for the remaining roadmap, each comfortably in the 1.5-3 kLoC review-friendly range.
+
+---
+
+## 7. Acceptance for finalization
+
+The roadmap is considered complete when all of the following hold:
+
+- Eight panel / cross-cutting child issues closed and merged to `dev`.
+- Every panel renders end-to-end with live backend data on the `/analyze` page.
+- This wiki page reports per-head metrics with block-bootstrap CIs under the canonical walk-forward protocol.
+- Demo script in #298 runs cleanly on a fresh checkout via documented commands.
+- §6 figures regenerated and referenced from the report.
+
+---
+
+## 8. Risks and what is out of scope
+
+Tracked in `09_Risk_Register.md` once the new heads land. Known risks at the time of writing:
+
+- **Cross-bank encoder transfer might disappoint.** If MLM-pretrained encoder on BIS speeches does not lift downstream FOMC retrieval or per-axis classifier metrics, the retrieval panel falls back to FinBERT-FedAdjacent and the encoder story shifts to "tested but did not transfer cleanly". This is reported honestly either way.
+- **Rates targets might not show the expected SNR advantage.** The hypothesis is that 2y and terminal-rate heads beat the vol-regime head in macro-F1 by a meaningful margin. If they don't, the multi-target panel still ships but the headline finding becomes "rates complex is comparable, not better".
+- **Trajectory model SNR is uncertain.** Predicting next-meeting stance from prior meetings has no published baseline on this corpus. If the directional-accuracy improvement over a naive baseline is below the ≥ 5 pp acceptance threshold, the panel ships with an honest "no lift" badge.
+
+Explicitly out of scope:
+
+- Intraday data pipeline and any high-frequency target.
+- Live trading harness, transaction-cost-adjusted backtest, position-sizing logic.
+- Cross-corpus retrieval (Fed → ECB / BoE) — a natural next-paper extension, not a finalization deliverable.
+- Generation-flavoured tasks (next-statement language modelling). The cross-bank pretraining objective already exercises this implicitly.
+
+---
+
+## 9. Pointers
+
+- Umbrella tracking issue — [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299)
+- Earlier phase plan — [Project Plan](05_Project_Plan)
+- Deep-learning backlog this page consolidates — [DL Roadmap](06_Deep_Learning_Roadmap)
+- Architecture and lifecycle — [System Architecture](03_System_Architecture), [ML Lifecycle](11_ML_Lifecycle)
+- ADRs covering target convention and multi-task loss — ADR 0012, 0013, 0014 in [Architecture Decision Records](12_Architecture_Decision_Records)
