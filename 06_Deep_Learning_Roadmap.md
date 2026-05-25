@@ -2368,6 +2368,51 @@ The plumbing lands without the joint training pass against the regime target its
 - `06_Deep_Learning_Roadmap.md` §6.9 — text-only multi-axis classifier this loss already trains
 - `12_Architecture_Decision_Records.md` ADR 0013 — why this lambda balance + which axes
 
+## 6.14 Cross-bank multi-axis supervision + bis_xbank DAPT substrate (2026-05-25, pending GPU results)
+
+Bundle A (PR #285 + PR #286) ships the encoder-side levers that route the gtfintechlab cross-bank corpus (ECB, BoJ, BoE, BoC, RBA — 5 000 sentence-level rows total at 1 000 / bank, pinned to the same dataset SHAs `ingest_sources.py` uses) into the text-encoder fine-tune and the DAPT substrate without changing the prediction target. The headline to beat is the strict-forward, post-correction 0.4538 macro-F1 (Transformer cell #800, 5 seeds × 4 folds, `tp_v3_macro_aug_2026_05_25_fwd_strict_v1.0`).
+
+### What landed
+
+- `backend/app/data/train_text_multi_axis_classifier.py` — new `--cross-bank-supervision off|stance_masked|weighted` flag. `off` (default) keeps the strict FOMC stance pool. `stance_masked` admits cross-bank rows but forces `mask_stance=False` per row so the head only fits the FOMC stance distribution while the encoder still trains on cross-bank text + auxiliary axes (certainty / topic / factor). `weighted` admits cross-bank rows with their stance label and scales their stance loss contribution by `--cross-bank-stance-weight` (default 0.25). `_evaluate` threads the same per-row weight so val loss tracks the same objective the optimiser minimises.
+- `backend/app/data/continued_pretraining.py` — new `bis_xbank` substrate that combines BIS speeches (~910 k NSP pairs) with the 5 gtfintechlab cross-bank corpora reformatted as consecutive-sentence pairs (~7.5 k pairs). Dispatch loads xbank first (small/finite) then BIS, with `--max-rows` honouring xbank precedence. Pinned revisions enforced via an import-time `assert` on `_GTFINTECHLAB_XBANK_REVISIONS` keys.
+- `backend/app/data/label_schemas.py` — `auxiliary_axis_weight_for(provenance)` companion to `sample_weight_for`. Returns 1.0 for `peer_reviewed_cross_bank`, falls back to `sample_weight_for` otherwise.
+- `backend/app/models/registry.yaml` — new alias `finbert_fed_adjacent_xbank_dapt` (revision unpinned until first GPU run).
+- `backend/app/data/train_text_multi_axis_classifier.py` — per-run HF-format encoder save under `{artifact_root}/text_multi_axis_{run_token}/hf_checkpoints/` so the multi-axis-trained encoder is consumable by the registry + the forecaster's embedding cache. Singleton `.pt` envelope at `backend/models/text_multi_axis_best.pt` (the `/analyze` service contract) kept.
+- Makefile target `finbert-fed-adjacent-xbank-dapt-pretrain` (delegates to `finbert-fed-adjacent-pretrain` with `SUBSTRATE=bis_xbank` and `PRETRAIN_OUT_NAME=finbert_fed_adjacent_xbank_dapt`).
+
+### Cross-bank row-count gate
+
+Precondition check before promoting any arm: `_iter_gtfintechlab_cross_bank_records` returns exactly 1 000 rows per bank (5 000 total). Per the plan gate, ≥ 2 000/bank enables the full ladder; 200–2 000/bank drops the Phase 3 source-token + DANN sub-bundle (those need richer per-ID counts than 1 k to escape overfit). Live count puts us in the middle band — Phase 3 dropped, Phases 1, 2, 4, 5 in scope.
+
+### Bundle A.2 (Phase 1 GPU ops — in flight)
+
+Two encoder fine-tunes, one per cross-bank arm. Each pulls the gtfintechlab default corpus (~18 k rows across 6 banks) through `train_text_multi_axis_classifier.py` with 4 epochs / seed 97, then saves the encoder backbone + tokenizer to a per-run HF directory. The two HF directories get registered in `registry.yaml` as new aliases, the forecaster embedding cache is rebuilt per alias, and a single-seed × 4-fold forecaster smoke per arm anchors the A/B comparison. Promotion to 5-seed × 4-fold sweep on the better arm requires clearing 0.4585.
+
+| Arm | Alias | Macro-F1 (5 seeds × 4 folds) | 95% CI | Δ vs 0.4538 | HP cell | Stance contribution of cross-bank |
+| --- | --- | ---: | --- | ---: | --- | --- |
+| A — stance-masked | `finbert_fed_adjacent_xbank_aux_stance_masked` | _pending_ | _pending_ | _pending_ | _pending_ | masked (substitute-not-complement guard) |
+| B — weighted     | `finbert_fed_adjacent_xbank_aux_weighted`      | _pending_ | _pending_ | _pending_ | _pending_ | 0.25 × stance CE |
+
+Stance-gate A/B is the canonical re-litigation of Phase C #231's substitute-not-complement prior (cross-bank-only NLP 0.4423 vs FOMC-only NLP 0.4553). Both arms strict-forward, both on the corrected target convention.
+
+### Bundle A.4 (Phase 2 GPU ops — queued)
+
+DAPT encoder `finbert_fed_adjacent_xbank_dapt` continued-pretrained on the new `bis_xbank` substrate. Single-seed × 4-fold ablation cell first; promotion to 5-seed sweep on ≥ 0.4555. Catastrophic-forgetting probe: frozen-encoder linear head on TDW dev macro-F1 must stay within 2 pp of `finbert_fed_adjacent` or the MLM step budget gets lowered.
+
+| Bake-off cell | Encoder | Macro-F1 | 95% CI | Δ vs 0.4538 | Notes |
+| --- | --- | ---: | --- | ---: | --- |
+| Ablation | `finbert_fed_adjacent_xbank_dapt` | _pending_ | _pending_ | _pending_ | substrate `bis_xbank` (BIS 910 k + xbank ~7.5 k pairs) |
+
+### References
+
+- PR #285 (cross-bank multi-axis supervision + bis_xbank DAPT substrate)
+- PR #286 (per-run HF-format encoder save unblocker)
+- `backend/app/data/train_text_multi_axis_classifier.py` — flag definition, masking semantics, HF save site
+- `backend/app/data/continued_pretraining.py` — substrate dispatch + xbank pair iterator + manifest reproducibility
+- `backend/app/training/loss.py` — `MultiTaskLoss.forward(stance_sample_weight=...)` (kwarg-only, defaults `None` for byte-identity with the legacy path)
+- `06_Deep_Learning_Roadmap.md` §6.13 — the multi-task loss foundation this bundle exercises end-to-end
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
