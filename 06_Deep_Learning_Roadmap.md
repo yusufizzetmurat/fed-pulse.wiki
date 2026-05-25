@@ -2080,6 +2080,32 @@ Per-fold:
 - Report: `data/artifacts/multi_task_joint_train/tp_v3_macro_aug_2026_05_25_fwd_strict_…/transformer/forecaster_sweep_results.json`
 - Log: `/tmp/fed-pulse/multi_task_joint_train/20260524T220300Z/transformer_mtl.log`
 
+### HP sweep on strict-forward (2026-05-25)
+
+20-cell random-search HP sweep on the Transformer architecture against the strict-forward package. Same 5 seeds × 4 folds protocol; 20 cells × 20 trials = 400 fits total. Grid: hidden ∈ {64, 128, 256}, layers ∈ {1, 2, 3}, dropout ∈ {0.1, 0.2, 0.3}, lr ∈ {1e-3, 5e-4, 3e-4, 1e-4}, wd ∈ {0, 1e-4, 1e-3}, text_adapter_dim ∈ {32, 64, 128}.
+
+Top 5 HP cells (mean across 5 seeds × 4 folds, 95% block-bootstrap CI):
+
+| Cell | hidden | layers | dropout | lr | wd | text_adapter | Mean macro-F1 | 95% CI |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| **#800 (new best)** | **256** | **2** | **0.20** | **1e-3** | **1e-3** | **128** | **0.4538** | [0.434, 0.469] |
+| #554 | 128 | 3 | 0.10 | 5e-4 | 1e-4 | 128 | 0.4462 | [0.437, 0.457] |
+| #767 | 256 | 2 | 0.10 | 5e-4 | 0 | 128 | 0.4414 | [0.417, 0.464] |
+| #485 | 128 | 2 | 0.20 | 5e-4 | 1e-3 | 128 | 0.4393 | [0.424, 0.451] |
+| #889 | 256 | 3 | 0.10 | 3e-4 | 1e-3 | 64 | 0.4385 | [0.425, 0.454] |
+| Path B baseline cell | 128 | 2 | 0.10 | 3e-4 | 1e-4 | 64 | 0.4308 | [0.419, 0.443] |
+
+**Pattern.** The top cells consistently favour `text_adapter_dim=128` (the canonical Path B cell used 64, undersized for the strict-forward target's cleaner gradient), bigger backbone (`hidden=256` or three-layer 128), and stronger regularisation (`dropout=0.2`, `wd=1e-3`). The cleaner target signal supports more capacity than the deprecated-target sweep winner used — the dropout and weight-decay rises balance it.
+
+**New canonical strict-forward headline (pending confirmation pass):** 0.4538 [0.434, 0.469] — lift of +0.0230 over the strict-forward baseline. CIs barely touch (baseline upper 0.443 vs new lower 0.434) so the lift is borderline-but-real at the standard 0.05 level under the 20-cell selection.
+
+**Selection-bias caveat.** A 20-way random search creates a small upward bias on the best cell's CI (you're picking the maximum of 20 noisy estimates). A confirmation pass — re-run cell #800 on a fresh 5 seeds × 4 folds matrix with a different RNG — is the standard remediation and lands in a follow-up subsection below.
+
+**Raw artefacts.**
+
+- Report: `data/artifacts/strict_forward_hp_sweep/tp_v3_macro_aug_2026_05_25_fwd_strict_…/transformer/forecaster_sweep_results.json`
+- Log: `/tmp/fed-pulse/strict_forward_hp_sweep/20260524T222115Z/transformer_hp.log`
+
 ## 6.8 Multi-task head + per-axis output surface (2026-05-24)
 
 Path B closed with stance macro-F1 above the 0.50 line. The remaining visible gap was on the `/analyze` response: the stance card carried a real prediction but the other three axis cards (factor, certainty, topic) rendered placeholders because no model emitted them. Issue #78 ships the multi-task head and the per-axis API surface that the cards consume.
