@@ -2385,24 +2385,36 @@ Bundle A (PR #285 + PR #286) ships the encoder-side levers that route the gtfint
 
 Precondition check before promoting any arm: `_iter_gtfintechlab_cross_bank_records` returns exactly 1 000 rows per bank (5 000 total). Per the plan gate, ≥ 2 000/bank enables the full ladder; 200–2 000/bank drops the Phase 3 source-token + DANN sub-bundle (those need richer per-ID counts than 1 k to escape overfit). Live count puts us in the middle band — Phase 3 dropped, Phases 1, 2, 4, 5 in scope.
 
-### Bundle A.2 (Phase 1 GPU ops — in flight)
+### Bundle A.2 (Phase 1 GPU ops, completed 2026-05-25)
 
-Two encoder fine-tunes, one per cross-bank arm. Each pulls the gtfintechlab default corpus (~18 k rows across 6 banks) through `train_text_multi_axis_classifier.py` with 4 epochs / seed 97, then saves the encoder backbone + tokenizer to a per-run HF directory. The two HF directories get registered in `registry.yaml` as new aliases, the forecaster embedding cache is rebuilt per alias, and a single-seed × 4-fold forecaster smoke per arm anchors the A/B comparison. Promotion to 5-seed × 4-fold sweep on the better arm requires clearing 0.4585.
+Two encoder fine-tunes, one per cross-bank arm. Each pulled the gtfintechlab default corpus (~18 k rows across 6 banks) through `train_text_multi_axis_classifier.py` with 4 epochs / seed 97, then saved the encoder backbone + tokenizer to a per-run HF directory. Both HF directories were registered in `registry.yaml` (PR #290) and consumed by the forecaster's embedding cache.
 
 | Arm | Alias | Macro-F1 (5 seeds × 4 folds) | 95% CI | Δ vs 0.4538 | HP cell | Stance contribution of cross-bank |
 | --- | --- | ---: | --- | ---: | --- | --- |
-| A — stance-masked | `finbert_fed_adjacent_xbank_aux_stance_masked` | _pending_ | _pending_ | _pending_ | _pending_ | masked (substitute-not-complement guard) |
-| B — weighted     | `finbert_fed_adjacent_xbank_aux_weighted`      | _pending_ | _pending_ | _pending_ | _pending_ | 0.25 × stance CE |
+| A — stance-masked | `finbert_fed_adjacent_xbank_aux_stance_masked` | **0.4066** | [0.391, 0.424] | **−0.047** | h=128, l=2, d=0.2, lr=1e-3, wd=1e-3, ta=128 | masked (substitute-not-complement guard) |
+| B — weighted     | `finbert_fed_adjacent_xbank_aux_weighted`      | **0.4297** | [0.414, 0.447] | **−0.024** | same | 0.25 × stance CE |
 
-Stance-gate A/B is the canonical re-litigation of Phase C #231's substitute-not-complement prior (cross-bank-only NLP 0.4423 vs FOMC-only NLP 0.4553). Both arms strict-forward, both on the corrected target convention.
+Stance-gate A/B was the canonical re-litigation of Phase C #231's substitute-not-complement prior (cross-bank-only NLP 0.4423 vs FOMC-only NLP 0.4553). Both arms strict-forward, both on the corrected target convention. **Both 95 % CIs sit entirely below the 0.4538 baseline lower bound — confirmed null result on vol-regime macro-F1.** Arm B (weighted) edges arm A (strict mask) — the principled-on-paper masked arm underperforms because excluding cross-bank stance gradient on 80 % of the corpus deprives the head of representational signal. Per-arm class-1 (`normal` vol regime) recall stayed near 7 % across both arms (mean 0.074 / 0.071) — the head collapses on the middle bin and the gap to baseline is dominated by that collapse, not by encoder representation quality. A `class_weight_power=2.0` probe (PR #308) did not move class-1 recall, confirming the collapse is structural rather than loss-weighting. The collapse pattern is documented as empirical motivation for #304 in §16.
 
-### Bundle A.4 (Phase 2 GPU ops — queued)
+### Bundle A.4 (Phase 2 GPU ops, completed 2026-05-25)
 
-DAPT encoder `finbert_fed_adjacent_xbank_dapt` continued-pretrained on the new `bis_xbank` substrate. Single-seed × 4-fold ablation cell first; promotion to 5-seed sweep on ≥ 0.4555. Catastrophic-forgetting probe: frozen-encoder linear head on TDW dev macro-F1 must stay within 2 pp of `finbert_fed_adjacent` or the MLM step budget gets lowered.
+DAPT encoder `finbert_fed_adjacent_xbank_dapt` continued-pretrained on the new `bis_xbank` substrate. Two epochs MLM+NSP at batch size 32 (the make-target default of 8 was wasting the 4080's VRAM headroom; the larger batch landed the full run in ~40 min on the strict-forward training package vs the original ~12 GPU-hr estimate).
+
+| Field | Value |
+| --- | --- |
+| Substrate | `bis_xbank` — 150 k pairs (~142 k BIS + ~7.5 k cross-bank) under the streaming loader |
+| Recipe | ProsusAI/finbert → 2 epochs MLM+NSP, batch=32, lr=2e-5, block=256, seed=11 |
+| Wall-clock | 39 min 26 s (3.96 steps/s, 126.8 samples/s, 100 % GPU util) |
+| Loss curve | 6.08 (step 200) → 4.46 (step 400) → 2.81 (~25 %) → 2.31 (~67 %) → **2.27 final** |
+| `train_loss` (epoch-averaged) | 2.679 |
+| Checkpoint | `/data/artifacts/continued_pretraining/finbert_fed_adjacent_xbank_dapt_20260525T185524Z_s11/checkpoint` |
+| Registry alias | `finbert_fed_adjacent_xbank_dapt` pinned to revision `20260525T185524Z_s11` (PR #311) |
 
 | Bake-off cell | Encoder | Macro-F1 | 95% CI | Δ vs 0.4538 | Notes |
 | --- | --- | ---: | --- | ---: | --- |
-| Ablation | `finbert_fed_adjacent_xbank_dapt` | _pending_ | _pending_ | _pending_ | substrate `bis_xbank` (BIS 910 k + xbank ~7.5 k pairs) |
+| Ablation | `finbert_fed_adjacent_xbank_dapt` | _pending_ | _pending_ | _pending_ | substrate `bis_xbank` (BIS 142 k + xbank 7.5 k pairs); single-seed × 4-fold ablation cell |
+
+Per the §16 reframe, this encoder is the canonical artifact the new downstream heads (#292 multi-target rates, #294 retrieval, #296 trajectory) consume. The vol-regime ablation row lands as a documented result, not a gate — the cross-bank story closes with both phases evaluated honestly regardless of macro-F1 outcome.
 
 ### References
 
