@@ -2127,6 +2127,40 @@ Per-fold breakdown of the confirmation pass: wf1 = 0.4526, wf2 = 0.4483, wf3 = 0
 - Report: `data/artifacts/strict_forward_hp_sweep_confirm/tp_v3_macro_aug_2026_05_25_fwd_strict_…/transformer_cell800_confirm/forecaster_sweep_results.json`
 - Log: `/tmp/fed-pulse/strict_forward_hp_sweep/cell800_confirm.log`
 
+### Honest headline reporting (2026-05-27)
+
+The 0.4538 cell pooled across (a) mixed event types (FOMC + cross-bank + macro releases), (b) every walk-forward fold including `wf_fold_4`, and (c) without a per-class precision / recall footnote. A pooled number with those three choices hidden can mask a degenerate per-class distribution (the R-17 zero-`calm` slice at `wf_fold_4`, the macro-release lift attribution from Chunk 3, the cross-bank pool the §6.10 table also folds in). Issue #323 ships the protocol that publishes every honest macro-F1 cell under four reporting variants so the choice is auditable from the cell alone.
+
+**The four variants.** Every published macro-F1 cell now carries:
+
+1. **FOMC-only stratified** — restrict the pool to `source_type ∈ {fomc_statement, fomc_minutes}`; this is the primary thesis number.
+2. **Mixed-pool** — every event type (FOMC + cross-bank + macro-release) contributes; this is the secondary comparator.
+3. **Fold-4 with / without** — publish both readings so the R-17 zero-`calm` contribution is visible as a delta column.
+4. **Macro-release with / without** — publish both readings so the §6.7 Chunk-3 augmentation lift attribution stays auditable.
+
+Each variant cell carries per-class P / R / F1 + support alongside macro-F1, plus a 1k-block-bootstrap CI at `block_size=20`. The canonical pooling rule is `mean-of-fold-means`; honest reports also cite the `row-pooled` number per §Aggregation in `docs/benchmark-policy.md`.
+
+**Module + tests.** `backend/app/evaluation/reporting.py` ships the four helpers (`mixed_pool_macro_f1`, `fomc_only_macro_f1`, `with_without_fold`, `with_without_macro_release`) and a combined `four_variant_report` cell. `tests/unit/test_reporting_variants.py` exercises all four against a synthetic stratified pool with known per-stratum accuracy.
+
+**Four-variant cells for the canonical row 10 / 10b headlines.** The actual rerun is a follow-up GPU job; the table shape below locks in the protocol so every future canonical-cell publication fills it.
+
+| Row | Variant | Macro-F1 [95% CI] | Per-class P / R / F1 |
+| ---: | --- | ---: | --- |
+| 10 | FOMC-only (`fomc_statement` + `fomc_minutes`) | _pending rerun_ | _pending rerun_ |
+| 10 | Mixed-pool (FOMC + cross-bank + macro-release) | 0.4538 [0.434, 0.469] | _pending rerun_ |
+| 10 | With `wf_fold_4` | 0.4538 [0.434, 0.469] | _pending rerun_ |
+| 10 | Without `wf_fold_4` | _pending rerun_ | _pending rerun_ |
+| 10 | With macro-release rows | 0.4538 [0.434, 0.469] | _pending rerun_ |
+| 10 | Without macro-release rows | _pending rerun_ | _pending rerun_ |
+| 10b | FOMC-only (`fomc_statement` + `fomc_minutes`) | _pending rerun_ | _pending rerun_ |
+| 10b | Mixed-pool (FOMC + cross-bank + macro-release) | 0.419 ± 0.070 (UI bucket) | _pending rerun_ |
+| 10b | With `wf_fold_4` | 0.419 ± 0.070 (UI bucket) | _pending rerun_ |
+| 10b | Without `wf_fold_4` | _pending rerun_ | _pending rerun_ |
+| 10b | With macro-release rows | 0.419 ± 0.070 (UI bucket) | _pending rerun_ |
+| 10b | Without macro-release rows | _pending rerun_ | _pending rerun_ |
+
+The `_pending rerun_` cells fill in once the canonical four-fold protocol re-runs against the persisted row-level prediction surface (`EvaluationMetrics.predictions` + `targets` + per-row `source_type` / `fold_id` / `is_macro_release` already wired by PR #226 plus the #323 reporting module). Until then the published cell is the mixed-pool / with-fold-4 / with-macro-release reading; the other five rows per headline carry the locked table shape so the protocol stays visible.
+
 ## 6.8 Multi-task head + per-axis output surface (2026-05-24)
 
 Path B closed with stance macro-F1 above the 0.50 line. The remaining visible gap was on the `/analyze` response: the stance card carried a real prediction but the other three axis cards (factor, certainty, topic) rendered placeholders because no model emitted them. Issue #78 ships the multi-task head and the per-axis API surface that the cards consume.
