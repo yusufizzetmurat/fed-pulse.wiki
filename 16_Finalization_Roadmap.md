@@ -556,7 +556,140 @@ These guardrails are conservative on purpose. Hitting them early is much cheaper
 
 ---
 
-## 14. Pointers
+## 14. Critical path and earliest finish (full STRETCH plan)
+
+This section computes the earliest possible finish for the complete roadmap (every MUST + SHOULD + STRETCH issue) under perfect parallelism — every chain of dependencies that can run concurrently does. The single-number answer is **23 working days**, gated by one chain through six issues. The section exists so a reviewer can see at a glance which issues are on the critical path and which carry significant slack; it is not a schedule commitment, and §13's anchor date + guardrails remain the binding constraints.
+
+### Headline
+
+| Metric | Value |
+|---|---|
+| Earliest finish (perfect parallelism, ∞ workers) | **23 working days** |
+| Critical-path length | 6 issues |
+| Total person-effort (linear single-developer) | 81 person-days (~16 working weeks) |
+| Realistic single-developer with 2-3 parallel chains | 40-50 working days (~8-10 weeks) |
+
+The 23-day lower bound is achievable only when work streams genuinely execute in parallel (multi-developer execution, or a tight dispatch-driven multi-agent loop). Single-developer linear execution lands at the 81-day upper bound. Reality lies between.
+
+### Critical path
+
+`#322 → #327 → #339 → #341 → #342 → #298` — 4 + 4 + 4 + 5 + 3 + 3 = **23 working days**.
+
+| Edge | Why it gates |
+|---|---|
+| `#322 → #327` | text-path A/B cannot run until the canonical training objective is regression — otherwise the A/B is against a deprecated target |
+| `#327 → #339` | the encoder + parity audit cannot validate the forecaster's `text_embedding` wiring until `#327` decides whether the text path stays sequence-wrapped or flattens to an MLP (the wiring shape changes) |
+| `#339 → #341` | the contract enforcement hardens the surface fixes `#339` ships; without the surface fixes, the `inference_contract.json` sidecar has nothing meaningful to declare |
+| `#341 → #342` | observability surfaces consume the `inference_contract.json` sidecar that `#341` introduces |
+| `#342 → #298` | the demo cannot render the regime card with operator-visible status until both `#341` (sidecar) and `#342` (settings UI surfaces it) are live |
+
+### Flow diagram
+
+```mermaid
+flowchart LR
+    classDef done fill:#dcfce7,stroke:#16a34a,color:#111
+    classDef crit fill:#fee2e2,stroke:#dc2626,color:#111,stroke-width:3px
+    classDef near fill:#fed7aa,stroke:#ea580c,color:#111
+    classDef slack fill:#fef3c7,stroke:#ca8a04,color:#111
+
+    M304([#304 ✓ merged]):::done
+    M336start([start]):::done
+
+    C322["#322 regression-canonical<br/>4d · EF=4"]:::crit
+    C327["#327 text-path A/B<br/>4d · EF=8"]:::crit
+    C339["#339 encoder + parity audit<br/>4d · EF=12"]:::crit
+    C341["#341 contract enforcement<br/>5d · EF=17"]:::crit
+    C342["#342 inference observability<br/>3d · EF=20"]:::crit
+    C298["#298 demo + figures<br/>3d · EF=23"]:::crit
+
+    N330["#330 encoder split<br/>2d · EF=6 · slack=2"]:::near
+    N336["#336 ForecasterModel split<br/>5d · EF=5 · slack=7"]:::near
+
+    P323["#323 honest headline<br/>2d · slack=15"]:::slack
+    P326["#326 class-cond conformal<br/>2d · slack=15"]:::slack
+    P333["#333 reserved holdout<br/>3d · slack=14"]:::slack
+    P338["#338 UI alignment<br/>3d · slack=14"]:::slack
+    P332["#332 trajectory baselines<br/>3d · slack=18"]:::slack
+    P328["#328 multi-task null<br/>2d · slack=19"]:::slack
+    P324["#324 provenance audit<br/>3d (+2 if leak) · slack=17"]:::slack
+    P334["#334 reporting honesty<br/>5d · slack=15"]:::slack
+
+    M304 ==> C322
+    C322 ==> C327
+    C327 ==> C339
+    C339 ==> C341
+    C341 ==> C342
+    C342 ==> C298
+
+    C322 --> N330
+    N330 --> C339
+    M336start --> N336
+    N336 --> C341
+
+    C322 --> P323 --> C298
+    C322 --> P326 --> C298
+    C322 --> P333 --> C298
+    C322 --> P338
+    P328 --> P338
+    P332 --> P338
+    P338 --> C298
+    P324 --> C298
+    P334 --> C298
+```
+
+### Near-critical chains (watch list)
+
+- **`#336` (ForecasterModel split)** — 5d effort, latest acceptable finish day 12 (gates `#341`). Slack 7d. If `#336` does not start by day 7, it becomes critical.
+- **`#330` (encoder split)** — 2d effort, must finish by day 8 (gates `#339`). Slack 2d. Tight.
+- **`#324` (provenance audit)** — 3d standalone (+2 if leak found). Off the critical path, but if it surfaces a leak the re-baseline cascade (`#323` + canonical cell re-publish + `#326` re-runs) could re-route the critical path through `#324`. Hidden critical-path risk worth buffering against.
+
+### Per-issue effort and slack
+
+| # | Tier | Effort (d) | Earliest Start | Earliest Finish | Slack | On critical path |
+|---|---|---:|---:|---:|---:|:---:|
+| 322 | MUST | 4 | 0 | 4 | 0 | ✓ |
+| 327 | SHOULD | 4 | 4 | 8 | 0 | ✓ |
+| 339 | MUST | 4 | 8 | 12 | 0 | ✓ |
+| 341 | MUST | 5 | 12 | 17 | 0 | ✓ |
+| 342 | SHOULD | 3 | 17 | 20 | 0 | ✓ |
+| 298 | MUST | 3 | 20 | 23 | 0 | ✓ |
+| 336 | STRETCH | 5 | 0 | 5 | 7 | — |
+| 330 | SHOULD | 2 | 4 | 6 | 2 | — |
+| 323 | MUST | 2 | 4 | 6 | 14 | — |
+| 326 | MUST | 2 | 4 | 6 | 14 | — |
+| 333 | SHOULD | 3 | 4 | 7 | 13 | — |
+| 338 | STRETCH | 3 | 4 | 7 | 13 | — |
+| 324 | MUST | 3 | 0 | 3 | 17 | — |
+| 328 | SHOULD | 2 | 0 | 2 | 18 | — |
+| 332 | SHOULD | 3 | 0 | 3 | 17 | — |
+| 334 | SHOULD | 5 | 0 | 5 | 15 | — |
+| 335 | SHOULD | 2 | 0 | 2 | 18 | — |
+| 337 | STRETCH | 1 | 0 | 1 | 19 | — |
+| 297 | SHOULD | 3 | 0 | 3 | 17 | — |
+| 305 | STRETCH | 4 | 0 | 4 | 16 | — |
+| 306 | STRETCH | 4 | 0 | 4 | 16 | — |
+| 307 | STRETCH | 3 | 0 | 3 | 17 | — |
+| 310 | STRETCH | 2 | 0 | 2 | 18 | — |
+| 329 | SHOULD | 4 | 0 | 4 | 16 | — |
+| 331 | SHOULD | 5 / 1 | 0 | 5 / 1 | 15 / 19 | — |
+
+### Implications for execution
+
+- The 23-day projection assumes ≥4 chains running concurrently — the critical chain, the `#336` refactor, the merged-issue-driven STRETCH chains (`#305` – `#307`, `#329`, `#332`, `#334`), and the after-`#322` fan-out (`#323`, `#326`, `#330`, `#333`, `#338`).
+- The critical-chain bottleneck is `#341` at 5 days, gated by both `#336` and `#339`. Compressing total duration means either reducing `#341`'s scope (defer the registry `inference_features:` declaration as a follow-up) or pre-staging `#336` and `#339` to land simultaneously.
+- `#327` running fast is the single highest-leverage compression on the critical path — once `#322` lands on day 4, `#327` is the next critical edge and unblocks `#339` → `#341` → `#342`.
+- `#298` always closes last at +3d from the latest parent; its 3-day duration is unavoidable closure overhead regardless of how the rest plays out.
+
+### Assumptions
+
+- Per-issue effort estimates are single-developer working days for focused execution. They include implementation, tests, ADR (where applicable), and PR-cycle latency. They exclude review iteration, GPU queue time, and context-switching overhead.
+- **`#331` (TFT faithful or drop)** is shown with both branches: 5d (faithful sweep) or 1d (drop-with-footnote). It is off the critical path either way; the total person-effort drops from 81 to 77 days under the drop branch.
+- **`#310` (derived feature improvements)** is conditional on `#309` keeping derived features. If `#309`'s ablation says drop them, `#310` closes won't-fix and total person-effort drops by another 2 days.
+- **No re-baseline cost is assumed in the headline 23-day number.** If `#324` surfaces a leak or `#339`'s `sentiment_score` change re-routes the canonical cell, the cascade adds 2-3 days to the critical path. Conservative planning would buffer +5 days for re-baseline risk.
+
+---
+
+## 15. Pointers
 
 - Umbrella tracking issue — [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299)
 - Deployability tracking issue — [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302)
