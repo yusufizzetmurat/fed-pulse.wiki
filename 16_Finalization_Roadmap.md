@@ -510,7 +510,7 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #306 | STRETCH | 3 | not started | depends on #294 |
 | #307 | STRETCH | 2 | not started | depends on #292 |
 | #310 | STRETCH | 2 | not started | conditional on #309; closes won't-fix if #309 drops derived features |
-| #322 | MUST | 2 | PR [#349](https://github.com/yusufizzetmurat/fed-pulse/pull/349) open | regression-canonical objective; depends on #304 (merged); ADR + three-way comparison + canonical config flip; sweep numbers land via follow-up commit on `feat/322-regression-canonical-objective` |
+| #322 | MUST | 2 | merged (#349, squash `7e41c8e`) | regression-canonical objective shipped; `head_mode` default flipped to `regression`; new `regime_bucketing` UI-side helpers + soft-demote at `_combine_dual_head_loss` and the `output_mode != classification` branch; `/analyze` regime card carries `log_rv_point` + band + `bucket_source`; `canonical-comparison` Make target wraps the 5-seed × 4-fold sweep; ADR 0015 + §6.10 row 10 deprecation + §6.15 three-way table scaffold + R-18 reframe in place. Follow-up commit (`04c0123`) fixed pre-existing `_coerce_model_config` field-dropping bug that was silently masking checkpoint state. Sweep numbers + §6.15 cell population pending on the canonical training package |
 | #323 | MUST | 5 | not started | honest headline reporting (FOMC-only + per-class + fold-4 + aggregation + macro-release); depends on #322 |
 | #324 | MUST | 1 | not started | per-feature provenance audit; standalone |
 | #326 | MUST | 5 | not started | class-conditional conformal coverage + set-size; depends on #322 |
