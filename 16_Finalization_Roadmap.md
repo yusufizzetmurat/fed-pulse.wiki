@@ -14,7 +14,7 @@ Build a shared FOMC-text encoder via cross-central-bank pretraining and apply it
 
 This is one sentence and it has to do a lot of work. Every issue below maps to a clause in it. The "deployable on any machine" clause is non-negotiable: a research repo that only runs on the author's machine does not clear the product bar regardless of how strong the methodology is.
 
-**Methodology hardening (2026-05-26 batch).** A post-analysis pass surfaced seventeen issues spanning target construction, headline reporting, leak-path auditing, conformal calibration class-conditioning, retrieval supervision, encoder canonicalisation, architectural winnowing, reserved-holdout discipline, reproducibility-numerical contract, and encoder train/inference parity. The issues land as #322 – #324 + #326 – #339 (with #325 closed as a network-retry duplicate) and slot into the existing waves (§4) and tiers (§11). Five are MUST tier — the canonical training-objective flip (#322), the honest headline (#323), the per-feature provenance audit (#324), the class-conditional conformal coverage (#326), and the encoder usage + train/inference parity audit (#339) — because each addresses a structural defect that can be challenged on review of the published numbers or the deployed surface. The complete batch with bundling, tier framing, and PR bundling appears alongside the original roadmap children in §5 / §6 / §11 / §13.
+**Methodology hardening (2026-05-26 batch).** A post-analysis pass surfaced nineteen issues spanning target construction, headline reporting, leak-path auditing, conformal calibration class-conditioning, retrieval supervision, encoder canonicalisation, architectural winnowing, reserved-holdout discipline, reproducibility-numerical contract, encoder train/inference parity, train/inference contract enforcement, and inference observability. The issues land as #322 – #324 + #326 – #339 + #341 – #342 (with #325 closed as a network-retry duplicate and #340 a parallel backend-deps PR) and slot into the existing waves (§4) and tiers (§11). Six are MUST tier — the canonical training-objective flip (#322), the honest headline (#323), the per-feature provenance audit (#324), the class-conditional conformal coverage (#326), the encoder usage + train/inference parity audit (#339), and the train/inference contract enforcement (#341) — because each addresses a structural defect that can be challenged on review of the published numbers or the deployed surface. The complete batch with bundling, tier framing, and PR bundling appears alongside the original roadmap children in §5 / §6 / §11 / §13.
 
 ---
 
@@ -169,7 +169,9 @@ These sixteen child issues address the post-analysis methodology pass. They slot
 | [#336](https://github.com/yusufizzetmurat/fed-pulse/issues/336) | ForecasterModel split (research vs serving) + forward dedup + dead-code sweep | Two model classes; promotion contract; extract `_prepare_recurrent_input`; delete retired `forecast_mode` paths | — |
 | [#337](https://github.com/yusufizzetmurat/fed-pulse/issues/337) | Per-fold quantile framing + benchmark-policy aggregation + LLM cache pinning | Drop "per-fold leakage protection" framing; pin LLM-features cache SHA + size in `registry.yaml`; LLM-cache-immutability rule | — |
 | [#338](https://github.com/yusufizzetmurat/fed-pulse/issues/338) | UI surface alignment with regression-canonical headline | `/analyze` renders regression bands as primary; evidence cards link each panel to backing §6 cell | #322, #328, #332 |
-| [#339](https://github.com/yusufizzetmurat/fed-pulse/issues/339) | Encoder usage + train/inference parity audit | Forecaster `text_embedding` kwarg wired at `/analyze` (regime card no longer silently `None` on canonical checkpoint); stance double-encoder reconciled or surfaced; `fomc-roberta-any-exp` contamination audit; `compute_credibility_vector` wired at inference; train/inference forward-parity test | #322, #327, #330 |
+| [#339](https://github.com/yusufizzetmurat/fed-pulse/issues/339) | Encoder usage + train/inference parity audit | Forecaster `text_embedding` kwarg wired at `/analyze` (regime card no longer silently `None` on canonical checkpoint); legacy sentiment service retired, stance routed through `TextMultiAxisClassifier` (prescriptive resolution per issue comment); `fomc-roberta-any-exp` contamination audit; `compute_credibility_vector` wired at inference | #322, #327, #330 |
+| [#341](https://github.com/yusufizzetmurat/fed-pulse/issues/341) | Train/inference contract enforcement + structured failure mode | Forward-parity property test in CI; structured error surfacing replaces `_safe_*` swallow-everything; per-checkpoint `inference_contract.json` sidecar; loader/serving kwarg-superset test; `registry.yaml` `inference_features:` block | #336, #339 |
+| [#342](https://github.com/yusufizzetmurat/fed-pulse/issues/342) | Inference observability (cold-start parity + settings UI + per-request kwarg log) | `_bootstrap_cold_start` uses serving forward signature; `/settings/checkpoints` surfaces `required_kwargs` + `supplied_at_inference` per checkpoint with red-badge mismatches; per-request structured log line aggregates supplied-vs-zero-default ratio on the deploy dashboard | #341, #336 |
 
 ---
 
@@ -207,8 +209,10 @@ That gives roughly 8-9 PRs total for the remaining roadmap, each comfortably in 
 - **#337 stays standalone** — three small documentation + registry edits (~0.4 kLoC).
 - **#338 stays standalone** — UI alignment depends on #322 / #328 / #332 landing first; bundling it with any of those would force a UI re-review every time the underlying model decision moves. Expected size ~1.5 kLoC.
 - **#339 + #324 bundle** as one "parity audit" PR (~1.8 kLoC). Both produce audit reports + regression tests; both touch `docs/benchmark-policy.md`; both surface findings that may force canonical-cell re-baselines. Reviewing together avoids two passes over the policy doc and the per-cell rerun loop. If #324 surfaces a leak that re-baselines the headline, #339's parity test acts as the regression guard for the rerun.
+- **#341 stays standalone** — the five-item structural enforcement bundle (parity test + structured failure + manifest sidecar + superset test + registry `inference_features:`) is one coherent PR (~2.2 kLoC). Depends on #336 (`ServingForecaster` split) for the stable serving signature and on #339 for the surface fixes the enforcement hardens. Splitting risks half-fixed states where one enforcement layer ships and the rest does not.
+- **#342 stays standalone** — three deploy-side observability surfaces (cold-start parity + settings UI + per-request log) cleanly self-contained (~1.2 kLoC). Depends on #341 for the `inference_contract` sidecar that drives the UI and the log labels.
 
-That adds roughly ten PRs (after bundling) on top of the original eight, for a total review surface of eighteen PRs across the finalization window.
+That adds roughly twelve PRs (after bundling) on top of the original eight, for a total review surface of twenty PRs across the finalization window.
 
 ---
 
@@ -227,7 +231,8 @@ The roadmap has three closure tiers (defined in §11). Acceptance is keyed to ea
 - Headline reports both the FOMC-only stratified number and the mixed-pool number per #323, with per-class P/R/F1 footnote on every macro-F1 cell and an explicit aggregation rule in `docs/benchmark-policy.md`.
 - Per-feature provenance audit per #324 is published; any leak found re-baselined the canonical cell before the headline locks.
 - Conformal coverage per #326 is reported per-class-conditional + with set-size distribution (or the canonical surface has flipped to regression bands per #322).
-- Encoder usage + train/inference parity audit per #339 is closed: the forecaster's `text_embedding` kwarg is fed at `/analyze` (the regime card renders end-to-end on the canonical checkpoint), the stance double-encoder is resolved or surfaced, the `fomc-roberta-any-exp` fallback's contamination status is documented, the credibility kwarg is computed at inference, and a train/inference forward-parity test is green.
+- Encoder usage + train/inference parity audit per #339 is closed: the forecaster's `text_embedding` kwarg is fed at `/analyze` (the regime card renders end-to-end on the canonical checkpoint), the legacy sentiment service is retired with stance routed through `TextMultiAxisClassifier`, the `fomc-roberta-any-exp` fallback's contamination status is documented, the credibility kwarg is computed at inference.
+- Train/inference contract enforcement per #341 is closed: forward-parity property test green in CI on every canonical checkpoint, `_safe_*` surfaces structured errors (no bare `None` swallows), every checkpoint ships an `inference_contract.json` sidecar, the loader/serving kwarg-superset test is green, and `registry.yaml` carries `inference_features:` on every encoder + artefact slot.
 
 **SHOULD closure (strong thesis).** Lifts the submission from minimum-viable to defensible product + methodology:
 
@@ -244,6 +249,7 @@ The roadmap has three closure tiers (defined in §11). Acceptance is keyed to ea
 - Reserved post-cutoff holdout per #333 exists; the report's headline cites both the in-protocol headline and the sealed-eval headline.
 - Rich-feature per-family ablation per #334 published in §6.
 - Reproducibility CI smoke per #335 green on `main`.
+- Inference observability per #342 shipped: `_bootstrap_cold_start` exercises the serving forward signature, `/settings/checkpoints` surfaces `required_kwargs` + `supplied_at_inference` per checkpoint with red-badge mismatches, and every `/analyze` call emits the per-kwarg structured log line.
 
 **STRETCH closure (publishable extension).** Methodological depth that turns the submission into a publishable contribution:
 
@@ -362,17 +368,17 @@ That is the complete list. The fifteen child issues partition into four panels +
 
 ## 11. Tiering
 
-The thirty child issues partition into three tiers based on whether the submission is incomplete without them, materially weaker without them, or genuinely follow-up extensions. The tiering exists so cuts under schedule pressure are pre-decided rather than emergency-decided.
+The thirty-two child issues partition into three tiers based on whether the submission is incomplete without them, materially weaker without them, or genuinely follow-up extensions. The tiering exists so cuts under schedule pressure are pre-decided rather than emergency-decided.
 
 | Tier | Definition | Issues | Count |
 |---|---|---|---|
-| **MUST** | Submission is incomplete without it; cuts here mean failing the product bar | #291, #292, #293, #302, #298, #322, #323, #324, #326, #339 | 10 |
-| **SHOULD** | Strong submission if shipped, materially weaker if cut; cuts here mean a thinner story but still defensible | #294, #295, #304, #297, #201, #309, #327, #328, #329, #330, #331, #332, #333, #334, #335 | 15 |
+| **MUST** | Submission is incomplete without it; cuts here mean failing the product bar | #291, #292, #293, #302, #298, #322, #323, #324, #326, #339, #341 | 11 |
+| **SHOULD** | Strong submission if shipped, materially weaker if cut; cuts here mean a thinner story but still defensible | #294, #295, #304, #297, #201, #309, #327, #328, #329, #330, #331, #332, #333, #334, #335, #342 | 16 |
 | **STRETCH** | Ships if MUST + SHOULD close cleanly; cuts here are publishable as follow-up work | #296, #305, #306, #307, #310, #336, #337, #338 | 8 |
 
 **Reading the tiers:**
 
-The MUST tier is the floor — rates data + multi-target heads + reaction panel + deployable container + demo + the five methodology-hardening items (regression-canonical objective, honest headline, provenance audit, class-conditional conformal, encoder + train/inference parity audit). Without any one of those, the submission has a structural gap that the report cannot paper over.
+The MUST tier is the floor — rates data + multi-target heads + reaction panel + deployable container + demo + the six methodology-hardening items (regression-canonical objective, honest headline, provenance audit, class-conditional conformal, encoder + train/inference parity audit, train/inference contract enforcement). Without any one of those, the submission has a structural gap that the report cannot paper over.
 
 The SHOULD tier is what turns the submission from minimum-viable to defensible product + methodology — retrieval panel + dual-head methodology comparison + XAI overlay + design polish + the nine methodology-hardening SHOULDs (text-path A/B, multi-task null disposition, retrieval supervision rebuild, encoder split, TFT decision, trajectory baselines, reserved holdout, reporting honesty, reproducibility CI).
 
@@ -382,7 +388,7 @@ The STRETCH tier is the SNR-lifting work + the trajectory panel + the three meth
 
 1. **First cut:** anything in STRETCH not yet in active development. Preferred cut order — #310 (conditional on #309 anyway) → #338 (UI alignment; depends on #322 anyway) → #337 (doc + registry edits; low methodology cost) → #336 (large refactor; defer to follow-up paper) → #307 (smallest standalone SNR value) → #306 (depends on retrieval panel) → #305 (largest methodological loss, cut last in SNR group) → #296 (full panel; cutting late is expensive).
 2. **Second cut:** SHOULD items not yet in active development. Preferred order — #297 (XAI; demoable without it) → #309 (data-pipeline audit; defer to a follow-up paper if needed) → #335 (CI smoke; the rest of #302 still ships) → #331 (TFT; drop-with-footnote is cheap) → #334 (reporting honesty; can be condensed into a paragraph in the report) → #295 (retrieval panel; can keep the API surface but no UI) → #332 (trajectory baselines; panel still ships with a no-lift badge derived from #296 numbers) → #304 (dual-head; #322's regression flip remains canonical even without the historical comparison) → #201 (design polish; functional UI without it) → #333 (sealed holdout; the in-protocol headline still ships) → #330 (encoder split; the canonical encoder stays as the cross-bank one with an explicit caveat) → #327 (text-path A/B; ships as a documented limitation if cut) → #328 (multi-task null; reports as a passing footnote in §6) → #329 (retrieval supervision; the existing #294 encoder stays canonical).
-3. **Third cut:** never. If we are about to cut into MUST — including any of the five methodology-hardening MUSTs (#322, #323, #324, #326, #339) — the timeline has failed and the right move is to ask the advisor for a brief extension rather than ship an incomplete submission. The five methodology MUSTs are explicitly in the cut-never set because each addresses a structural defect that a reviewer can independently raise against the published numbers or the deployed surface.
+3. **Third cut:** never. If we are about to cut into MUST — including any of the six methodology-hardening MUSTs (#322, #323, #324, #326, #339, #341) — the timeline has failed and the right move is to ask the advisor for a brief extension rather than ship an incomplete submission. The six methodology MUSTs are explicitly in the cut-never set because each addresses a structural defect that a reviewer can independently raise against the published numbers or the deployed surface.
 
 An issue is considered cut when it has not entered active development by the corresponding deadline in §13. Once an issue is in flight, it finishes — partial-implementations create maintenance debt that costs more than the cut would have saved.
 
@@ -450,7 +456,9 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #336 | STRETCH | 5 | not started | ForecasterModel split + forward dedup + dead-code sweep; standalone |
 | #337 | STRETCH | 5 | not started | per-fold quantile framing + benchmark-policy aggregation + LLM cache pinning; standalone |
 | #338 | STRETCH | 5 | not started | UI surface alignment with regression-canonical headline; depends on #322, #328, #332 |
-| #339 | MUST | 5 | not started | encoder usage + train/inference parity audit (forecaster `text_embedding` wired at `/analyze`, stance double-encoder reconciliation, `fomc-roberta-any-exp` contamination audit, credibility kwarg wired, forward-parity test); depends on #322, #327, #330; partially supersedes R-13 |
+| #339 | MUST | 5 | not started | encoder usage + train/inference parity audit (forecaster `text_embedding` wired at `/analyze`, legacy sentiment service retired + stance routed through `TextMultiAxisClassifier` per prescriptive resolution, `fomc-roberta-any-exp` contamination audit, credibility kwarg wired); depends on #322, #327, #330; partially supersedes R-13 |
+| #341 | MUST | 5 | not started | train/inference contract enforcement + structured failure (forward-parity property test in CI, structured error surfacing on `_safe_*`, per-checkpoint `inference_contract.json` sidecar, loader/serving kwarg-superset test, `registry.yaml` `inference_features:` block); depends on #336, #339 |
+| #342 | SHOULD | 5 | not started | inference observability (cold-start parity via serving forward signature, `/settings/checkpoints` `required_kwargs` + `supplied_at_inference` with red-badge mismatches, per-request structured kwarg log line); depends on #341, #336 |
 
 **Parallel session state** (cross-bank pretraining + DAPT — separate from the §5 roadmap children):
 
@@ -476,8 +484,8 @@ These guardrails are conservative on purpose. Hitting them early is much cheaper
 - Umbrella tracking issue — [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299)
 - Deployability tracking issue — [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302)
 - Dual-head methodology issue — [#304](https://github.com/yusufizzetmurat/fed-pulse/issues/304)
-- Methodology-hardening MUST batch — [#322](https://github.com/yusufizzetmurat/fed-pulse/issues/322), [#323](https://github.com/yusufizzetmurat/fed-pulse/issues/323), [#324](https://github.com/yusufizzetmurat/fed-pulse/issues/324), [#326](https://github.com/yusufizzetmurat/fed-pulse/issues/326), [#339](https://github.com/yusufizzetmurat/fed-pulse/issues/339)
-- Methodology-hardening SHOULD batch — [#327](https://github.com/yusufizzetmurat/fed-pulse/issues/327)–[#335](https://github.com/yusufizzetmurat/fed-pulse/issues/335)
+- Methodology-hardening MUST batch — [#322](https://github.com/yusufizzetmurat/fed-pulse/issues/322), [#323](https://github.com/yusufizzetmurat/fed-pulse/issues/323), [#324](https://github.com/yusufizzetmurat/fed-pulse/issues/324), [#326](https://github.com/yusufizzetmurat/fed-pulse/issues/326), [#339](https://github.com/yusufizzetmurat/fed-pulse/issues/339), [#341](https://github.com/yusufizzetmurat/fed-pulse/issues/341)
+- Methodology-hardening SHOULD batch — [#327](https://github.com/yusufizzetmurat/fed-pulse/issues/327)–[#335](https://github.com/yusufizzetmurat/fed-pulse/issues/335), [#342](https://github.com/yusufizzetmurat/fed-pulse/issues/342)
 - Methodology-hardening STRETCH batch — [#336](https://github.com/yusufizzetmurat/fed-pulse/issues/336), [#337](https://github.com/yusufizzetmurat/fed-pulse/issues/337), [#338](https://github.com/yusufizzetmurat/fed-pulse/issues/338)
 - Earlier phase plan — [Project Plan](05_Project_Plan)
 - Deep-learning backlog this page consolidates — [DL Roadmap](06_Deep_Learning_Roadmap)
