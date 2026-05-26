@@ -510,7 +510,7 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #306 | STRETCH | 3 | not started | depends on #294 |
 | #307 | STRETCH | 2 | not started | depends on #292 |
 | #310 | STRETCH | 2 | not started | conditional on #309; closes won't-fix if #309 drops derived features |
-| #322 | MUST | 2 | not started | regression-canonical objective; depends on #304 (merged); ADR + three-way comparison + canonical config flip |
+| #322 | MUST | 2 | in progress — `feat/322-regression-canonical-objective` | regression-canonical objective; depends on #304 (merged); ADR + three-way comparison + canonical config flip |
 | #323 | MUST | 5 | not started | honest headline reporting (FOMC-only + per-class + fold-4 + aggregation + macro-release); depends on #322 |
 | #324 | MUST | 1 | not started | per-feature provenance audit; standalone |
 | #326 | MUST | 5 | not started | class-conditional conformal coverage + set-size; depends on #322 |
