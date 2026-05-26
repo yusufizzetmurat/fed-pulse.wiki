@@ -2591,7 +2591,17 @@ Files changed for the #327 surface:
 - `tests/unit/test_text_path_arms.py`, `tests/unit/test_text_adapter_warm_start.py` — smoke + parity + warm-start round-trip coverage
 - `docs/adr/0017-text-path-architecture-decision.md` — the A/B contract; `Status: Proposed (awaiting sweep results)`
 
-### 8.4 Rates-complex heads (#292) — three more regression heads on the shared encoder
+### Reproducibility CI smoke (#335)
+
+The canonical headline in the §6.15 table sits at `dual` macro-F1 `0.419 ± 0.070` against `backend/artifacts/experiments/dual_head_comparison_canonical.json` (cell `summary.dual.regime_f1_macro.mean`). A future training-pipeline refactor could silently drift that number without a guard, so the `reproduce-smoke` GitHub Actions workflow runs a 1-seed × 1-fold variant of the canonical dual-head training on every merge to `dev` and asserts the resulting macro-F1 stays within ±0.005 of the pinned reference value.
+
+- Workflow: `.github/workflows/reproduce-smoke.yml` (triggers on `push` to `dev` + manual `workflow_dispatch`; concurrency group `reproduce-smoke-${{ github.ref }}`; `ubuntu-latest`; 30-minute timeout).
+- Make target: `make reproduce-smoke TRAINING_PACKAGE_ID=<id>` (gates on `TRAINING_PACKAGE_ID`, wraps `scripts/run_reproducibility_smoke.py`).
+- Reference cell: `tests/regression/reproducibility_reference.json` carries `metric=regime_f1_macro`, `reference_value=0.419`, `tolerance=0.005`, and the source-artefact path so a re-pin requires touching exactly one file.
+- Assertion: `scripts/assert_reproducibility_smoke.py` exits 1 with a `observed / reference / tolerance / diff` block when the smoke metric drifts outside the tolerance.
+- Schema guard: `tests/regression/test_reproducibility_reference.py` pins the reference cell's shape + verifies the source-artefact cell extracts cleanly when the canonical sweep artefact is present on the developer box.
+
+
 
 The dual-head retrofit added a single log(RV) regression head alongside the vol-regime classifier; #292 generalises the same pattern to three independent rates targets (`yield_2y_change_5d`, `yield_5y_change_5d`, `terminal_rate_change_5d`) the #291 data foundation already writes onto `events.parquet` in raw basis points. Each rates head mounts as a parallel pair off the shared pooled backbone — one scalar regression head (the primary supervised target) plus one auxiliary 3-class classifier (easing / neutral / tightening) bucketed against per-fold tertile edges fitted on the train slice via `app.data.quantile_labels.compute_bin_edges`.
 
@@ -2617,6 +2627,40 @@ Files changed:
 - `frontend/lib/analyze/api.ts`, `frontend/lib/analyze/types.ts`, `frontend/pages/index.tsx` — `postAnalyzeMarket` + panel mount on workspace
 - `scripts/run_rates_heads_sweep.py` — 5-seed × 4-fold runner emitting per-head MAE-bps / dir-acc / R²
 - `tests/unit/test_rates_heads_loss.py`, `tests/unit/test_rates_heads_conformal.py`, `tests/unit/test_rates_heads_endpoint.py`, `frontend/tests/components/analyze/MarketReactionPanel.test.tsx` — wiring + integration + schema + frontend coverage
+
+## 6.16 Retrieval supervision rebuild (#329) (2026-05-27)
+
+The retrieval encoder shipped under #294 was trained with `MultipleNegativesRankingLoss` on same-meeting positive pairs (anchor = FOMC statement, positive = minutes / press_conference released on the same `event_date`). That supervision teaches "same-meeting-ness," not "same-stance-ness." Hand-labelled recall@k probes flagged degenerate behaviour — same-meeting siblings dominated the top-k and cross-meeting analogs collapsed to date-adjacent rows.
+
+### Pair-policy flag
+
+`backend/app/retrieval/train.py` now accepts `--pair-policy {same_meeting, shared_axis}`:
+
+- `same_meeting` (default) — pre-#329 builder. Preserved byte-identical so existing GPU-sweep scripts and smoke runs work unchanged.
+- `shared_axis` — anchors are statements; positives are statements from a DIFFERENT meeting sharing at least one of `axis_stance` / `axis_factor` / `axis_topic`. First-axis-wins makes `positive_kind` deterministic across reruns. Same-day matches are filtered out at the builder layer so the policy cannot collapse onto same-meeting supervision on uniform-label corpora. Hard negatives stay implicit — MNRL's in-batch contrast treats every other positive as a negative, so a shuffled batch that mixes axes delivers a different-axis hop for free.
+
+### Recall@k evaluator + probe set
+
+`backend/app/retrieval/recall_at_k.py` ships `compute_recall_at_k(index_embeddings, query_embeddings, ground_truth_matches, k_values=[1, 3, 5]) -> dict[int, float]`. Pure function over numpy arrays — no torch / sentence-transformers / HF dependency beyond cosine similarity, so it survives encoder-stack changes and supports stub-based CI tests.
+
+`tests/fixtures/retrieval_recall_at_k.jsonl` carries a starter of 10 hand-labelled (anchor, ground-truth) pairs spanning crisis-era easing, normalisation, pandemic emergency, taper-talk, and insurance-cut regimes. The 30-pair target from #329 is a label-only follow-up; the fixture is marked `# pragma: stub` so the gap is greppable. `tests/integration/test_retrieval_recall_at_k.py` exercises the loader + the helper shape contract under a deterministic bag-of-keywords encoder stub.
+
+### Promotion contract
+
+The new encoder is promoted to `role: retrieval` in `backend/app/models/registry.yaml` **only if** its recall@k beats the FinBERT-FedAdjacent cosine baseline at k=1, k=3, AND k=5 (no cherry-picking a single k). If the rebuild does not lift, the baseline encoder stays canonical and the verdict is documented here; the `--pair-policy shared_axis` recipe stays in the codebase as an opt-in for future re-runs against an expanded probe set.
+
+### Recall@k verdict
+
+_Pending eval-set expansion + sweep._ The 5-seed `shared_axis` sweep against the FinBERT-FedAdjacent-xbank cosine baseline is filed as a follow-up; results land here as a comparison table (recall@1 / recall@3 / recall@5 / MRR) with the corresponding promotion or rejection decision.
+
+Files changed:
+
+- `backend/app/retrieval/train.py` — `--pair-policy` flag + `_build_shared_axis_pairs` + `_normalise_axis_value` + `PAIR_POLICIES` / `SHARED_AXIS_COLUMNS` constants
+- `backend/app/retrieval/recall_at_k.py` — `compute_recall_at_k` + `DEFAULT_K_VALUES`
+- `tests/fixtures/retrieval_recall_at_k.jsonl` — 10-pair hand-labelled probe set
+- `tests/integration/test_retrieval_recall_at_k.py` — fixture loader + helper-shape contract + cosine-baseline smoke
+- `tests/unit/test_retrieval_train_pairs.py` — shared-axis pair-builder coverage + default-policy byte-identical assertion
+- `docs/adr/0021-retrieval-supervision-pair-policy.md` — pair-policy choice + promotion contract
 
 ## 9. Pipeline schema validation
 
