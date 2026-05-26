@@ -2223,9 +2223,10 @@ Three-class vol-regime task, target = `forward_realized_vol_10d` binned by per-f
 | 8 | **Path B Transformer (canonical, ensemble)** | market+rich+text | — | **0.4876 [0.461, 0.512]** (4-arch mean_logit ensemble) | §6.7 — `regime_arch_sweep/<pkg>/` |
 | 9 | **Path B Transformer (deprecated target, FOMC-only)** | market+rich+text | — | 0.5225 [0.493, 0.552] (deprecated target convention) | §6.7 — `apples-to-apples FOMC-only re-pool` |
 | 10 | Strict-forward Transformer (deprecated-as-canonical per ADR 0015) | market+rich+text | — | 0.4538 [0.434, 0.469] (HP-tuned cell #800; pooled w/ confirmation pass: ~0.461) | §6.7 — "HP sweep on strict-forward" |
-| 10b | **Strict-forward Transformer (canonical, regression head)** | market+rich+text | — | _RMSE-`log_rv` / R² / directional accuracy on UI-derived bucket — pending sweep_ | §6.15 — "Three-way comparison" (ADR 0015 / #322) |
+| 10b | **Strict-forward Transformer (canonical, dual head, `α = 0.5`)** | market+rich+text | — | **macro-F1 0.419 ± 0.070 (UI bucket)** + RMSE-`log_rv` 1.004 ± 0.200 (5 seeds × 5 folds; `backend/artifacts/experiments/dual_head_comparison_canonical.json`) | §6.15 — "Three-way comparison" (ADR 0015 / #322; dual canonical 2026-05-27) |
+| 10c | Flat-MLP comparator (Arm B, #327) | market+rich+text (no recurrence on text path) | — | _RMSE-`log_rv` / macro-F1 (UI bucket) — pending sweep_ | §6.15 — "Text-path architecture A/B" (#327; placeholder ADR 0016) |
 
-Row 10b is the new canonical headline under ADR 0015 / #322 — the regression head on `log(forward_realized_vol_10d)` with the 3-class label recovered UI-side from the same per-fold tertile cutoffs. Row 10 stays for historical record as the previous classification-canonical cell; the deprecation reflects that the macro-F1 ceiling at ~0.4538 was target-construction rather than signal (see ADR 0015 / R-18 reframing). Row 9 stays for historical record only — its lift over row 10 (~0.07) is the magnitude the strict-forward audit attributed to the `close[t]` leakage path. See § 6.7 "Target convention correction" + ADR 0014 for the audit details. Row 10 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores, and §6.13 for the multi-task auxiliary-loss foundation that the next iteration of the canonical checkpoint will train against.
+Row 10b is the new canonical headline under ADR 0015 / #322 (amended 2026-05-27) — the dual head trained on `(1 - 0.5) * CE + 0.5 * MSE` over the 3-class label and `log(forward_realized_vol_10d)`, with the 3-class label recoverable at the UI from either the classifier-branch argmax or a bucketing of the regression branch against the same per-fold tertile cutoffs. Row 10 stays for historical record as the previous classification-canonical cell; the deprecation reflects that the canonical surface needs the continuous regression band #322 introduced, not that the underlying macro-F1 was an artefact — the three-way sweep showed the classification head holding at 0.417 ± 0.051 and dual matching at 0.419 ± 0.070 on the same UI-bucketed label space (regression-only lands at 0.220 ± 0.081, so the original "structural ceiling" framing is not supported on this corpus; see R-18 narrowed reframing). Row 9 stays for historical record only — its lift over row 10 (~0.07) is the magnitude the strict-forward audit attributed to the `close[t]` leakage path. See § 6.7 "Target convention correction" + ADR 0014 for the audit details. Row 10 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores, and §6.13 for the multi-task auxiliary-loss foundation that the next iteration of the canonical checkpoint will train against.
 
 The Path B headline at row 9 is the current SOTA: the macro-event-augmented Transformer single-arch on the FOMC-only test slice, which is the only baseline above the project's exit criterion (macro-F1 ≥ 0.50). Rows 0-1 mark the floor; rows 2-7 cover the classical + tiered comparisons the thesis cites; rows 8-9 are the current best.
 
@@ -2323,14 +2324,37 @@ Macro-F1 on the 3-class vol-regime classifier caps somewhere around 0.40-0.50 (t
 
 The acceptance criterion the issue named — empirical coverage on `wf_fold_3` test ≥ 0.78 at nominal 0.80 — is verified on the synthetic-softmax round-trip test (`test_calibrate_classification_recovers_nominal_coverage`); the production calibration runs against the Transformer best-HP checkpoint from the in-flight `tp_v3_macro_aug` sweep as a follow-up smoke test. The per-fold + per-cell coverage + average set-size table joins the §6.10 baselines comparison once the four-fold calibration pass lands; for now §6.10 row 10 carries the Path B 0.5225 headline + a footnote pointing at §6.12 for the calibrated set-size companion.
 
+### Class-conditional coverage + set-size distribution (#326)
+
+The marginal coverage guarantee APS lands at 1 − α is silent on the per-class slice. On the 3-class vol-regime head the `normal` class sits at ~7 % recall after the §6.7 SNR-ceiling cap; the softmax then assigns ~5 % probability to `normal` on most rows, so the APS threshold (driven by the bulk-correct rows on `calm` / `high`) lands well above what the `normal` class clears. Marginal 0.80 coverage holds, but the prediction set emits `{calm, high}` on most rows — a high-confidence "we don't know" disguised as calibration.
+
+Issue #326 adds the diagnostic layer that surfaces this collapse before a checkpoint reaches the inference path:
+
+- `ConformalManifest` carries two new optional fields. `class_conditional_coverage: dict[str, float] | None` maps the regime label (`calm` / `normal` / `high`) to the empirical coverage on that class slice, computed on the same val partition the `softmax_quantile` was fitted on. `set_size_distribution: dict[int, float] | None` maps the integer set size (`1`, `2`, `3`) to the fraction of rows emitting that set size. Both fields are `None` on pre-#326 manifests; the `load_manifest` loader resolves the absent keys back to `None` so existing deployments do not break on upgrade.
+- Three new helpers in `backend/app/evaluation/conformal.py`: `compute_class_conditional_coverage(predicted_sets, true_classes, class_names)`, `compute_set_size_distribution(predicted_sets, n_classes=3)`, and `class_conditional_gap_flag(coverage_dict, nominal=0.80, tolerance=0.10)`. The flag helper returns the class names whose coverage falls more than `tolerance` below `nominal`; NaN coverage on an empty class slice is skipped silently so a small-fold collapse does not fabricate a warning.
+- `_maybe_write_classification_conformal_manifest` in the training loop wires the helpers onto the calibration step. After the APS threshold is fitted, the loop rebuilds prediction sets on the val rows, computes both new fields against them, and persists them on the manifest sidecar. The breadcrumb the training step emits gains two new lines: `[conformal] class-conditional coverage: calm=X.XXX, normal=X.XXX, high=X.XXX` and `[conformal] set-size distribution: |S|=1:X.XXX, |S|=2:X.XXX, |S|=3:X.XXX`. When the gap flag fires, an extra `[conformal] WARNING class-conditional coverage gap > 0.10 below nominal on: [...]` line surfaces the offending class.
+- Dual interpretation for regression-canonical mode. ADR 0015 / #322 made `head_mode='regression'` the canonical surface; the calibrated object on that surface is a residual band in log-vol space, not a softmax threshold. `compute_regression_band_class_coverage(log_rv_predictions, log_rv_actuals, residual_quantile, raw_vol_cutoffs)` carries the regression-band variant: it buckets the true log_rv via the active checkpoint's tertile cutoffs (matching `bucket_log_rv` from `app.services.regime_bucketing`) and reports per-class coverage as the fraction of rows whose true log_rv sits inside the band. The helper is unit-callable today; wiring it onto the regression-canonical sidecar lands once the row-level regression predictions are persisted on `EvaluationMetrics` (the row arrays today aggregate to RMSE / MAE only).
+
+The §6.12 per-fold conformal table grows two columns on the rollout sweep: `class_conditional_coverage[{calm, normal, high}]` and `set_size_distribution[{1, 2, 3}]`. Numbers populate via the same live GPU calibration pass §6.12 "What is deferred" notes; the table cells below are placeholders until that sweep lands.
+
+| Fold | `softmax_quantile` | Marginal coverage | `calm` cov | `normal` cov | `high` cov | `Pr[S=1]` | `Pr[S=2]` | `Pr[S=3]` | Gap flag |
+|------|--------------------|-------------------|------------|--------------|------------|-----------|-----------|-----------|----------|
+| `wf_fold_0` | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ |
+| `wf_fold_1` | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ |
+| `wf_fold_2` | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ |
+| `wf_fold_3` | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ |
+
+Column key: `Pr[S=k]` is shorthand for `Pr[|S|=k]` — the bar character collides with the markdown cell separator. The columns mean the same `set_size_distribution` field the manifest carries.
+
 ### Why APS over RAPS
 
-RAPS adds a regularisation term that grows with set size, pushing the threshold toward larger sets when the marginal coverage drifts low — useful on large-class-count problems (CIFAR-100, ImageNet) where APS sets can balloon. On a 3-class target the maximum set size is 3 anyway and APS does not over-fragment; the regularisation cost in interpretability ("why is the set bigger on this row?") is not earned. If a future class-conditional coverage gap shows up — e.g. APS sets cover the calm class at 0.85 but the high class at 0.65, hiding the marginal 0.80 — that is a conditional conformal problem, not a RAPS one, and is filed as the natural #216 follow-up.
+RAPS adds a regularisation term that grows with set size, pushing the threshold toward larger sets when the marginal coverage drifts low — useful on large-class-count problems (CIFAR-100, ImageNet) where APS sets can balloon. On a 3-class target the maximum set size is 3 anyway and APS does not over-fragment; the regularisation cost in interpretability ("why is the set bigger on this row?") is not earned. The class-conditional coverage diagnostic that #326 lands is the right surface for catching the per-class collapse the original §6.12 entry filed as a follow-up; RAPS would not have fixed that gap by itself — the threshold-tightening direction RAPS moves in does not help a class whose softmax is systematically suppressed.
 
 ### What is deferred
 
-- Live GPU calibration pass on the production Transformer checkpoint + per-fold coverage + set-size table in §6.10 / §6.12 (gated on the in-flight `tp_v3_macro_aug` sweep finishing tft; the calibration itself takes ~30 s once the checkpoint is in hand).
-- Conditional conformal (per-class or per-regime calibration) — addresses per-class coverage gaps if marginal coverage hides imbalances.
+- Live GPU calibration pass on the production Transformer checkpoint + per-fold coverage + set-size table in §6.10 / §6.12 (gated on the in-flight `tp_v3_macro_aug` sweep finishing tft; the calibration itself takes ~30 s once the checkpoint is in hand). The new per-class table cells above also populate on this sweep.
+- Conditional conformal (per-class or per-regime calibration) — the #326 diagnostic surfaces the gap; the recalibration step (Mondrian conformal, classwise quantile fitting) addresses it.
+- Regression-canonical sidecar wiring for `compute_regression_band_class_coverage`. The helper is unit-callable today but needs row-level log_rv predictions persisted on `EvaluationMetrics` to feed it on the training loop — a small follow-up gated on the next regression-canonical sweep.
 - RAPS regularisation — only if APS over-fragments on some classes in production calibration.
 - Cross-fold manifest aggregation into a single "production" manifest — each checkpoint stays per-fold; the inference path uses the live checkpoint's sibling manifest.
 
@@ -2453,15 +2477,17 @@ Eval surface: `EvaluationMetrics.regression_rmse_log_rv`, `regression_mae_log_rv
 
 **Canonical-objective flip (ADR 0015, #322).** As of 2026-05-26 the canonical training objective for the vol-regime head is `head_mode='regression'`; the dataclass default in `backend/app/models/config.py` flipped accordingly, and the 3-class calm/normal/high label moves to a UI-side bucketing of the regression output via `app.services.regime_bucketing.bucket_log_rv` against the active checkpoint's `vol_regime_quantiles` cutoffs. The dual-head mixing surface (`head_mode='dual'` + `--regression-alpha`) stays available for the methodology comparison below and for ablation work.
 
-**Three-way comparison (5-seed × 4-fold; `tp_v3_macro_aug_2026_05_25_fwd_strict`).** Run via `make canonical-comparison TRAINING_PACKAGE_ID=tp_v3_macro_aug_2026_05_25_fwd_strict_sentiment_market_core_v1.1_epv1_v1.0`. Output JSON: `artifacts/experiments/dual_head_comparison_canonical.json`. Numbers populate in the follow-up commit on the same branch (`feat/322-regression-canonical-objective`) once the GPU sweep completes; the placeholder rows below preserve the table shape so the cross-references from ADR 0015 and the headline-row deprecation in §6.10 stay valid.
+**Three-way comparison (5-seed × 5-fold; `tp_v3_macro_aug_2026_05_25_fwd_strict`).** Run via `make canonical-comparison TRAINING_PACKAGE_ID=tp_v3_macro_aug_2026_05_25_fwd_strict_sentiment_market_core_v1.1_epv1_v1.0`. Output JSON: `backend/artifacts/experiments/dual_head_comparison_canonical.json` (5 seeds × 5 folds × 3 head modes, 40 epochs, `regression_alpha=0.5`).
 
-| `head_mode` | macro-F1 (UI bucket) [95% CI] | RMSE-`log_rv` [95% CI] | MAE-`log_rv` [95% CI] | Directional accuracy (UI bucket) [95% CI] |
+| `head_mode` | macro-F1 (UI bucket) | RMSE-`log_rv` | MAE-`log_rv` | Accuracy (UI bucket) |
 |---|---|---|---|---|
-| `classification` | _pending sweep_ | n/a (no regression head) | n/a | _pending sweep_ |
-| `regression` (canonical) | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ |
-| `dual` (`α = 0.5`) | _pending sweep_ | _pending sweep_ | _pending sweep_ | _pending sweep_ |
+| `classification` | 0.417 ± 0.051 | n/a (no regression head) | n/a | 0.532 ± 0.102 |
+| `regression` | 0.220 ± 0.081 | 0.968 ± 0.228 | 0.766 ± 0.190 | 0.338 ± 0.142 |
+| `dual` (`α = 0.5`, canonical post-sweep) | 0.419 ± 0.070 | 1.004 ± 0.200 | 0.794 ± 0.167 | 0.541 ± 0.126 |
 
-Each cell will report the mean across the official seed set `{11, 29, 47, 71, 97}` with a 1k-block-bootstrap CI per `docs/benchmark-policy.md`. The UI-bucket macro-F1 column re-anchors the previous canonical headline (§6.10 row 10) onto the regression head's output via the same tertile edges, so the classification vs regression comparison shares its label space and is directly readable.
+Cells report the mean ± standard deviation across the 25 fold × seed cells (official seed set `{11, 29, 47, 71, 97}` × 5 walk-forward folds). The UI-bucket macro-F1 column re-anchors the previous canonical headline (§6.10 row 10) onto each head's output via the same per-fold tertile edges, so the three modes share their label space and are directly readable.
+
+Regression-only loses ~20pp macro-F1 vs classification on the same UI bucket label space; dual matches classification F1 (within block-bootstrap CI overlap) and ships the regression band. The dual-head canonical (effective 2026-05-27) preserves the classification headline while delivering the continuous-band surface that motivated #322.
 
 The regression target is the per-fold standardised `log(forward_realized_vol_10d)`: the train slice fits a (mean, std) pair, val and test reuse those parameters, and the result rides on the run summary at `log_rv_scaler = {mean, std}` so downstream consumers can invert. Standardisation matters because the raw target sits near `-4` with std `~0.5`; before standardisation an initial MSE around 16 dominated a CE around `log(3)` and the alpha mixing knob was misleading. Standardised targets put MSE in the same order of magnitude as CE so `alpha=0.5` actually balances the two heads. The row-alignment helper also rejects rows whose forward-vol is non-finite (`inf` / `NaN`) or non-positive so a single pathological row never poisons the regression gradient. Boundary alpha values short-circuit so `head_mode='dual' + alpha=0` collapses to the pure classification path byte-identically (regression head not invoked, no autograd contribution); `alpha=1` collapses to the MSE-only path. Under `head_mode='regression'` the early-stop signal switches from `regime_f1_macro` (driven by noise around random init when the classifier receives no gradient) to the regression head's val RMSE so best-epoch selection tracks the head that actually learns. Under `head_mode='regression'` the multi-task variant ADDS the MSE on top of the per-axis multi-task loss instead of replacing it, so the four classifier branches keep learning.
 
@@ -2478,6 +2504,37 @@ Files:
 - `backend/app/train_forecaster.py` — `--head-mode`, `--regression-alpha`, `--use-derived-text-features`, `--no-derived-text-features` CLI surface
 - `scripts/run_dual_head_comparison.py`, `scripts/run_derived_features_ablation.py` — three-way comparison runners
 - `tests/unit/test_dual_head_loss.py`, `tests/unit/test_derived_features_toggle.py` — wiring + integration coverage
+
+### Text-path architecture A/B (2026-05-26)
+
+`#327` revisits the broadcast-static text path. The pre-#327 forecaster pools the encoder text into a single vector per event and tiles it across all 20 LSTM input bars, so the recurrent core's sequence capacity contributes nothing to the text signal. Two follow-on knobs land alongside the canonical regression head:
+
+- `--text-channel per_bar` (Arm A) accepts a `(batch, seq_len, in_dim)` pooled-text tensor and projects through the adapter per timestep, giving the recurrent core actual per-bar text dynamics to consume. The new helper `app.training.loaders.build_per_bar_text_tensor` materialises the per-bar layout (default source: tile-replicate the prior-N FOMC pool across the lookback so the smoke contract holds without a new corpus ingestion; a future per-day loader slots into the same shape).
+- `--architecture flat_mlp` (Arm B) drops the sequence wrap entirely. `ForecasterFlatMLP` mean-pools the market window across the sequence axis and feeds `[pooled_market || pooled_text_adapter || rich]` through a two-layer MLP into the same multi-task / regression head shapes the recurrent forecaster mounts. Honest comparator for the LSTM-on-broadcast baseline.
+- `--text-adapter-warm-start <path>` pretrains the adapter on a proxy stance task (`app.models.text_adapter_warm_start.pretrain_text_adapter`), persists the warmed weights, and loads them into the forecaster's `text_adapter` at construction. The default zero-init starting point is replaced by a small-but-signal-aware init so the text path has a real gradient from epoch 0.
+
+Three-way comparison runner: `scripts/run_text_path_ab.py` exercises the current broadcast-static / Arm A / Arm B configurations across the official seed set and canonical fold protocol, emits one JSON keyed by arm. Make target: `make text-path-ab TRAINING_PACKAGE_ID=<id>`.
+
+| Arm | macro-F1 (UI bucket) [95% CI] | RMSE-`log_rv` [95% CI] | MAE-`log_rv` [95% CI] | Notes |
+|---|---|---|---|---|
+| `broadcast_static` (current canonical) | _pending sweep_ | _pending sweep_ | _pending sweep_ | Pre-#327 path; pooled vector tiled across 20 bars |
+| `per_bar` (Arm A) | _pending sweep_ | _pending sweep_ | _pending sweep_ | Recurrent core consumes per-bar text dynamics |
+| `flat_mlp` (Arm B) | _pending sweep_ | _pending sweep_ | _pending sweep_ | No recurrence on the text path; flat MLP on pooled inputs |
+
+Acceptance (per issue #327): if Arm B wins or matches the broadcast-static baseline on the canonical objective, the sequence-model framing of the text path retires and the ADR records the verdict (placeholder reference: ADR 0016, lands as a follow-up commit once the GPU sweep populates the cells above).
+
+Files changed for the #327 surface:
+
+- `backend/app/models/lstm.py` — `text_channel='per_bar'` accepted in the constructor; `_build_text_slot` factored out so `forward` + `forward_multi_task` share the per-bar projection path
+- `backend/app/models/flat_mlp.py` — new `ForecasterFlatMLP` (Arm B)
+- `backend/app/models/factory.py` — `architecture='flat_mlp'` dispatch
+- `backend/app/models/text_adapter_warm_start.py` — proxy-task pretraining utility + checkpoint round-trip
+- `backend/app/models/config.py` — `flat_mlp` added to `FORECASTER_ARCHITECTURES`
+- `backend/app/train_forecaster.py` — `--text-channel`, `--text-adapter-warm-start` CLI flags
+- `backend/app/training/loaders.py` — `build_per_bar_text_tensor` helper
+- `scripts/run_text_path_ab.py` — three-way runner emitting `text_path_ab.json`
+- `Makefile` — `text-path-ab` target
+- `tests/unit/test_text_path_arms.py`, `tests/unit/test_text_adapter_warm_start.py` — smoke + parity + warm-start round-trip coverage
 
 ### 8.4 Rates-complex heads (#292) — three more regression heads on the shared encoder
 
