@@ -2073,7 +2073,7 @@ Per-fold:
 - **Two-stage training** — 20 epochs stance-only warm-up, then 20 epochs with the auxiliary heads unfrozen.
 - **Per-fold auxiliary weighting** — fit the λs on a held-out val slice rather than fixing globally.
 
-**For now**, the canonical strict-forward headline stays the stance-only **0.4308**. The multi-task wiring (#273 / PR #282) is the foundation that makes those follow-ups cheap to run when the GPU is free; the current default-lambda result lands as a documented null.
+**For now**, the canonical strict-forward headline stays the stance-only **0.4308**. The joint-vs-stance-only comparison row above lands as a **documented null** on the regime headline — the CIs overlap, std grew ~70 %, and the auxiliary axes are not carrying information the encoder is not already extracting from stance on this target. Lambda tuning is descoped (the rescue options stay listed for completeness only, not as a critical-path lever). The multi-task wiring (#273 / PR #282) stays in the codebase because the per-axis surface on `/analyze` consumes it — §6.13 + ADR 0018 close out the framing.
 
 **Raw artefacts.**
 
@@ -2260,7 +2260,7 @@ Three-class vol-regime task, target = `forward_realized_vol_10d` binned by per-f
 | 10b | **Strict-forward Transformer (canonical, dual head, `α = 0.5`)** | market+rich+text | — | **macro-F1 0.419 ± 0.070 (UI bucket)** + RMSE-`log_rv` 1.004 ± 0.200 (5 seeds × 5 folds; `backend/artifacts/experiments/dual_head_comparison_canonical.json`) | §6.15 — "Three-way comparison" (ADR 0015 / #322; dual canonical 2026-05-27) |
 | 10c | Flat-MLP comparator (Arm B, #327) | market+rich+text (no recurrence on text path) | — | _RMSE-`log_rv` / macro-F1 (UI bucket) — pending sweep_ | §6.15 — "Text-path architecture A/B" (#327; placeholder ADR 0016) |
 
-Row 10b is the new canonical headline under ADR 0015 / #322 (amended 2026-05-27) — the dual head trained on `(1 - 0.5) * CE + 0.5 * MSE` over the 3-class label and `log(forward_realized_vol_10d)`, with the 3-class label recoverable at the UI from either the classifier-branch argmax or a bucketing of the regression branch against the same per-fold tertile cutoffs. Row 10 stays for historical record as the previous classification-canonical cell; the deprecation reflects that the canonical surface needs the continuous regression band #322 introduced, not that the underlying macro-F1 was an artefact — the three-way sweep showed the classification head holding at 0.417 ± 0.051 and dual matching at 0.419 ± 0.070 on the same UI-bucketed label space (regression-only lands at 0.220 ± 0.081, so the original "structural ceiling" framing is not supported on this corpus; see R-18 narrowed reframing). Row 9 stays for historical record only — its lift over row 10 (~0.07) is the magnitude the strict-forward audit attributed to the `close[t]` leakage path. See § 6.7 "Target convention correction" + ADR 0014 for the audit details. Row 10 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores, and §6.13 for the multi-task auxiliary-loss foundation that the next iteration of the canonical checkpoint will train against.
+Row 10b is the new canonical headline under ADR 0015 / #322 (amended 2026-05-27) — the dual head trained on `(1 - 0.5) * CE + 0.5 * MSE` over the 3-class label and `log(forward_realized_vol_10d)`, with the 3-class label recoverable at the UI from either the classifier-branch argmax or a bucketing of the regression branch against the same per-fold tertile cutoffs. Row 10 stays for historical record as the previous classification-canonical cell; the deprecation reflects that the canonical surface needs the continuous regression band #322 introduced, not that the underlying macro-F1 was an artefact — the three-way sweep showed the classification head holding at 0.417 ± 0.051 and dual matching at 0.419 ± 0.070 on the same UI-bucketed label space (regression-only lands at 0.220 ± 0.081, so the original "structural ceiling" framing is not supported on this corpus; see R-18 narrowed reframing). Row 9 stays for historical record only — its lift over row 10 (~0.07) is the magnitude the strict-forward audit attributed to the `close[t]` leakage path. See § 6.7 "Target convention correction" + ADR 0014 for the audit details. Row 10 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores. The multi-task auxiliary-loss wiring §6.13 documents was run end-to-end on this cell and produced a documented null on the regime headline (joint-vs-stance-only CIs overlap, std grew ~70 %); the wiring remains in the codebase for the per-axis `/analyze` cards but is no longer pitched as a regime-headline lever.
 
 The Path B headline at row 9 is the current SOTA: the macro-event-augmented Transformer single-arch on the FOMC-only test slice, which is the only baseline above the project's exit criterion (macro-F1 ≥ 0.50). Rows 0-1 mark the floor; rows 2-7 cover the classical + tiered comparisons the thesis cites; rows 8-9 are the current best.
 
@@ -2392,9 +2392,19 @@ RAPS adds a regularisation term that grows with set size, pushing the threshold 
 - RAPS regularisation — only if APS over-fragments on some classes in production calibration.
 - Cross-fold manifest aggregation into a single "production" manifest — each checkpoint stays per-fold; the inference path uses the live checkpoint's sibling manifest.
 
-## 6.13 Multi-task auxiliary-loss foundation for the regime classifier (2026-05-24)
+## 6.13 Multi-task auxiliary-loss wiring + null finding (2026-05-24, closed 2026-05-27 as null)
 
-Path B closed at 0.5225 with stance as the only supervision signal on the text side. The labels in the gtfintechlab cross-bank corpus carry three more axes per row — `factor` (what the speaker is reasoning about: balance-of-risks, macro-trajectory, policy-rule), `certainty` (how committed the language is: hedged, plain, emphatic), `topic` (the policy domain the sentence touches). PR #280 lands the infrastructure that lets a single training pass learn from all four axes at once, with the long-running bet that learning these auxiliary structures pushes the shared backbone past the SNR ceiling on the primary stance / vol-regime target.
+Path B closed at 0.5225 with stance as the only supervision signal on the text side. The labels in the gtfintechlab cross-bank corpus carry three more axes per row — `factor` (what the speaker is reasoning about: balance-of-risks, macro-trajectory, policy-rule), `certainty` (how committed the language is: hedged, plain, emphatic), `topic` (the policy domain the sentence touches). PR #280 lands the wiring that lets a single training pass learn from all four axes at once; PR #282 ran the end-to-end joint training pass against the strict-forward target; #328 (this entry) closes out the result as a **documented null** on the regime headline.
+
+### Headline finding — joint vs stance-only is a null result
+
+| Variant | Macro-F1 (5 seeds × 4 folds, n=20) | 95% CI | Std |
+| --- | ---: | --- | ---: |
+| Stance-only baseline | 0.4308 | [0.419, 0.443] | 0.037 |
+| Multi-task (λ_aux = 0.3 each) | 0.4371 | [0.421, 0.459] | 0.064 |
+| Δ | +0.0063 | overlapping | +0.027 (worse) |
+
+Point estimate moved up 1.5 % at the cost of ~70 % more variance (std 0.037 → 0.064). The CIs overlap heavily, three of four folds gained but wf_fold_1 dropped 0.057, and the auxiliary heads pull the backbone in inconsistent directions across folds at the default lambda balance. **The auxiliary axes do not carry information the encoder is not already extracting from stance on the vol-regime target.** Earlier framings of the wiring as "foundation for cheap follow-ups" overclaimed; the wiring stays in the codebase because the per-axis cards on `/analyze` consume it, but it is no longer pitched as a regime-headline lever. Lambda-tuning work (lambda sweep, two-stage warm-up, per-fold λ fitting) is descoped — the §6.7 entry documents the per-fold detail.
 
 ### What landed
 
@@ -2412,20 +2422,28 @@ Path B closed at 0.5225 with stance as the only supervision signal on the text s
 - **The topic axis has the weakest label coverage** (~35 % of rows in the cross-bank corpus, vs 100 % for stance + factor + certainty) and would be a natural drop candidate. It stays in for now because the masking is load-bearing on the loss math regardless of axis — a 35 %-coverage axis still contributes informative gradient on 35 % of rows, and the 0.3 lambda keeps its contribution from overwhelming.
 - **Eight axes** (adding e.g. forward-vs-backward-looking, intensity, scope) was considered and rejected as label-noise. The cross-bank corpus annotations get less reliable past the four primary axes; the marginal training signal from a 60 %-agreement axis is likely net-negative.
 
-### What is deferred to the joint-training run
+### Factor-axis disposition (#328, 2026-05-27)
 
-The plumbing lands without the joint training pass against the regime target itself; that requires the regime classifier model class to grow four output heads (it currently emits one stance head) and the `train_model` inner step to call `MultiTaskLoss` with the four `(logits, targets, mask)` tuples instead of `primary_loss_fn(logits, batch_y)`. The model-side change is filed as the next step against #273; gating on the in-flight `tp_v3_macro_aug` sweep finishing so the joint-train comparison runs against the same baseline cell the canonical Path B headline locked in §6.7. Lambda calibration starts at the defaults above; if total loss collapses or auxiliary metrics dominate the optimisation, the lambdas drop to (1.0, 0.1, 0.1, 0.1) before the next pass.
+The canonical training package today has 0 % `axis_factor` label coverage on the supervised text-classifier pool. The `gss_factor` source rows are not joined into the events.parquet aggregation, and the gtfintechlab cross-bank rows do not carry a factor label by schema, so the factor branch trains almost exclusively on the masked-out path and emits effectively-random tanh-bounded values at inference. One of the four `/analyze` multi-axis cards was rendering noise dressed as a prediction.
+
+Decision (ADR 0018): the inference service gates the factor card on the persisted training-pool coverage. `backend/app/data/train_text_multi_axis_classifier.py` now stamps `training_args.factor_coverage` (fraction of train rows with `mask_factor=True`) onto the checkpoint envelope; `backend/app/services/multi_axis_classifier.py` reads it and omits the factor card from the `/analyze` response when coverage falls below 0.01. `MultiAxisBlock.factor` is already `Optional` (since #78), so the wire contract is unchanged. Pre-#328 checkpoints (no stamp on the payload) are treated as unknown → card stays absent, consistent with the new default.
+
+The orthogonal data-pipeline change — backfilling factor labels from the `gss_factor` source rows so coverage climbs above the gate naturally — stays available as a follow-up issue. The gate is the right contract regardless: even with a backfill, a future training pool change that drops coverage back to zero would put the surface in the same noise-rendering state without it.
 
 ### References
 
-- Issue #273 (Wire MultiTaskLoss through the training loop)
+- Issue #273 (wire MultiTaskLoss through the training loop)
+- Issue #328 (multi-task null lead + factor-axis disposition)
 - PR #280 (multi-task foundation + per-bank classifier eval)
-- `backend/app/models/multi_task_loss.py` — loss module + per-axis class-weighting
+- PR #282 (joint training pass that produced the null result above)
+- ADR 0018 (multi-task null framing + factor-axis disposition)
+- `backend/app/training/loss.py` — loss module + per-axis class-weighting
 - `backend/app/training/loop.py:_build_partition_multi_task_tensors` — partition-side target + mask builder
 - `backend/app/training/loop.py:_fit_axis_class_weights_from_mask` — inverse-frequency class weights per axis
-- `backend/app/data/train_text_multi_axis_classifier.py:_write_per_bank_breakdown` — per-bank table emission
+- `backend/app/data/train_text_multi_axis_classifier.py:_factor_coverage_fraction` / `_save_checkpoint` — coverage stamp on the checkpoint envelope
+- `backend/app/services/multi_axis_classifier.py:_build_factor_card` — inference-side gate on the factor card
+- `06_Deep_Learning_Roadmap.md` §6.7 "Multi-task joint training on strict-forward" — the per-fold comparison the null finding above summarises
 - `06_Deep_Learning_Roadmap.md` §6.9 — text-only multi-axis classifier this loss already trains
-- `12_Architecture_Decision_Records.md` ADR 0013 — why this lambda balance + which axes
 
 ## 6.14 Cross-bank multi-axis supervision + bis_xbank DAPT substrate (2026-05-25, pending GPU results)
 
