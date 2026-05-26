@@ -358,7 +358,7 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #293 | MUST | 2 | not started | — |
 | #302 | MUST | 5 | not started | — |
 | #298 | MUST | 5 | not started | — |
-| #294 | SHOULD | 3 | PR open (#313) | retrieval encoder fine-tune (sentence-transformer MNRL on FOMC same-meeting pairs, base `finbert_fed_adjacent_xbank_dapt`) + on-disk analog index + new `/analyze/analogs` endpoint serving top-k past statements with stance + a coarse `subsequent_vol_regime` bucket (raw target value withheld so the API output is not a label leak). Review pass added the walk-forward `--train-end` / `--fold-id` cut at training time, an `as_of_date` strict-backward filter at query time, atomic bundle writes, self-match suppression, and a sanitised 503 path before merge. |
+| #294 | SHOULD | 3 | merged (#313, squash `6716381`) | retrieval encoder fine-tune (sentence-transformer MNRL on FOMC same-meeting pairs, base `finbert_fed_adjacent_xbank_dapt`) + on-disk analog index + new `/analyze/analogs` endpoint serving top-k past statements with stance + a coarse `subsequent_vol_regime` bucket (raw target value withheld so the API output is not a label leak). Review pass added the walk-forward `--train-end` / `--fold-id` cut at training time, an `as_of_date` strict-backward filter at query time, atomic bundle writes, self-match suppression, and a sanitised 503 path before merge. |
 | #295 | SHOULD | 3 | not started | depends on #294 |
 | #304 | SHOULD | 2 | PR open (#314) | dual-head wired; `--head-mode={classification,regression,dual}` + `--regression-alpha`; bundled with #309 |
 | #297 | SHOULD | 5 | not started | — |
