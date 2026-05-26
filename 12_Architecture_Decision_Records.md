@@ -448,3 +448,21 @@ The cross-bank rows were originally tagged `sample_weight=0` to keep the supervi
 - `tests/unit/test_forward_realized_vol_strict_forward.py` — convention regression tests
 - `06_Deep_Learning_Roadmap.md` §6.7 (Target convention correction subsection) — what the change means for the headline
 - `docs/benchmark-policy.md` — version-bump policy on target-definition changes
+
+## ADR 0015 — Regression-canonical training objective for the vol-regime head
+
+**Status.** Accepted (2026-05-26).
+
+**Context.** Bundle A.2 surfaced a structural ceiling on 3-class macro-F1: the per-fold tertile edges sit in the densest region of a continuous forward-vol distribution, so small estimation noise around those edges flips classes on a dense subset of rows and caps macro-F1 mechanically regardless of model capacity. PR #304 retrofitted a regression head onto the existing classification surface as a dual-head training run; the regression-side numbers held up while classification metrics stayed flat against the §6.7 row 10 baseline. Issue #322 makes the promotion explicit and locks the canonical objective.
+
+**Decision.** Promote the regression head on `log(forward_realized_vol_10d)` to the canonical training objective. The 3-class calm/normal/high label becomes a UI-side bucketing of the regression output against the per-fold tertile cutoffs persisted on the checkpoint, not a separate trained head. New runs train regression only; the classification path stays in-tree for back-compat reproduction of historical numbers but is no longer the headline objective.
+
+**Consequences.** §6.7 row 10 (`0.4538 macro-F1` Path B headline under the deprecated convention) is annotated **deprecated-as-canonical** and replaced as the headline by a new row 10b reporting RMSE on `log(forward_realized_vol_10d)`, R², and directional accuracy on the UI-derived bucket. R-18 (SNR ceiling on forward 10-day vol) reframes — the previously reported macro-F1 ceiling was target-construction, not signal, so the same input surface now lifts cleanly under the regression objective. Follow-on issues #326 (class-conditional conformal coverage on the regression bands) and #338 (UI surface alignment with the regression-canonical headline) carry the downstream wiring.
+
+### References
+
+- Issue #322 (Promote regression head to canonical objective)
+- PR #304 (Dual-head retrofit — regression infrastructure)
+- `docs/adr/0015-regression-canonical-objective.md` — in-repo ADR
+- `06_Deep_Learning_Roadmap.md` §6.10 row 10 + row 10b — deprecated-as-canonical annotation + regression headline
+- `09_Risk_Register.md` R-18 — reframed mitigation
