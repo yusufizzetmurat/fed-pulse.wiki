@@ -438,7 +438,7 @@ That is the complete list. The fifteen child issues partition into four panels +
 
 ## 11. Tiering
 
-The thirty-two child issues partition into three tiers based on whether the submission is incomplete without them, materially weaker without them, or genuinely follow-up extensions. The tiering exists so cuts under schedule pressure are pre-decided rather than emergency-decided.
+The thirty-five child issues partition into three tiers based on whether the submission is incomplete without them, materially weaker without them, or genuinely follow-up extensions. The tiering exists so cuts under schedule pressure are pre-decided rather than emergency-decided.
 
 | Tier | Definition | Issues | Count |
 |---|---|---|---|
