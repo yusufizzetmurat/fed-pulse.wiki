@@ -2466,6 +2466,33 @@ Files:
 - `scripts/run_dual_head_comparison.py`, `scripts/run_derived_features_ablation.py` — three-way comparison runners
 - `tests/unit/test_dual_head_loss.py`, `tests/unit/test_derived_features_toggle.py` — wiring + integration coverage
 
+### 8.4 Rates-complex heads (#292) — three more regression heads on the shared encoder
+
+The dual-head retrofit added a single log(RV) regression head alongside the vol-regime classifier; #292 generalises the same pattern to three independent rates targets (`yield_2y_change_5d`, `yield_5y_change_5d`, `terminal_rate_change_5d`) the #291 data foundation already writes onto `events.parquet` in raw basis points. Each rates head mounts as a parallel pair off the shared pooled backbone — one scalar regression head (the primary supervised target) plus one auxiliary 3-class classifier (easing / neutral / tightening) bucketed against per-fold tertile edges fitted on the train slice via `app.data.quantile_labels.compute_bin_edges`.
+
+Loss math for the rates heads is symmetric to the existing dual-head selector: `--rates-head-mode={regression,classification,dual}` chooses MSE only / CE only / `rates_alpha * MSE + (1 - rates_alpha) * CE` mixing. Per-fold standardisers (`bps_target → (bps_target - mean) / std` fitted on the train slice only) keep the MSE term on a unit-variance manifold so the alpha knob behaves like a true mixing weight; the inference path reads the persisted `(mean, std)` pair off `training_summary.rates_scalers` and inverts the standardised prediction back to raw bps before rendering the API response. Per-head masked rows (no target on disk) contribute zero on both branches.
+
+The conformal extension lives on the existing `forecaster_best.conformal.json` sidecar: `rates_residual_quantiles[head]` carries the (1 − α) absolute-residual quantile in bps the inference path applies symmetrically as `[y_hat − q, y_hat + q]`; `rates_softmax_quantiles[head]` carries the per-head APS threshold for the auxiliary classifier. Both fields are optional — pre-#292 manifests load with `None` and the inference path falls back to a band-less response for the affected head.
+
+Per-trial metrics for the §16 comparison table land under `EvaluationMetrics.rates_metrics`: one block per head with MAE-bps / directional-accuracy / R² point estimates and 95% block-bootstrap CIs from `app.evaluation.regression_metrics.regression_metric_panel`. The runner `scripts/run_rates_heads_sweep.py` drives the 5-seed × 4-fold protocol and writes an aggregator-ready JSON keyed by head.
+
+Files changed:
+
+- `backend/app/models/rates_heads.py` — `RATES_HEAD_NAMES`, `RATES_HEAD_TARGET_COLUMNS`, `RATES_HEAD_LABEL_NAMES`, `resolve_rates_heads`
+- `backend/app/models/lstm.py` — `rates_regression_heads` / `rates_classification_heads` `nn.ModuleDict` blocks + per-head emission inside `forward` + `forward_multi_task`
+- `backend/app/models/config.py` — `rates_heads`, `rates_head_mode`, `rates_alpha` fields + `target_yield_2y_change_5d` / `target_yield_5y_change_5d` / `target_terminal_rate_change_5d` on `FeatureVector`
+- `backend/app/training/rates_targets.py` — `build_partition_rates_targets`, `fit_rates_scaler`, `inverse_standardise_bps`, `RatesHeadScaler`
+- `backend/app/training/loop.py` — `_compute_rates_loss`, `_build_rates_batch_loss`, `_compute_rates_partition_metrics`, `_maybe_write_rates_conformal_manifest`, per-partition rates target wiring + per-row index threading through the DataLoader
+- `backend/app/evaluation/conformal.py` — `rates_residual_quantiles` + `rates_softmax_quantiles` fields on `ConformalManifest`; new `calibrate_rates_regression_conformal`
+- `backend/app/evaluation/metrics.py` — `rates_metrics` on `EvaluationMetrics`; `rates_scalers` + `rates_quantile_edges` on `TrainingRunSummary`
+- `backend/app/services/forecaster.py` — `build_market_reaction_panel` (one card per active rates head + dual-head vol-regime card)
+- `backend/app/schemas.py` + `backend/app/main.py` — `RatesReactionCard`, `VolRegimeReactionCard`, `MarketReactionPanel` schemas + `POST /analyze/market` endpoint
+- `backend/app/train_forecaster.py` — `--rates-heads`, `--rates-head-mode`, `--rates-alpha` CLI flags
+- `frontend/components/analyze/MarketReactionPanel.tsx` — React component + `RatesReactionCard` sub-component
+- `frontend/lib/analyze/api.ts`, `frontend/lib/analyze/types.ts`, `frontend/pages/index.tsx` — `postAnalyzeMarket` + panel mount on workspace
+- `scripts/run_rates_heads_sweep.py` — 5-seed × 4-fold runner emitting per-head MAE-bps / dir-acc / R²
+- `tests/unit/test_rates_heads_loss.py`, `tests/unit/test_rates_heads_conformal.py`, `tests/unit/test_rates_heads_endpoint.py`, `frontend/tests/components/analyze/MarketReactionPanel.test.tsx` — wiring + integration + schema + frontend coverage
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.

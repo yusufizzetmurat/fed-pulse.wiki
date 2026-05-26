@@ -80,8 +80,8 @@ flowchart LR
     A0[Cross-bank pretraining<br/>parallel session]:::now
 
     B1[#291 Rates data + pre-meeting features]:::todo
-    C1[#292 Multi-target heads + conformal]:::todo
-    C2[#293 Market reaction panel]:::todo
+    C1[#292 Multi-target heads + conformal]:::done
+    C2[#293 Market reaction panel]:::done
     C3[#304 Dual-head retrofit on vol-regime]:::todo
     C4[#305 Surprise decomposition]:::todo
     C5[#307 Macro-regime conditioning]:::todo
@@ -354,8 +354,8 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | Issue | Tier | Wave | Status | Notes |
 |---|---|---|---|---|
 | #291 | MUST | 1 | merged (#312, squash `5ecfaf6`) | rates panel + 3 forward bps targets + 12 pre-meeting columns + regression metric panel; double-shift production bug surfaced in review and fixed before merge |
-| #292 | MUST | 2 | not started | — |
-| #293 | MUST | 2 | not started | — |
+| #292 | MUST | 2 | PR open (rates heads on shared encoder, regression-primary; aux 3-class easing/neutral/tightening surface per head; per-fold bps standardiser + tertile edges persisted; conformal schema extended with `rates_residual_quantiles` + `rates_softmax_quantiles`; per-trial `rates_metrics` block carries MAE-bps / dir-acc / R² with block-bootstrap CIs; `--rates-heads`, `--rates-head-mode`, `--rates-alpha` CLI flags; `scripts/run_rates_heads_sweep.py` runs the official 5-seed × 4-fold protocol; bundled with #293) | — |
+| #293 | MUST | 2 | PR open (`/analyze/market` endpoint + `MarketReactionPanel` + `RatesReactionCard` Pydantic schemas; React `MarketReactionPanel` component renders one card per rates head plus the dual-head vol-regime card; wired into `pages/index.tsx`; bundled with #292) | — |
 | #302 | MUST | 5 | not started | — |
 | #298 | MUST | 5 | not started | — |
 | #294 | SHOULD | 3 | merged (#313, squash `6716381`) | retrieval encoder fine-tune (sentence-transformer MNRL on FOMC same-meeting pairs, base `finbert_fed_adjacent_xbank_dapt`) + on-disk analog index + new `/analyze/analogs` endpoint serving top-k past statements with stance + a coarse `subsequent_vol_regime` bucket (raw target value withheld so the API output is not a label leak). Review pass added the walk-forward `--train-end` / `--fold-id` cut at training time, an `as_of_date` strict-backward filter at query time, atomic bundle writes, self-match suppression, and a sanitised 503 path before merge. |
