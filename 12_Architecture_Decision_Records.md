@@ -466,3 +466,22 @@ The cross-bank rows were originally tagged `sample_weight=0` to keep the supervi
 - `docs/adr/0015-regression-canonical-objective.md` — in-repo ADR
 - `06_Deep_Learning_Roadmap.md` §6.10 row 10 + row 10b — deprecated-as-canonical annotation + regression headline
 - `09_Risk_Register.md` R-18 — reframed mitigation
+
+## ADR 0016 — Forecaster research/serving split + promotion contract
+
+**Status.** Accepted (2026-05-27).
+
+**Context.** The pre-#336 `ForecasterModel` class was 712 lines and carried every research knob (eight architectures, three text variants, two output modes, three head modes, multi-task + log-RV + rates heads, LoRA, InfoNCE, credibility, class-weight knobs) alongside the production `/analyze` inference path. The class duplicated ~60 lines of input-prep verbatim across `forward()` and `forward_multi_task()`, and every research-side change had to preserve the serving back-compat surface because both consumers shared one class.
+
+**Decision.** Split the class into three modules. `ForecasterBase` owns the shared backbone (recurrent core, pooler, credibility / pooled-text adapters, sequence pooling) and the new `prepare_recurrent_input` helper that the duplicated input-prep collapses to. `ForecasterResearchModel` subclasses the base, carries every research knob, and threads both forward methods through the helper. `ForecasterServingModel` subclasses the base with a frozen ctor surface and a regression-canonical default per ADR 0015; it still supports `output_mode='classification'` so the regime classification card and the market-reaction panel keep working off `forward_multi_task`. The state_dict layout is identical across the two classes for shared modules, which makes the promotion path metadata-only. A new `scripts/promote_checkpoint.py` utility (and its `promote_research_checkpoint_to_serving` API) copies the state_dict into a serving-shape payload and bumps `model_version` with a `+serving` suffix; the in-process `_set_singleton_after_train` does the equivalent in memory after a fresh training run.
+
+**Consequences.** Research-side changes no longer have to preserve the serving back-compat surface. `services/forecaster.py` imports only the serving class and rebuilds a serving instance when stashing trained weights into the singleton. The pre-#322 v1 byte-identity regression test is replaced by `tests/regression/test_forecaster_canonical_determinism.py`, which pins (a) loss reproducibility at seed=11 on the post-#322 canonical config, (b) research-vs-serving forward parity at identical seed, and (c) determinism on the classification regime-card path. The `backend/app/models/lstm.py` module survives as a back-compat shim re-exporting `ForecasterModel` as the research class; the shim's removal is scheduled in a follow-up issue once in-repo importers have migrated.
+
+### References
+
+- Issue #336 (ForecasterModel research/serving split)
+- `docs/adr/0016-forecaster-research-serving-split.md` — in-repo ADR
+- `backend/app/models/forecaster_base.py` / `research_model.py` / `serving_model.py` — split modules
+- `scripts/promote_checkpoint.py` — promotion utility
+- `tests/regression/test_forecaster_canonical_determinism.py` — replacement determinism guard
+- ADR 0015 — regression-canonical objective the serving class defaults to

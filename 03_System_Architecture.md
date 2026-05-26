@@ -121,6 +121,7 @@ Boundaries in plain English:
 - `main.py` is the only file that orchestrates across services. Services know nothing about FastAPI.
 - `forecaster.py` is the only file that owns PyTorch. It exposes thin functions (`build_feature_vectors`, `forecast_quantitative_series`, `bootstrap_checkpoint`, `train_model`) to the rest of the code.
 - `data/*` is a self-contained offline pipeline with its own CLI entry points; the online API does not import it.
+- The forecaster module itself is split into two classes (ADR 0016). `ForecasterResearchModel` (`backend/app/models/research_model.py`) is the training entrypoint and carries every research knob. `ForecasterServingModel` (`backend/app/models/serving_model.py`) is the frozen inference surface that `services/forecaster.py` imports; it defaults to the regression-canonical head (ADR 0015) but still supports the classification surface so the regime card + market-reaction panel keep working off `forward_multi_task`. Both classes subclass `ForecasterBase` (`backend/app/models/forecaster_base.py`), which owns the shared backbone and the `prepare_recurrent_input` helper. Promotion from a research checkpoint to a serving artefact is metadata-only and runs through `scripts/promote_checkpoint.py`.
 
 ## 4. Runtime-mode state diagram
 
