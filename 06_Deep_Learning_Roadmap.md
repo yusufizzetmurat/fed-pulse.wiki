@@ -2258,7 +2258,7 @@ Three-class vol-regime task, target = `forward_realized_vol_10d` binned by per-f
 | 9 | **Path B Transformer (deprecated target, FOMC-only)** | market+rich+text | — | 0.5225 [0.493, 0.552] (deprecated target convention) | §6.7 — `apples-to-apples FOMC-only re-pool` |
 | 10 | Strict-forward Transformer (deprecated-as-canonical per ADR 0015) | market+rich+text | — | 0.4538 [0.434, 0.469] (HP-tuned cell #800; pooled w/ confirmation pass: ~0.461) | §6.7 — "HP sweep on strict-forward" |
 | 10b | **Strict-forward Transformer (canonical, dual head, `α = 0.5`)** | market+rich+text | — | **macro-F1 0.419 ± 0.070 (UI bucket)** + RMSE-`log_rv` 1.004 ± 0.200 (5 seeds × 5 folds; `backend/artifacts/experiments/dual_head_comparison_canonical.json`) | §6.15 — "Three-way comparison" (ADR 0015 / #322; dual canonical 2026-05-27) |
-| 10c | Flat-MLP comparator (Arm B, #327) | market+rich+text (no recurrence on text path) | — | _RMSE-`log_rv` / macro-F1 (UI bucket) — pending sweep_ | §6.15 — "Text-path architecture A/B" (#327; placeholder ADR 0016) |
+| 10c | Flat-MLP comparator (Arm B, #327) | market+rich+text (no recurrence on text path) | — | _RMSE-`log_rv` / macro-F1 (UI bucket) — pending sweep_ | §6.15 — "Text-path architecture A/B" (#327; ADR 0017) |
 
 Row 10b is the new canonical headline under ADR 0015 / #322 (amended 2026-05-27) — the dual head trained on `(1 - 0.5) * CE + 0.5 * MSE` over the 3-class label and `log(forward_realized_vol_10d)`, with the 3-class label recoverable at the UI from either the classifier-branch argmax or a bucketing of the regression branch against the same per-fold tertile cutoffs. Row 10 stays for historical record as the previous classification-canonical cell; the deprecation reflects that the canonical surface needs the continuous regression band #322 introduced, not that the underlying macro-F1 was an artefact — the three-way sweep showed the classification head holding at 0.417 ± 0.051 and dual matching at 0.419 ± 0.070 on the same UI-bucketed label space (regression-only lands at 0.220 ± 0.081, so the original "structural ceiling" framing is not supported on this corpus; see R-18 narrowed reframing). Row 9 stays for historical record only — its lift over row 10 (~0.07) is the magnitude the strict-forward audit attributed to the `close[t]` leakage path. See § 6.7 "Target convention correction" + ADR 0014 for the audit details. Row 10 also carries a calibrated set-size companion — see §6.12 for the APS prediction-set surface that runs on top of this checkpoint's softmax scores. The multi-task auxiliary-loss wiring §6.13 documents was run end-to-end on this cell and produced a documented null on the regime headline (joint-vs-stance-only CIs overlap, std grew ~70 %); the wiring remains in the codebase for the per-axis `/analyze` cards but is no longer pitched as a regime-headline lever.
 
@@ -2557,15 +2557,15 @@ Files:
 - `scripts/run_dual_head_comparison.py`, `scripts/run_derived_features_ablation.py` — three-way comparison runners
 - `tests/unit/test_dual_head_loss.py`, `tests/unit/test_derived_features_toggle.py` — wiring + integration coverage
 
-### Text-path architecture A/B (2026-05-26)
+### Text-path architecture A/B (2026-05-27)
 
-`#327` revisits the broadcast-static text path. The pre-#327 forecaster pools the encoder text into a single vector per event and tiles it across all 20 LSTM input bars, so the recurrent core's sequence capacity contributes nothing to the text signal. Two follow-on knobs land alongside the canonical regression head:
+`#327` revisits the broadcast-static text path. The pre-#327 forecaster pools the encoder text into a single vector per event and tiles it across all 20 LSTM input bars, so the recurrent core's sequence capacity contributes nothing to the text signal. Three knobs land alongside the canonical regression head:
 
 - `--text-channel per_bar` (Arm A) accepts a `(batch, seq_len, in_dim)` pooled-text tensor and projects through the adapter per timestep, giving the recurrent core actual per-bar text dynamics to consume. The new helper `app.training.loaders.build_per_bar_text_tensor` materialises the per-bar layout (default source: tile-replicate the prior-N FOMC pool across the lookback so the smoke contract holds without a new corpus ingestion; a future per-day loader slots into the same shape).
 - `--architecture flat_mlp` (Arm B) drops the sequence wrap entirely. `ForecasterFlatMLP` mean-pools the market window across the sequence axis and feeds `[pooled_market || pooled_text_adapter || rich]` through a two-layer MLP into the same multi-task / regression head shapes the recurrent forecaster mounts. Honest comparator for the LSTM-on-broadcast baseline.
 - `--text-adapter-warm-start <path>` pretrains the adapter on a proxy stance task (`app.models.text_adapter_warm_start.pretrain_text_adapter`), persists the warmed weights, and loads them into the forecaster's `text_adapter` at construction. The default zero-init starting point is replaced by a small-but-signal-aware init so the text path has a real gradient from epoch 0.
 
-Three-way comparison runner: `scripts/run_text_path_ab.py` exercises the current broadcast-static / Arm A / Arm B configurations across the official seed set and canonical fold protocol, emits one JSON keyed by arm. Make target: `make text-path-ab TRAINING_PACKAGE_ID=<id>`.
+Three-way comparison runner: `scripts/run_text_path_ab.py` exercises the current broadcast-static / Arm A / Arm B configurations across the official seed set and canonical fold protocol, emits one JSON keyed by arm. Make target: `make text-path-ab TRAINING_PACKAGE_ID=<id>`. The runner pins `input_size=RICH_FEATURE_SIZE` explicitly per the #322 follow-up contract and defaults `head_mode='dual'` so the comparison reads off the post-#322 canonical objective.
 
 | Arm | macro-F1 (UI bucket) [95% CI] | RMSE-`log_rv` [95% CI] | MAE-`log_rv` [95% CI] | Notes |
 |---|---|---|---|---|
@@ -2573,20 +2573,23 @@ Three-way comparison runner: `scripts/run_text_path_ab.py` exercises the current
 | `per_bar` (Arm A) | _pending sweep_ | _pending sweep_ | _pending sweep_ | Recurrent core consumes per-bar text dynamics |
 | `flat_mlp` (Arm B) | _pending sweep_ | _pending sweep_ | _pending sweep_ | No recurrence on the text path; flat MLP on pooled inputs |
 
-Acceptance (per issue #327): if Arm B wins or matches the broadcast-static baseline on the canonical objective, the sequence-model framing of the text path retires and the ADR records the verdict (placeholder reference: ADR 0016, lands as a follow-up commit once the GPU sweep populates the cells above).
+Acceptance (per issue #327): if Arm B wins or matches the broadcast-static baseline on the canonical objective (`regression_rmse_log_rv`), the sequence-model framing of the text path retires and ADR 0017 is re-statused from `Proposed` to `Accepted`. Cells populate via the GPU sweep in a follow-up commit.
 
 Files changed for the #327 surface:
 
-- `backend/app/models/lstm.py` — `text_channel='per_bar'` accepted in the constructor; `_build_text_slot` factored out so `forward` + `forward_multi_task` share the per-bar projection path
+- `backend/app/models/forecaster_base.py` — `text_channel='per_bar'` accepted in the ctor; `prepare_recurrent_input` branches on per-bar vs broadcast
+- `backend/app/models/research_model.py`, `serving_model.py` — `text_embedding_per_bar` plumbed through both forwards
 - `backend/app/models/flat_mlp.py` — new `ForecasterFlatMLP` (Arm B)
-- `backend/app/models/factory.py` — `architecture='flat_mlp'` dispatch
+- `backend/app/models/factory.py` — `architecture='flat_mlp'` dispatch (research-only)
 - `backend/app/models/text_adapter_warm_start.py` — proxy-task pretraining utility + checkpoint round-trip
-- `backend/app/models/config.py` — `flat_mlp` added to `FORECASTER_ARCHITECTURES`
+- `backend/app/models/config.py` — `flat_mlp` added to `FORECASTER_ARCHITECTURES`; `text_per_bar` field on `FeatureVector`
 - `backend/app/train_forecaster.py` — `--text-channel`, `--text-adapter-warm-start` CLI flags
 - `backend/app/training/loaders.py` — `build_per_bar_text_tensor` helper
+- `backend/app/training/loop.py` — `_build_model` honours `text_adapter_warm_start`
 - `scripts/run_text_path_ab.py` — three-way runner emitting `text_path_ab.json`
 - `Makefile` — `text-path-ab` target
 - `tests/unit/test_text_path_arms.py`, `tests/unit/test_text_adapter_warm_start.py` — smoke + parity + warm-start round-trip coverage
+- `docs/adr/0017-text-path-architecture-decision.md` — the A/B contract; `Status: Proposed (awaiting sweep results)`
 
 ### 8.4 Rates-complex heads (#292) — three more regression heads on the shared encoder
 
