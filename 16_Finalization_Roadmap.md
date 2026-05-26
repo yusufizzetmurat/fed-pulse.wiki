@@ -14,6 +14,8 @@ Build a shared FOMC-text encoder via cross-central-bank pretraining and apply it
 
 This is one sentence and it has to do a lot of work. Every issue below maps to a clause in it. The "deployable on any machine" clause is non-negotiable: a research repo that only runs on the author's machine does not clear the product bar regardless of how strong the methodology is.
 
+**Methodology hardening (2026-05-26 batch).** A post-analysis pass surfaced sixteen issues spanning target construction, headline reporting, leak-path auditing, conformal calibration class-conditioning, retrieval supervision, encoder canonicalisation, architectural winnowing, reserved-holdout discipline, and reproducibility-numerical contract. The issues land as #322 – #324 + #326 – #338 (with #325 closed as a network-retry duplicate) and slot into the existing waves (§4) and tiers (§11). Four are MUST tier — the canonical training-objective flip (#322), the honest headline (#323), the per-feature provenance audit (#324), and the class-conditional conformal coverage (#326) — because each addresses a structural defect that can be challenged on review of the published numbers. The complete batch with bundling, tier framing, and PR bundling appears alongside the original roadmap children in §5 / §6 / §11 / §13.
+
 ---
 
 ## 2. What is already locked
@@ -34,6 +36,10 @@ The infrastructure these panels share is in place. The roadmap below only adds n
 ### Panel 1 — Statement decomposition (already shipped)
 
 Multi-axis text classifier. Per-statement labels for stance, factor, certainty, and topic. Visual polish and design-system unification tracked under [#201](https://github.com/yusufizzetmurat/fed-pulse/issues/201).
+
+### Methodology hardening note for Panel 2
+
+The dual-head retrofit framing in this section is now subsumed by #322 (regression-canonical training objective). Under #322 the regression head on `log(RV)` becomes the canonical training objective and 3-class classification demotes to a UI-side bucketing of the regression output. The three-way comparison (classification-only / regression-only / dual) shipped in #304 remains the empirical artefact that motivates the flip; the methodology paragraph below is preserved as the historical framing of the dual-head experiment.
 
 ### Panel 2 — Market reaction forecast (new)
 
@@ -141,6 +147,29 @@ The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pul
 | [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302) | Deployability — make inference + retraining portable to any machine | HF Hub push of encoders + checkpoints + training packages + caches, `hf://` registry support, inference container, cloud deploy, reproducibility script | #292 (canonical checkpoint), cross-bank encoder |
 | [#298](https://github.com/yusufizzetmurat/fed-pulse/issues/298) | End-to-end demo flow + thesis report figures | `demo_end_to_end.py` script, figure-generation notebook, §6 figure refresh | all of the above |
 
+### Methodology hardening batch (2026-05-26)
+
+These sixteen child issues address the post-analysis methodology pass. They slot into the existing waves (§4) — Wave 1 (foundations: #324, #333), Wave 2 (architecture: #322, #327, #330, #331), Wave 3 (retrieval: #329), Wave 4 (trajectory: #332), Wave 5 (reporting + cross-cutting: #323, #326, #328, #334, #335, #336, #337, #338).
+
+| # | Title | Scope | Depends on |
+|---|---|---|---|
+| [#322](https://github.com/yusufizzetmurat/fed-pulse/issues/322) | Regression-canonical training objective + dual-head three-way comparison | Promote regression head on `log(RV)` to canonical; demote 3-class to UI-side bucket; publish three-way comparison; ADR | #304 (merged) |
+| [#323](https://github.com/yusufizzetmurat/fed-pulse/issues/323) | Honest headline reporting (FOMC-only + per-class P/R/F1 + fold-4 with/without + aggregation rule + macro-release ablation) | Four reporting variants per canonical cell; benchmark-policy §Aggregation; R-17 mitigation note updated | #322 |
+| [#324](https://github.com/yusufizzetmurat/fed-pulse/issues/324) | Per-feature provenance audit + leak-path closure | Audit every FeatureVector column; benchmark-policy §Feature Provenance; per-feature as-of regression test | — |
+| [#326](https://github.com/yusufizzetmurat/fed-pulse/issues/326) | Class-conditional conformal coverage + set-size distribution | Per-class-conditional coverage per fold; set-size distribution; switch to regression bands if #322 lands | #322 |
+| [#327](https://github.com/yusufizzetmurat/fed-pulse/issues/327) | Text-path architecture decision (per-bar features or drop sequence wrap) + adapter warm-start | A/B comparison vs broadcast-static baseline; warm-start text adapters | #322 |
+| [#328](https://github.com/yusufizzetmurat/fed-pulse/issues/328) | Multi-task null finding lead + factor-axis disposition | Report joint-vs-stance-only as a null finding; backfill factor axis or drop the head | — |
+| [#329](https://github.com/yusufizzetmurat/fed-pulse/issues/329) | Retrieval supervision rebuild on shared-axis pairs + recall@k eval | MNRL on shared-stance pairs; hand-labelled recall@k eval set; replace encoder if it beats baseline | #294 (merged), #295 (PR open) |
+| [#330](https://github.com/yusufizzetmurat/fed-pulse/issues/330) | Canonical encoder split (classifier substrate vs retrieval substrate) | Register two canonical encoders with `role:` tags in `registry.yaml`; rerun headline against classifier substrate | #322 |
+| [#331](https://github.com/yusufizzetmurat/fed-pulse/issues/331) | TFT faithful implementation or drop from architecture comparison | Either implement TFT's native quantile head OR drop TFT + footnote | — |
+| [#332](https://github.com/yusufizzetmurat/fed-pulse/issues/332) | Trajectory baselines vs `previous_stance` + `rolling_majority` + parameter-count cap | Publish naive-baseline cells; cap Transformer arm; lift-or-no-lift badge on `/analyze/trajectory` | #296 (merged) |
+| [#333](https://github.com/yusufizzetmurat/fed-pulse/issues/333) | Reserved post-cutoff holdout scrape + sealed-once eval contract | Scrape post-cutoff FOMC events; sealed-eval loader contract + audit token; one-shot final-report number | #322 |
+| [#334](https://github.com/yusufizzetmurat/fed-pulse/issues/334) | Reporting honesty pass (rich-features dominance + substitution finding + per-family ablation) | Per-family ablation on the rich-feature block; lead §6 with substitution + negative-interaction finding; rewrite §16 framing | — |
+| [#335](https://github.com/yusufizzetmurat/fed-pulse/issues/335) | Reproducibility numerical-contract CI smoke | `reproduce-smoke` workflow that asserts macro-F1 within ±0.005 of pinned reference | #302 (PR open) |
+| [#336](https://github.com/yusufizzetmurat/fed-pulse/issues/336) | ForecasterModel split (research vs serving) + forward dedup + dead-code sweep | Two model classes; promotion contract; extract `_prepare_recurrent_input`; delete retired `forecast_mode` paths | — |
+| [#337](https://github.com/yusufizzetmurat/fed-pulse/issues/337) | Per-fold quantile framing + benchmark-policy aggregation + LLM cache pinning | Drop "per-fold leakage protection" framing; pin LLM-features cache SHA + size in `registry.yaml`; LLM-cache-immutability rule | — |
+| [#338](https://github.com/yusufizzetmurat/fed-pulse/issues/338) | UI surface alignment with regression-canonical headline | `/analyze` renders regression bands as primary; evidence cards link each panel to backing §6 cell | #322, #328, #332 |
+
 ---
 
 ## 6. PR bundling
@@ -161,6 +190,24 @@ One PR per child issue is the default. Per the bigger-PR preference established 
 
 That gives roughly 8-9 PRs total for the remaining roadmap, each comfortably in the 1.5-3 kLoC review-friendly range. The three SNR-lifting issues (#305, #306, #307) account for one extra PR each over the previous count and slot naturally into the existing wave bundles.
 
+**Methodology-hardening bundles.** The 2026-05-26 batch adds eight additional PRs:
+
+- **#322 stays standalone** — the training-objective flip is a real model change with downstream effects on conformal, UI, and the encoder split. Expected size ~1.2 kLoC.
+- **#323 + #326** bundle as one "honest reporting + class-conditional conformal" PR (~1.5 kLoC). Both rewrite the §6 / §6.12 publication surface for the canonical headline; reviewing together avoids two passes over the same wiki sections.
+- **#324 stays standalone** — provenance audit is doc-heavy + per-feature regression tests; standalone review surface keeps the audit auditable. Expected size ~0.8 kLoC (mostly tests + docs).
+- **#327 + #330** bundle as one "text-path architecture" PR (~1.8 kLoC) — both touch the encoder + fusion path; the encoder-split work registers the canonical classifier substrate the text-path A/B then targets.
+- **#328 + #334** bundle as one "reporting honesty + multi-task disposition" PR (~1.2 kLoC). Both lead §6 reframing changes and both touch the multi-axis surface.
+- **#329 stays standalone** — retrieval supervision rebuild is a self-contained workstream against the in-flight #295 panel. Expected size ~1.5 kLoC.
+- **#331 stays standalone** — TFT decision is small either way (~0.4 kLoC) and is on the architecture-sweep critical path.
+- **#332 stays standalone** — trajectory baselines + cap are localised to the trajectory module. Expected size ~0.8 kLoC.
+- **#333 stays standalone** — sealed-eval contract is a foundation change; pairing it with anything risks coupling reviewers don't need. Expected size ~1.0 kLoC.
+- **#335 stays standalone** — CI workflow + pinned reference is its own review surface (deployment / CI side). Expected size ~0.6 kLoC.
+- **#336 stays standalone** — the ForecasterModel split is a large refactor (~2.5 kLoC) that should not bundle with anything else; reviewers need to track the model surface change end-to-end.
+- **#337 stays standalone** — three small documentation + registry edits (~0.4 kLoC).
+- **#338 stays standalone** — UI alignment depends on #322 / #328 / #332 landing first; bundling it with any of those would force a UI re-review every time the underlying model decision moves. Expected size ~1.5 kLoC.
+
+That adds roughly nine PRs (after bundling) on top of the original eight, for a total review surface of seventeen PRs across the finalization window.
+
 ---
 
 ## 7. Acceptance for finalization
@@ -174,14 +221,26 @@ The roadmap has three closure tiers (defined in §11). Acceptance is keyed to ea
 - A fresh machine with only Docker and an HF token can pull the inference container, start it, and receive a valid `/analyze` response. The deployed surface is reachable at a public URL.
 - This wiki page reports per-head metrics with block-bootstrap CIs under the canonical walk-forward protocol for every mounted head.
 - Demo script in #298 runs cleanly on the deployed URL via documented commands.
+- Canonical training objective is the regression head on `log(RV)` per #322; 3-class classification is a UI-side bucketing of the regression output.
+- Headline reports both the FOMC-only stratified number and the mixed-pool number per #323, with per-class P/R/F1 footnote on every macro-F1 cell and an explicit aggregation rule in `docs/benchmark-policy.md`.
+- Per-feature provenance audit per #324 is published; any leak found re-baselined the canonical cell before the headline locks.
+- Conformal coverage per #326 is reported per-class-conditional + with set-size distribution (or the canonical surface has flipped to regression bands per #322).
 
 **SHOULD closure (strong thesis).** Lifts the submission from minimum-viable to defensible product + methodology:
 
 - Every SHOULD-tier child issue (§11) closed and merged to `dev`.
 - Retrieval panel renders top-3 analog cards with real backend data.
-- Dual-head methodology comparison (#304) reported in §16 with the three configurations evaluated on the same fold protocol.
+- Dual-head methodology comparison (#304) reported in §6 with the three configurations evaluated on the same fold protocol.
 - XAI overlay (#297) available across every mounted head.
 - Design system unified (#201) across all panels.
+- Text-path architecture decision (#327) published as an A/B against the broadcast-static baseline.
+- Retrieval encoder rebuilt on shared-axis pairs (#329) with recall@k vs the cosine baseline, OR the baseline encoder is documented as the canonical retrieval surface if the rebuild does not lift.
+- Encoder roles split per #330: `role: classifier` and `role: retrieval` registered separately in `registry.yaml`.
+- TFT is either implemented faithfully or dropped per #331 — no hostile-evaluation row in the architecture-comparison table.
+- Trajectory baselines per #332 published; `/analyze/trajectory` carries an explicit lift-or-no-lift badge.
+- Reserved post-cutoff holdout per #333 exists; the report's headline cites both the in-protocol headline and the sealed-eval headline.
+- Rich-feature per-family ablation per #334 published in §6.
+- Reproducibility CI smoke per #335 green on `main`.
 
 **STRETCH closure (publishable extension).** Methodological depth that turns the submission into a publishable contribution:
 
@@ -192,6 +251,9 @@ The roadmap has three closure tiers (defined in §11). Acceptance is keyed to ea
 - Macro-regime conditioning ablation (#307) reported.
 - A documented `make reproduce-all` command on a fresh checkout fetches the training package + caches from HF and runs a training smoke successfully.
 - §6 figures regenerated and referenced from the report.
+- `ForecasterModel` refactored per #336 with research vs serving split + dead-code sweep.
+- Per-fold quantile framing + LLM cache pinning per #337 shipped.
+- UI surface aligned with regression-canonical headline per #338.
 
 If MUST closes but SHOULD slips, the submission is honest about which methodological lanes are deferred. If MUST slips, escalate per the schedule guardrails in §13.
 
@@ -227,7 +289,7 @@ Tracked under [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302). T
 
 ## 9. Risks and what is out of scope
 
-Tracked in `09_Risk_Register.md` once the new heads land. Known risks at the time of writing:
+Tracked in `09_Risk_Register.md` once the new heads land. The 2026-05-26 methodology-hardening batch partially supersedes two existing risks: R-17 (wf_fold_4 regime-coverage) is now actively mitigated by #323 (the headline reports with-and-without fold-4 inclusion), and R-18 (SNR ceiling on forward 10-day vol) reframes under #322 (the ceiling is target-construction, not signal; the regression head removes the structural classification limit). Known risks at the time of writing:
 
 - **Cross-bank encoder transfer might disappoint.** If MLM-pretrained encoder on BIS speeches does not lift downstream FOMC retrieval or per-axis classifier metrics, the retrieval panel falls back to FinBERT-FedAdjacent and the encoder story shifts to "tested but did not transfer cleanly". This is reported honestly either way.
 - **Rates targets might not show the expected SNR advantage.** The hypothesis is that 2y and terminal-rate regression heads beat the vol-regime classifier in directional accuracy and R² by a meaningful margin. If they don't, the multi-target panel still ships but the headline finding becomes "rates complex is comparable, not better".
@@ -297,27 +359,27 @@ That is the complete list. The fifteen child issues partition into four panels +
 
 ## 11. Tiering
 
-The thirteen child issues partition into three tiers based on whether the submission is incomplete without them, materially weaker without them, or genuinely follow-up extensions. The tiering exists so cuts under schedule pressure are pre-decided rather than emergency-decided.
+The twenty-nine child issues partition into three tiers based on whether the submission is incomplete without them, materially weaker without them, or genuinely follow-up extensions. The tiering exists so cuts under schedule pressure are pre-decided rather than emergency-decided.
 
 | Tier | Definition | Issues | Count |
 |---|---|---|---|
-| **MUST** | Submission is incomplete without it; cuts here mean failing the product bar | #291, #292, #293, #302, #298 | 5 |
-| **SHOULD** | Strong submission if shipped, materially weaker if cut; cuts here mean a thinner story but still defensible | #294, #295, #304, #297, #201, #309 | 6 |
-| **STRETCH** | Ships if MUST + SHOULD close cleanly; cuts here are publishable as follow-up work | #296, #305, #306, #307, #310 | 5 |
+| **MUST** | Submission is incomplete without it; cuts here mean failing the product bar | #291, #292, #293, #302, #298, #322, #323, #324, #326 | 9 |
+| **SHOULD** | Strong submission if shipped, materially weaker if cut; cuts here mean a thinner story but still defensible | #294, #295, #304, #297, #201, #309, #327, #328, #329, #330, #331, #332, #333, #334, #335 | 15 |
+| **STRETCH** | Ships if MUST + SHOULD close cleanly; cuts here are publishable as follow-up work | #296, #305, #306, #307, #310, #336, #337, #338 | 8 |
 
 **Reading the tiers:**
 
-The MUST tier is the floor — rates data + multi-target heads + reaction panel + deployable container + demo. Without any one of those, the submission has a structural gap that the report cannot paper over.
+The MUST tier is the floor — rates data + multi-target heads + reaction panel + deployable container + demo + the four methodology-hardening items (regression-canonical objective, honest headline, provenance audit, class-conditional conformal). Without any one of those, the submission has a structural gap that the report cannot paper over.
 
-The SHOULD tier is what turns the submission from minimum-viable to defensible product + methodology — retrieval panel + dual-head methodology comparison + XAI overlay + design polish.
+The SHOULD tier is what turns the submission from minimum-viable to defensible product + methodology — retrieval panel + dual-head methodology comparison + XAI overlay + design polish + the nine methodology-hardening SHOULDs (text-path A/B, multi-task null disposition, retrieval supervision rebuild, encoder split, TFT decision, trajectory baselines, reserved holdout, reporting honesty, reproducibility CI).
 
-The STRETCH tier is the SNR-lifting work and the trajectory panel. Each is publishable independently as follow-up; cutting any of the four does not invalidate the thesis story but each retained one adds methodological depth.
+The STRETCH tier is the SNR-lifting work + the trajectory panel + the three methodology-hardening STRETCHes (`ForecasterModel` refactor, per-fold framing + LLM cache, UI alignment). Each is publishable independently as follow-up; cutting any one does not invalidate the thesis story but each retained one adds methodological depth.
 
 **Cut decision tree.** If the burn-down (§13) shows progress trailing the schedule guardrails, cuts are taken in this order:
 
-1. **First cut:** anything in STRETCH not yet in active development. Preferred cut order — #310 (conditional on #309 anyway) → #307 (smallest standalone value, simplest cut to absorb) → #306 (depends on retrieval panel) → #305 (largest methodological loss, cut last) → #296 (full panel; cutting late is expensive).
-2. **Second cut:** SHOULD items not yet in active development. Preferred order — #297 (XAI; demoable without it) → #309 (data-pipeline audit; defer to a follow-up paper if needed) → #295 (retrieval panel; can keep the API surface but no UI) → #304 (dual-head; keeps existing classifier untouched) → #201 (design polish; functional UI without it).
-3. **Third cut:** never. If we are about to cut into MUST, the timeline has failed and the right move is to ask the advisor for a brief extension rather than ship an incomplete submission.
+1. **First cut:** anything in STRETCH not yet in active development. Preferred cut order — #310 (conditional on #309 anyway) → #338 (UI alignment; depends on #322 anyway) → #337 (doc + registry edits; low methodology cost) → #336 (large refactor; defer to follow-up paper) → #307 (smallest standalone SNR value) → #306 (depends on retrieval panel) → #305 (largest methodological loss, cut last in SNR group) → #296 (full panel; cutting late is expensive).
+2. **Second cut:** SHOULD items not yet in active development. Preferred order — #297 (XAI; demoable without it) → #309 (data-pipeline audit; defer to a follow-up paper if needed) → #335 (CI smoke; the rest of #302 still ships) → #331 (TFT; drop-with-footnote is cheap) → #334 (reporting honesty; can be condensed into a paragraph in the report) → #295 (retrieval panel; can keep the API surface but no UI) → #332 (trajectory baselines; panel still ships with a no-lift badge derived from #296 numbers) → #304 (dual-head; #322's regression flip remains canonical even without the historical comparison) → #201 (design polish; functional UI without it) → #333 (sealed holdout; the in-protocol headline still ships) → #330 (encoder split; the canonical encoder stays as the cross-bank one with an explicit caveat) → #327 (text-path A/B; ships as a documented limitation if cut) → #328 (multi-task null; reports as a passing footnote in §6) → #329 (retrieval supervision; the existing #294 encoder stays canonical).
+3. **Third cut:** never. If we are about to cut into MUST — including any of the four methodology-hardening MUSTs (#322, #323, #324, #326) — the timeline has failed and the right move is to ask the advisor for a brief extension rather than ship an incomplete submission. The four methodology MUSTs are explicitly in the cut-never set because each addresses a structural defect that a reviewer can independently raise against the published numbers.
 
 An issue is considered cut when it has not entered active development by the corresponding deadline in §13. Once an issue is in flight, it finishes — partial-implementations create maintenance debt that costs more than the cut would have saved.
 
@@ -369,6 +431,22 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #306 | STRETCH | 3 | not started | depends on #294 |
 | #307 | STRETCH | 2 | not started | depends on #292 |
 | #310 | STRETCH | 2 | not started | conditional on #309; closes won't-fix if #309 drops derived features |
+| #322 | MUST | 2 | not started | regression-canonical objective; depends on #304 (merged); ADR + three-way comparison + canonical config flip |
+| #323 | MUST | 5 | not started | honest headline reporting (FOMC-only + per-class + fold-4 + aggregation + macro-release); depends on #322 |
+| #324 | MUST | 1 | not started | per-feature provenance audit; standalone |
+| #326 | MUST | 5 | not started | class-conditional conformal coverage + set-size; depends on #322 |
+| #327 | SHOULD | 2 | not started | text-path A/B + adapter warm-start; depends on #322 |
+| #328 | SHOULD | 5 | not started | multi-task null finding + factor-axis disposition; standalone |
+| #329 | SHOULD | 3 | not started | retrieval supervision rebuild + recall@k eval; depends on #294 (merged) and #295 (PR open) |
+| #330 | SHOULD | 2 | not started | canonical encoder split (classifier vs retrieval substrate); depends on #322 |
+| #331 | SHOULD | 2 | not started | TFT faithful or drop; standalone |
+| #332 | SHOULD | 4 | not started | trajectory baselines + parameter-count cap; depends on #296 (merged) |
+| #333 | SHOULD | 1 | not started | reserved post-cutoff holdout + sealed-once eval contract; depends on #322 |
+| #334 | SHOULD | 5 | not started | reporting honesty pass (rich-features dominance + substitution + per-family ablation); standalone |
+| #335 | SHOULD | 5 | not started | reproducibility numerical-contract CI smoke; depends on #302 (PR open) |
+| #336 | STRETCH | 5 | not started | ForecasterModel split + forward dedup + dead-code sweep; standalone |
+| #337 | STRETCH | 5 | not started | per-fold quantile framing + benchmark-policy aggregation + LLM cache pinning; standalone |
+| #338 | STRETCH | 5 | not started | UI surface alignment with regression-canonical headline; depends on #322, #328, #332 |
 
 **Parallel session state** (cross-bank pretraining + DAPT — separate from the §5 roadmap children):
 
@@ -394,6 +472,9 @@ These guardrails are conservative on purpose. Hitting them early is much cheaper
 - Umbrella tracking issue — [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299)
 - Deployability tracking issue — [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302)
 - Dual-head methodology issue — [#304](https://github.com/yusufizzetmurat/fed-pulse/issues/304)
+- Methodology-hardening MUST batch — [#322](https://github.com/yusufizzetmurat/fed-pulse/issues/322), [#323](https://github.com/yusufizzetmurat/fed-pulse/issues/323), [#324](https://github.com/yusufizzetmurat/fed-pulse/issues/324), [#326](https://github.com/yusufizzetmurat/fed-pulse/issues/326)
+- Methodology-hardening SHOULD batch — [#327](https://github.com/yusufizzetmurat/fed-pulse/issues/327)–[#335](https://github.com/yusufizzetmurat/fed-pulse/issues/335)
+- Methodology-hardening STRETCH batch — [#336](https://github.com/yusufizzetmurat/fed-pulse/issues/336), [#337](https://github.com/yusufizzetmurat/fed-pulse/issues/337), [#338](https://github.com/yusufizzetmurat/fed-pulse/issues/338)
 - Earlier phase plan — [Project Plan](05_Project_Plan)
 - Deep-learning backlog this page consolidates — [DL Roadmap](06_Deep_Learning_Roadmap)
 - Architecture and lifecycle — [System Architecture](03_System_Architecture), [ML Lifecycle](11_ML_Lifecycle)
