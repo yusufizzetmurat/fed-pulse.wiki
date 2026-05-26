@@ -2440,6 +2440,30 @@ The same Transformer cell (h=128, layers=2, dropout=0.2, lr=1e-3, weight-decay=1
 - `backend/app/training/loss.py` — `MultiTaskLoss.forward(stance_sample_weight=...)` (kwarg-only, defaults `None` for byte-identity with the legacy path)
 - `06_Deep_Learning_Roadmap.md` §6.13 — the multi-task loss foundation this bundle exercises end-to-end
 
+## 6.15 Dual-head methodology + derived-features ablation (2026-05-26)
+
+Two `train_forecaster.py` CLI knobs land together because both touch the forecaster's input-fusion path. Defaults reproduce the pre-PR pipeline byte-for-byte.
+
+**`--head-mode {classification,regression,dual}` (#304).** Default `classification` keeps the existing 3-class CE head as the only output and matches the pre-#304 byte-identical state. `regression` mounts a `log(forward_realized_vol_10d)` MSE head off the same pooled backbone output and drops the CE contribution. `dual` keeps both heads and trains the joint loss `(1 - alpha) * CE + alpha * MSE`. `--regression-alpha` (default 0.5) controls the mix.
+
+The empirical motivation lives in `16_Finalization_Roadmap.md` §3 / §5: the Bundle A.2 sweep showed class-1 (`normal` vol-regime) recall collapsed near 0.07 across both arms, the `class_weight_power=2.0` null probe did not move it, and the structural diagnosis (per-fold quantile edges sitting in the meat of a continuous-target distribution) implies a methodological ceiling that no head-side trick on the classifier alone can break. The dual-head retrofit adds a log-RV regression branch so the encoder receives a finer-grained gradient signal while the existing classification surface (conformal sets, calm / normal / high badge, coverage) keeps shipping unchanged.
+
+Eval surface: `EvaluationMetrics.regression_rmse_log_rv`, `regression_mae_log_rv`, `regression_loss` populate whenever the regression head ran. `scripts/run_dual_head_comparison.py` runs all three configurations on the same fold protocol and emits a single JSON the §16 table reads.
+
+**`--use-derived-text-features {on,off}` + `--no-derived-text-features` (#309).** Default `on` is the pre-#309 baseline. `off` zeros the FeatureVector's `sentiment_score` (per-bar slot 0) plus the multi-axis 6-slot at positions `[29:35]` (stance_hawk / stance_dove / stance_neutral / time_label_forward / certain_label_certain / stance_missing) after the per-fold RobustScaler is applied, and masks the multi-task aux `factor` / `certainty` / `topic` axes to all-False. The document-level encoder text path stays wired so the only signal that drops is the per-sentence aggregated one.
+
+The motivation is the structural concern documented in `16_Finalization_Roadmap.md` §3: the per-sentence multi-axis classifier (macro-F1 ~0.50 per axis) feeds an argmax-collapsed slot into the forecaster, the encoder over the full document already aggregates the same signal more capably, and the multi-task joint-training null result (#273, PR #282) is circumstantial evidence that the encoder extracts the multi-axis signal implicitly. `scripts/run_derived_features_ablation.py` runs baseline / ablation / replacement (replacement skips with a documented note when the #291 pre-meeting rates columns are not on disk).
+
+Files:
+
+- `backend/app/models/config.py` — `head_mode`, `regression_alpha`, `use_derived_text_features` fields + `from_model` round-trip
+- `backend/app/models/lstm.py` — `regression_head` mount + `forward_multi_task` log_rv branch
+- `backend/app/training/loop.py` — `_build_partition_log_rv_target`, `_zero_derived_text_features`, dual-head loss helpers (`_combine_dual_head_loss`, `_maybe_add_dual_head_loss`), expanded DataLoader arity (2/3/4/5/8/9/10/11)
+- `backend/app/evaluation/metrics.py` — `regression_rmse_log_rv`, `regression_mae_log_rv`, `regression_loss` fields
+- `backend/app/train_forecaster.py` — `--head-mode`, `--regression-alpha`, `--use-derived-text-features`, `--no-derived-text-features` CLI surface
+- `scripts/run_dual_head_comparison.py`, `scripts/run_derived_features_ablation.py` — three-way comparison runners
+- `tests/unit/test_dual_head_loss.py`, `tests/unit/test_derived_features_toggle.py` — wiring + integration coverage
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
