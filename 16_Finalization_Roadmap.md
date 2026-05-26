@@ -25,9 +25,9 @@ The infrastructure these panels share is in place. The roadmap below only adds n
 - Walk-forward + 20-day embargo + block-bootstrap CI protocol — `docs/benchmark-policy.md`
 - Multi-task encoder + per-axis loss + per-bank evaluation — PRs in §6.13
 - Strict-forward target convention — §6.7 "Target convention correction", `tests/unit/test_forward_realized_vol_strict_forward.py`
-- Conformal prediction wrapper (regression + classification) — §6.12, ADR 0012
-- Multi-axis text classifier (stance / factor / certainty / topic) — already mounted on `/analyze`
-- Cross-bank pretraining against `samchain/BIS_speeches_97_23_MLM` — running in a parallel session against the FinBERT-FedAdjacent base
+- Conformal prediction wrapper (regression + marginal classification coverage) — §6.12, ADR 0012. Class-conditional coverage is not yet locked and is tracked as a MUST gap under #326.
+- Multi-axis text classifier (stance / factor / certainty / topic) — already mounted on `/analyze`. The `factor` head currently trains on an empty supervision pool and emits effectively-random predictions; disposition tracked under #328.
+- Cross-bank pretraining against `samchain/BIS_speeches_97_23_MLM` — running in a parallel session against the FinBERT-FedAdjacent base. The resulting `finbert_fed_adjacent_xbank_dapt` checkpoint is pinned as the canonical encoder, but Bundle A.2 / A.4 surfaced a null on the headline target — the canonical-encoder choice is justified by the retrieval task (#329) and the trajectory model, not by the headline. Encoder-role split tracked under #330.
 
 ---
 
@@ -43,11 +43,13 @@ The dual-head retrofit framing in this section is now subsumed by #322 (regressi
 
 ### Panel 2 — Market reaction forecast (new)
 
-Three side-by-side forecasts on a shared encoder:
+**Current canonical framing (post-#322).** Three side-by-side forecasts on a shared encoder, all regression-primary:
 
-- Regime classification at 10 days (existing head, dual-head regression retrofit via #304)
-- 2y Treasury yield change at 5 days (new head, regression-primary)
-- Terminal-rate change at 5 days (new head, regression-primary)
+- Forward 10-day realised volatility on `log(RV)` — regression head with UI-side bucketing into calm / normal / high (replaces the deprecated classification-canonical path)
+- 2y Treasury yield change at 5 days — regression head
+- Terminal-rate change at 5 days — regression head
+
+**Historical framing (pre-#322), preserved for context.** The original Panel-2 framing led with the regime classifier as canonical and treated the dual-head regression as a #304 retrofit. The paragraphs below preserve that framing so the empirical motivation for #304 stays citable; the canonical-objective flip is documented at #322 and the surface-level changes (UI, conformal canonical, encoder choice) ride under #338, #326, and #330 respectively.
 
 The 2y and terminal rate heads are added because the rates complex carries a higher SNR for FOMC-driven movement than equity vol: the text communicates expected policy path and the front of the curve prices it directly. The mechanism is one step shorter, the data is freely available from FRED + CME, and the existing multi-task plumbing accommodates them without architectural changes.
 
@@ -67,9 +69,13 @@ Pre-meeting expectation features (futures-implied next-move probability, 5d trai
 
 ### Panel 3 — Historical analog retrieval (new)
 
+**Methodology hardening note (post-#329).** The originally-shipped retrieval encoder (per #294) was trained with MNRL on same-meeting positive pairs — supervision that learns "same-meeting-ness," not "same-stance-ness." #329 rebuilds the contrastive supervision on shared-axis pairs (stance / factor / topic), adds a hand-labelled recall@k eval set, and only promotes the new encoder if it beats the FinBERT-FedAdjacent cosine baseline. The framing below describes the in-place behaviour; the supervision rebuild rides on top of that surface without changing the API contract.
+
 A sentence-transformer fine-tuned on the FOMC corpus, starting from the cross-bank pretrained encoder. Indexes every historical FOMC statement. New `/analyze/analogs` endpoint returning top-k similar past statements with the regime that followed each. Answers the natural Fed-watcher question "when did the Fed last sound like this?".
 
 ### Panel 4 — Hawkish / dovish trajectory (new)
+
+**Methodology hardening note (post-#332).** The Transformer arm shipped in #296 runs at 4 layers × 64 d_model × 4 heads (~200k parameters) against ~250 historical statements, with no published baseline against naive predictors that high-autocorrelation stance sequences score well on by default. #332 publishes the `previous_stance` + `rolling_majority(N=3)` + small-LSTM baselines on the canonical fold protocol, caps the Transformer arm at 2 layers × 32 d_model unless the floor is cleanly beaten by ≥5pp directional accuracy, and surfaces an explicit lift-or-no-lift badge on `/analyze/trajectory`. The framing below describes the in-place panel; the baseline + cap discipline rides on top.
 
 A sequence-of-meetings model predicting next-meeting stance from the last N meeting-level embeddings + market context. Distinct from the per-statement classifier — different time scale, different mechanism. New `/analyze/trajectory` endpoint and a chart panel showing the last 12 meetings as semantic markers with a projected next point and confidence band.
 
@@ -121,6 +127,53 @@ flowchart LR
 ```
 
 Wave 1 (foundations) unblocks Wave 2 (market reaction panel). Wave 3 (retrieval) is independent of Waves 1-2 once the cross-bank encoder lands. Wave 4 (trajectory) is independent of Waves 2-3 and depends only on the cross-bank encoder. Wave 5 (cross-cutting) starts once at least one head from Waves 2-4 is mounted; #298 closes last and depends on deployability (#302) being live so the demo can hit the deployed URL.
+
+**Methodology-hardening batch sequencing (2026-05-26).** The eighteen post-analysis issues (#322 – #324 + #326 – #339 + #341 – #342) hang off the original-roadmap nodes above. The chart below carries only the dependency edges between the new issues plus their anchor points back into the original-roadmap surface; rendering them in one combined chart was unreadable.
+
+```mermaid
+flowchart LR
+    classDef must fill:#fee2e2,stroke:#dc2626,color:#111
+    classDef should fill:#fef3c7,stroke:#ca8a04,color:#111
+    classDef stretch fill:#eff6ff,stroke:#2563eb,color:#111
+
+    G322[#322 Regression-canonical objective]:::must
+    G323[#323 Honest headline]:::must
+    G324[#324 Provenance audit]:::must
+    G326[#326 Class-conditional conformal]:::must
+    G339[#339 Encoder + train/inference parity audit]:::must
+    G341[#341 Contract enforcement]:::must
+
+    G327[#327 Text-path A/B + adapter warm-start]:::should
+    G328[#328 Multi-task null + factor disposition]:::should
+    G329[#329 Retrieval supervision rebuild]:::should
+    G330[#330 Encoder split classifier/retrieval]:::should
+    G331[#331 TFT faithful or drop]:::should
+    G332[#332 Trajectory baselines + cap]:::should
+    G333[#333 Reserved holdout + sealed eval]:::should
+    G334[#334 Reporting honesty pass]:::should
+    G335[#335 Reproducibility CI]:::should
+    G342[#342 Inference observability]:::should
+
+    G336[#336 ForecasterModel split]:::stretch
+    G337[#337 Per-fold framing + LLM cache pin]:::stretch
+    G338[#338 UI alignment]:::stretch
+
+    G322 --> G323
+    G322 --> G326
+    G322 --> G327
+    G322 --> G330
+    G322 --> G333
+    G322 --> G338
+    G324 -.->|may force re-baseline| G323
+    G336 --> G341
+    G339 --> G341
+    G341 --> G342
+    G328 --> G338
+    G332 --> G338
+    G330 --> G339
+    G327 --> G339
+    G329 -.->|builds on| G330
+```
 
 The umbrella tracking issue is [#299](https://github.com/yusufizzetmurat/fed-pulse/issues/299).
 
@@ -298,7 +351,15 @@ Tracked under [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302). T
 
 ## 9. Risks and what is out of scope
 
-Tracked in `09_Risk_Register.md` once the new heads land. The 2026-05-26 methodology-hardening batch partially supersedes two existing risks: R-17 (wf_fold_4 regime-coverage) is now actively mitigated by #323 (the headline reports with-and-without fold-4 inclusion), and R-18 (SNR ceiling on forward 10-day vol) reframes under #322 (the ceiling is target-construction, not signal; the regression head removes the structural classification limit). Known risks at the time of writing:
+Tracked in `09_Risk_Register.md` once the new heads land. The 2026-05-26 methodology-hardening batch partially supersedes five existing risks:
+
+- **R-12 (latency drift under attention)** is touched by #339 / #341: the train/inference parity surface forces a re-measurement of `/analyze` p95 once the previously-dropped `text_embedding` kwarg is actually wired and the regime card renders end-to-end. The original latency budget needs revalidation against the corrected request path.
+- **R-13 (gtfintechlab encoder contamination)** is actively addressed by #339 item 3, which extends the contamination flag from `FOMC-RoBERTa` to its sibling `fomc-roberta-any-exp` (the production HF fallback) pending audit, and by item 6 / the prescriptive resolution which retires the sentiment service in favour of `TextMultiAxisClassifier` — eliminating both gtfintechlab encoders from the production stance path.
+- **R-14 (post-2022 holdout gap)** is addressed by #333, which scrapes a sealed post-cutoff slice that is queried exactly once at report time. The "we cannot evaluate against the post-2022 regime" caveat is replaced by a single sealed-eval number.
+- **R-17 (wf_fold_4 regime-coverage)** is mitigated by #323: the headline reports with-and-without fold-4 inclusion explicitly.
+- **R-18 (SNR ceiling on forward 10-day vol)** reframes under #322: the ceiling is target-construction, not signal; the regression head removes the structural classification limit.
+
+Known risks at the time of writing:
 
 - **Cross-bank encoder transfer might disappoint.** If MLM-pretrained encoder on BIS speeches does not lift downstream FOMC retrieval or per-axis classifier metrics, the retrieval panel falls back to FinBERT-FedAdjacent and the encoder story shifts to "tested but did not transfer cleanly". This is reported honestly either way.
 - **Rates targets might not show the expected SNR advantage.** The hypothesis is that 2y and terminal-rate regression heads beat the vol-regime classifier in directional accuracy and R² by a meaningful margin. If they don't, the multi-target panel still ships but the headline finding becomes "rates complex is comparable, not better".
@@ -330,6 +391,15 @@ This section maps every other open issue (as of 2026-05-25) to its disposition r
 | [#33](https://github.com/yusufizzetmurat/fed-pulse/issues/33) | Optional DAPT on Financial PhraseBank | Cross-bank encoder workstream | DAPT is running in the parallel session alongside the BIS-speeches MLM pretraining; treat as part of the encoder bake-off. |
 | [#213](https://github.com/yusufizzetmurat/fed-pulse/issues/213) | B2 — End-to-end fine-tune small LM on vol-regime | [#294](https://github.com/yusufizzetmurat/fed-pulse/issues/294) cross-bank encoder fine-tune | LoRA-style fine-tune of the encoder is the recipe used by the retrieval encoder work; original formulation was deferred per the 2026-05-12 pivot. |
 | [#99](https://github.com/yusufizzetmurat/fed-pulse/issues/99) | Pydantic strict mode on response models | [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302) deployability hygiene | Strict response schemas are a deployability prerequisite — fold into the container-readiness work. |
+
+### Methodology-hardening batch reclassifications (2026-05-26)
+
+The post-analysis batch reopened scope on two previously-deferred items:
+
+| Originally | Now |
+|---|---|
+| [#83](https://github.com/yusufizzetmurat/fed-pulse/issues/83) v2 cross-source transfer matrix — *deferred* | Partially absorbed by #329 (retrieval supervision rebuild on shared-axis pairs) and #330 (canonical encoder split). The cross-bank slice of #83's intent now ships inside the methodology batch; the cross-source slice (FOMC → speeches / testimony / press-conf / Beige Book / NY Fed) stays deferred. |
+| [#236](https://github.com/yusufizzetmurat/fed-pulse/issues/236) GARCH(1,1)-residual target — *deferred* | Stays deferred, but the framing strengthens: #322's regression-canonical flip means a follow-up "predict the GARCH residual" experiment lands on the same regression-output infrastructure (no new head plumbing required). The deferral is now "add one more comparison" rather than "add a comparison + the infra for it." |
 
 ### Explicitly deferred to post-submission
 
@@ -471,11 +541,18 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 
 **Schedule guardrails.**
 
-- If by **EOD 2026-05-28** fewer than three MUST items are merged to `dev`, escalate to the advisor for either a brief extension or a scope-cut decision.
-- If by **EOD 2026-05-31** fewer than four MUST items are merged, all STRETCH work pauses and resources shift to closing MUST.
-- If by **EOD 2026-06-02** any MUST item remains unmerged, the submission target shifts to MUST-only acceptance and the SHOULD / STRETCH content is explicitly framed in the report as future work.
+The MUST tier now carries eleven issues — the original five product-completeness MUSTs (#291, #292, #293, #302, #298) plus the six methodology-hardening MUSTs (#322, #323, #324, #326, #339, #341) added by the 2026-05-26 batch. The two cohorts are gated separately so the original guardrail thresholds stay meaningful.
 
-These guardrails are conservative on purpose. Hitting them early is much cheaper than discovering on 2026-06-04 that the timeline failed.
+*Product-completeness MUST cohort (original five):*
+- If by **EOD 2026-05-28** fewer than three of the original-five MUST items are merged to `dev`, escalate to the advisor for either a brief extension or a scope-cut decision.
+- If by **EOD 2026-05-31** fewer than four of the original-five MUST items are merged, all STRETCH work pauses and resources shift to closing MUST.
+- If by **EOD 2026-06-02** any original-five MUST item remains unmerged, the submission target shifts to MUST-only acceptance and the SHOULD / STRETCH content is explicitly framed in the report as future work.
+
+*Methodology-hardening MUST cohort (#322, #323, #324, #326, #339, #341):*
+- If by **EOD 2026-05-31** fewer than three of the methodology MUSTs are merged, the report acknowledges the unaddressed defects explicitly in the limitations section rather than burying them.
+- The methodology MUSTs are cut-never per §11 — under no schedule pressure does the submission ship without addressing them. Slipping into 2026-06-05 with any methodology MUST unmerged triggers an advisor extension request rather than a scope cut.
+
+These guardrails are conservative on purpose. Hitting them early is much cheaper than discovering on 2026-06-04 that the timeline failed. The current "not started" status on all six methodology MUSTs is a known state of the 2026-05-26 batch and is expected to move quickly: each is structurally smaller than the original-five MUSTs (none requires new GPU sweeps; most are doc + test + code-wiring changes).
 
 ---
 
