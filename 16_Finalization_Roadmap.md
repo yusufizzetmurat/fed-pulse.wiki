@@ -360,10 +360,10 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #298 | MUST | 5 | not started | — |
 | #294 | SHOULD | 3 | PR open (#313) | retrieval encoder fine-tune (sentence-transformer MNRL on FOMC same-meeting pairs, base `finbert_fed_adjacent_xbank_dapt`) + on-disk analog index + new `/analyze/analogs` endpoint serving top-k past statements with stance + forward realised vol |
 | #295 | SHOULD | 3 | not started | depends on #294 |
-| #304 | SHOULD | 2 | PR open | dual-head wired; `--head-mode={classification,regression,dual}` + `--regression-alpha`; bundled with #309 |
+| #304 | SHOULD | 2 | PR open (#314) | dual-head wired; `--head-mode={classification,regression,dual}` + `--regression-alpha`; bundled with #309 |
 | #297 | SHOULD | 5 | not started | — |
 | #201 | SHOULD | 5 | in progress | pre-existing umbrella, ongoing UI polish |
-| #309 | SHOULD | 2 | PR open | derived-text-features toggle wired; `--use-derived-text-features` + `--no-derived-text-features`; bundled with #304 |
+| #309 | SHOULD | 2 | PR open (#314) | derived-text-features toggle wired; `--use-derived-text-features` + `--no-derived-text-features`; bundled with #304 |
 | #296 | STRETCH | 4 | not started | cross-bank encoder dependency |
 | #305 | STRETCH | 2 | not started | depends on #291 pre-meeting features |
 | #306 | STRETCH | 3 | not started | depends on #294 |
