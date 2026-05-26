@@ -310,6 +310,25 @@ fed-pulse/
 └── README.md
 ```
 
+## 3a. Hugging Face Hub mirror (issue #302)
+
+The deployability lane mirrors every artefact the inference container needs onto the `yusufizzetmurat` namespace on HF Hub. Local paths under `data/processed/` and `/data/artifacts/` stay primary for the dev stack; the HF URIs below are the fallback path the production droplet pulls via `huggingface_hub.snapshot_download` and `hf_hub_download`. Pinned commit shas live in `backend/app/models/registry.yaml` under the `artefacts:` block.
+
+| Artefact | HF URI | Type | License | Boot strategy |
+|---|---|---|---|---|
+| Canonical cross-bank DAPT encoder | `hf://yusufizzetmurat/finbert-fed-adjacent-xbank-dapt` | model | CC-BY-4.0 | eager |
+| FinBERT-FOMC encoder | `hf://yusufizzetmurat/finbert-fomc` | model | CC-BY-4.0 | lazy |
+| FinBERT-FedAdjacent encoder | `hf://yusufizzetmurat/finbert-fed-adjacent` | model | CC-BY-4.0 | lazy |
+| FinBERT-FedAdjacent-xbank encoder | `hf://yusufizzetmurat/finbert-fed-adjacent-xbank` | model | CC-BY-4.0 | lazy |
+| Canonical multi-head forecaster | `hf://yusufizzetmurat/fed-pulse-forecaster` | model | MIT | eager |
+| Multi-target rates heads | `hf://yusufizzetmurat/fed-pulse-rates-heads` | model | MIT | eager |
+| Retrieval bundle (index + embeddings) | `hf://yusufizzetmurat/fed-pulse-retrieval` | model | MIT | eager |
+| Trajectory bundle (LSTM + manifest) | `hf://yusufizzetmurat/fed-pulse-trajectory` | model | MIT | eager |
+| Canonical training package | `hf://datasets/yusufizzetmurat/fed-pulse-training-package` | dataset | MIT | lazy (pulled by `make reproduce-all`) |
+| Per-encoder embedding caches | `hf://datasets/yusufizzetmurat/fed-pulse-embedding-caches` | dataset | MIT | lazy (per-file `hf_hub_download` on first use) |
+
+The push procedure (one-time, operator-side) is documented in `scripts/push_artefacts_to_hub.py`. The resolver layer is `app.models.registry.{parse_hf_uri, resolve_hf_uri, resolve_repo}` plus `app.data.embedding_cache.ensure_local`.
+
 ## 4. Versioning rules
 
 From `fed-pulse/docs/benchmark-policy.md`, extended with examples:

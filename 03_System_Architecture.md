@@ -254,6 +254,36 @@ Notes:
 - Only one of the two backend variants is started at a time. `make dev-cpu` brings up `backend`; `make dev-gpu` brings up `backend-gpu`.
 - The `down` target always uses the `gpu` profile so it catches both variants.
 
+### Production droplet (issue #302)
+
+```mermaid
+flowchart LR
+    user([Browser])
+    subgraph droplet[DigitalOcean droplet 8GB/4vCPU]
+        caddy[Caddy 2<br/>:80 :443<br/>auto Let's Encrypt]
+        be2[FastAPI backend<br/>uvicorn x 2<br/>:8000]
+        fe2[Next.js standalone<br/>:3000]
+        data[/etc/fed-pulse/data]
+        envfile[/etc/fed-pulse/.env]
+    end
+    hf[(Hugging Face Hub<br/>yusufizzetmurat/*)]
+    fred[(FRED API)]
+
+    user -->|https| caddy
+    caddy -->|/api/* strip| be2
+    caddy -->|/| fe2
+    be2 --- data
+    be2 --- envfile
+    be2 -->|snapshot_download hot path + lazy fetch| hf
+    be2 --> fred
+```
+
+- `compose.prod.yml` defines `backend`, `frontend`, `caddy`. The first two share the `fed-pulse:prod` image built from `Dockerfile.prod`.
+- `Dockerfile.prod` is a three-stage build: Python builder + Next.js standalone builder + slim runtime supervised by s6-overlay.
+- HF Hub is the artefact store for every model checkpoint (encoders, forecaster, rates heads, retrieval bundle, trajectory bundle) plus the canonical training package and per-encoder embedding caches. Eager pulls happen in `deploy/entrypoint.sh` before uvicorn starts; lazy pulls happen on first use through `app.data.embedding_cache.ensure_local` and `app.models.registry.resolve_hf_uri`.
+- Deploy automation lives in `.github/workflows/deploy.yml` (trigger: push to `main`). `dev` remains the integration branch; `.github/workflows/promote.yml` fast-forwards `main` to a chosen `dev` sha on demand.
+- The full runbook lives in `fed-pulse/docs/deploy.md`.
+
 ## 9. Phase-4 extensions (now landed) and remaining planned hooks
 
 ### Now landed (2026-05-04)
