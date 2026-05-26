@@ -364,7 +364,7 @@ Live status against the roadmap. Updated by whichever session is closing work. A
 | #297 | SHOULD | 5 | not started | — |
 | #201 | SHOULD | 5 | in progress | pre-existing umbrella, ongoing UI polish |
 | #309 | SHOULD | 2 | merged (#314, squash `e88dbfa`) | derived-text-features toggle wired; `--use-derived-text-features` + `--no-derived-text-features`; bundled with #304; review findings addressed before merge (toggle now zeros all derived-text slices `[0]`, `[10:25]`, `[25:29]`, `[29:35]`, `[45:80]` before the scaler fit so post-scaling values stay literal 0; replacement-arm sentinel path corrected to `data/external/fred/rates_panel.parquet`; runner iterates fold ids correctly; pre-meeting wiring deferred via `--replacement-arm-status` flag, follow-up tracked in #315; Makefile targets `dual-head-comparison` / `derived-features-ablation` added) |
-| #296 | STRETCH | 4 | PR open (TBD) | trajectory model (LSTM + Transformer) + /analyze/trajectory + TrajectoryPanel; bundle under `data/artifacts/trajectory/<run>/`; APS conformal calibration on the next-meeting softmax; consumes cross-bank DAPT encoder + #291 pre-meeting market features |
+| #296 | STRETCH | 4 | PR open (#316) | trajectory model (LSTM + Transformer) + /analyze/trajectory + TrajectoryPanel; bundle under `data/artifacts/trajectory/<run>/`; APS conformal calibration on the next-meeting softmax; consumes cross-bank DAPT encoder + #291 pre-meeting market features |
 | #305 | STRETCH | 2 | not started | depends on #291 pre-meeting features |
 | #306 | STRETCH | 3 | not started | depends on #294 |
 | #307 | STRETCH | 2 | not started | depends on #292 |
