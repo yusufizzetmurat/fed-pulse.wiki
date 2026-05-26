@@ -2601,7 +2601,7 @@ The canonical headline in the §6.15 table sits at `dual` macro-F1 `0.419 ± 0.0
 - Assertion: `scripts/assert_reproducibility_smoke.py` exits 1 with a `observed / reference / tolerance / diff` block when the smoke metric drifts outside the tolerance.
 - Schema guard: `tests/regression/test_reproducibility_reference.py` pins the reference cell's shape + verifies the source-artefact cell extracts cleanly when the canonical sweep artefact is present on the developer box.
 
-
+### 8.4 Rates-complex heads (#292) — three more regression heads on the shared encoder
 
 The dual-head retrofit added a single log(RV) regression head alongside the vol-regime classifier; #292 generalises the same pattern to three independent rates targets (`yield_2y_change_5d`, `yield_5y_change_5d`, `terminal_rate_change_5d`) the #291 data foundation already writes onto `events.parquet` in raw basis points. Each rates head mounts as a parallel pair off the shared pooled backbone — one scalar regression head (the primary supervised target) plus one auxiliary 3-class classifier (easing / neutral / tightening) bucketed against per-fold tertile edges fitted on the train slice via `app.data.quantile_labels.compute_bin_edges`.
 
@@ -2661,6 +2661,49 @@ Files changed:
 - `tests/integration/test_retrieval_recall_at_k.py` — fixture loader + helper-shape contract + cosine-baseline smoke
 - `tests/unit/test_retrieval_train_pairs.py` — shared-axis pair-builder coverage + default-policy byte-identical assertion
 - `docs/adr/0021-retrieval-supervision-pair-policy.md` — pair-policy choice + promotion contract
+
+## 6.17 Trajectory baselines + parameter-count cap (#332) (2026-05-27)
+
+The Transformer arm of the trajectory head shipped under #296 ran at 4 layers × 64 d_model × 4 attention heads against ~250 historical FOMC statements. At the canonical 768-d DAPT encoder embedding that lands around 250k parameters — a data:parameter ratio the corpus does not warrant — and the original §6 cell never published the naive-baseline cells the autocorrelated stance sequence scores well on by default. #332 closes both gaps in the same PR.
+
+### Three naive baselines on the canonical fold protocol
+
+`backend/app/trajectory/baselines.py` publishes three predictors that consume the same stance history the Transformer arm sees, projected down to the label-only space:
+
+- `previous_stance(history)` — echoes the last observed stance label. Lower bound on "did the Transformer extract anything?".
+- `rolling_majority(history, n=3)` — modal label over the last three real meetings, with ties broken by recency. Standard moving-average naive baseline for autocorrelated classification.
+- `small_lstm_baseline(history)` — a 1-layer × 16-hidden LSTM trained on stance-only sequences. Capped at ≤ 5k parameters via `assert_param_count_within_cap(cap=DEFAULT_LSTM_PARAM_CAP)` so the comparison is unambiguously between the Transformer arm and a structurally-smaller LSTM, not against a Transformer-lite.
+
+Each baseline emits a `BaselineResult` dataclass carrying directional accuracy + a 3×3 confusion matrix on the canonical fold protocol. The trainer's metrics payload now lands them under `metrics.json` `baselines` and assembles the lift / no-lift verdict under `metrics.json` `lift_check` via `compare_against_transformer`.
+
+### Parameter-count cap
+
+`backend/app/trajectory/train.py` enforces `assert_parameter_count_within_cap(model, cap=DEFAULT_PARAMETER_COUNT_CAP)` before the training loop starts. The default cap (75 000) admits a 2-layer × 32-d_model Transformer at the canonical 768-d DAPT embedding (~50.6k params) with comfortable headroom and rejects the historical 4×64 default (~250k params). The CLI exposes `--no-param-cap` as the explicit override; the documented gate for using that flag is a downstream sweep demonstrating the ≥ 5pp directional-accuracy lift threshold has already been cleared.
+
+### Lift / no-lift badge on `/analyze/trajectory`
+
+`TrajectoryResponse` carries three new fields (`lift_vs_baseline: bool`, `delta_dir_acc: float | None`, `baseline_used: str | None`). The runtime singleton reads the verdict from the bundle's `metrics.json` `lift_check` block; bundles trained before #332 default to `(False, None, None)` so the schema extension is back-compatible.
+
+### Comparison cells
+
+| Configuration | Directional accuracy (95% CI) | Confusion-matrix diagonal share | Parameter count |
+|---|---|---|---|
+| `previous_stance` baseline | _pending sweep_ | _pending sweep_ | 0 |
+| `rolling_majority(n=3)` baseline | _pending sweep_ | _pending sweep_ | 0 |
+| `small_lstm_baseline` (1 × 16) | _pending sweep_ | _pending sweep_ | ≤ 5 000 |
+| Transformer (canonical 2 × 32, post-#332 default) | _pending sweep_ | _pending sweep_ | ~50 600 |
+| Transformer (historical 4 × 64, requires `--no-param-cap`) | _pending sweep_ | _pending sweep_ | ~250 000 |
+
+The lift verdict is `lift_vs_baseline = True` iff the Transformer's directional accuracy beats the strongest of the three baselines by ≥ 5pp. Cells populate from the bundle's persisted `metrics.json` on the next trajectory GPU sweep.
+
+Files changed:
+
+- `backend/app/trajectory/baselines.py` — three baselines + `compare_against_transformer` + `assert_param_count_within_cap` + `LIFT_THRESHOLD_POINTS`
+- `backend/app/trajectory/train.py` — `assert_parameter_count_within_cap`, `DEFAULT_PARAMETER_COUNT_CAP`, `--no-param-cap` CLI flag, `_history_label_lists` helper, baselines + lift-check wiring into `metrics.json`
+- `backend/app/services/trajectory.py` — `_load_lift_check` reads the verdict; `_TrajectoryState` surfaces `lift_vs_baseline / delta_dir_acc / baseline_used`
+- `backend/app/schemas.py` — `TrajectoryResponse` carries the three lift-vs-baseline fields (back-compatible defaults)
+- `tests/unit/test_trajectory_baselines.py` — synthetic high-autocorrelation fixture + cap-trip guard + lift-comparison coverage
+- `docs/adr/0022-trajectory-parameter-count-cap.md` — the 2×32 cap + the 5pp lift override decision record
 
 ## 9. Pipeline schema validation
 
