@@ -2826,6 +2826,45 @@ Files:
 - `frontend/tests/components/analyze/XaiPanel.test.tsx` — Vitest panel bar render + unavailable badge
 - `docs/adr/0026-xai-attribution-across-panels.md` — ADR
 
+## 6.21 FOMC-attributable rates target — surprise decomposition (#305)
+
+The rates heads (#292) supervise three forward 5-day yield changes (`yield_2y_change_5d`, `yield_5y_change_5d`, `terminal_rate_change_5d`) in basis points. Pre-#305 the supervised target is the raw observed move over `[T, T+5]` — every basis point of yield change between the FOMC announcement close and five trading days later, regardless of what drove it.
+
+That raw quantity blends two signals: the FOMC-attributable component (the part of the move that responds to the policy decision and its strict-prior surprise) and the non-FOMC component (data releases between `T+1` and `T+5`, cross-asset shocks, position unwind). For a forecaster sitting at `T-0` reading the FOMC statement, only the first component is plausibly predictable from FOMC features; the second is, by construction, orthogonal to anything the model can read off the statement. Training the head against the raw move therefore floors achievable R² — a perfect FOMC-reaction model can only explain the FOMC-attributable share of the variance.
+
+#305 adds a Kuttner-style projection target. For each event row the strict-prior policy-surprise direction is taken from the post-#350 `mp_surprise_level` (the actual policy decision minus the strict-prior implied next-move proxy at `T-1`, see §6.10 row `10b'` and ADR 0024). The supervised target per head becomes:
+
+```
+attributable_bps = observed_move_bps * sign(mp_surprise_level)     if |mp_surprise_level| >= 1.0 bp
+                 = MISSING                                          otherwise
+```
+
+The 1-D projection keeps the magnitude of the observed move and signs it relative to the surprise direction: positive when the move agreed with the surprise (hawkish surprise → yields up), negative when it opposed. Pause / no-change meetings where the FOMC matches the strictly-prior expectation have `|mp_surprise_level| ≈ 0`; the projection direction is ill-defined and the target is marked missing rather than coerced to zero (coercing would inject a fake "no-attributable-move" label across every pause and bias the regression toward the origin).
+
+CLI surface: `--rates-target-mode={raw,fomc_attributable}` on `app.train_forecaster`. Default `raw` is byte-identical to the pre-#305 path so every existing caller and the canonical determinism regression stay green without changes. Opting in requires the explicit flag and flips the per-fold target builder to read the new `FeatureVector.target_yield_<tenor>_change_5d_fomc_attributable` slots the loader populates.
+
+| Aspect | Raw mode (default) | FOMC-attributable mode (`--rates-target-mode=fomc_attributable`) |
+| --- | --- | --- |
+| Supervised target | observed `yield_<tenor>_change_5d` bps | projection of the observed move onto `sign(mp_surprise_level)` |
+| Pause-meeting handling | included (raw bps; near-zero on a pause) | masked out (direction ill-defined below 1-bp epsilon) |
+| Interpretation of dir-acc | did the model correctly predict the move sign? | did the model correctly predict whether the move agreed with the surprise direction? |
+| R² comparability across modes | — | not directly comparable (the denominator changed) |
+
+Honest framing: this is a methodology contribution, not necessarily a headline-beating accuracy result. The R² between the two modes is not directly comparable (the fomc-attributable target has a smaller raw variance because the projection collapses the non-FOMC variance into a residual we discard), so a higher R² in the new mode does not mean better predictive power. The case for the new mode is interpretability and theoretical motivation — the loss surface aligns with what a Fed-watcher actually wants to predict, and the headline becomes "model isolates the FOMC-attributable component of the move, not the noisy raw move."
+
+Code-path PR, not a headline cell. The sweep against `--rates-target-mode=fomc_attributable` is a Runpod job (operator-run via `make canonical-comparison TARGET_MODE=fomc_attributable` once the code lands). The §16 comparison table reports both modes side-by-side as the numbers populate.
+
+Files:
+
+- `backend/app/training/rates_targets.py` — `fomc_attributable_projection`, `RATES_TARGET_MODES`, target-mode-aware gather + standardiser
+- `backend/app/training/loaders.py` — per-event projection wired into both training-package loader sites
+- `backend/app/training/loop.py` — `rates_target_mode` plumbed through `build_partition_rates_targets` calls per partition
+- `backend/app/train_forecaster.py` — `--rates-target-mode` CLI flag
+- `backend/app/models/config.py` — `ModelConfig.rates_target_mode`; new `FeatureVector.target_yield_*_change_5d_fomc_attributable` fields
+- `backend/app/models/factory.py` — round-trip of `rates_target_mode` onto the built module so `ModelConfig.from_model` recovers it on resume / inference
+- `tests/unit/test_rates_target_fomc_attributable.py` — projection helper unit tests + per-fold builder + ModelConfig round-trip + smoke training
+- `docs/adr/0027-fomc-attributable-rates-target.md` — ADR
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
