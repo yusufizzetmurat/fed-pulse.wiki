@@ -2204,6 +2204,19 @@ Path B closed with stance macro-F1 above the 0.50 line. The remaining visible ga
 
 The checkpoint state_dict for classification-mode models is no longer byte-compatible with pre-#78 checkpoints (single Sequential head → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks; the wiki's §6.7 headline numbers remain valid because they were measured against the (now-superseded) single-head architecture and stay in place as historical record.
 
+### Per-axis macro-F1 appendix (placeholder, pending Runpod sweep)
+
+Issue #273 closes the DataLoader → training-step wiring + persists per-axis class weights + lambdas onto the checkpoint payload, so the joint training pass actually trains the four branches and a resume reads back the same loss config. The cells below land once the canonical Transformer cell (seed 97, 5×4 walk-forward) re-runs with `--multi-task-loss on`. Cell-population follows the same block-bootstrap protocol as §6.7 (`block_size=20`, `n_resamples=1000`) so the per-axis CIs are comparable to the regime headline.
+
+| Axis | Coverage (train slice) | Macro-F1 (pending) | 95% CI (pending) |
+| --- | ---: | ---: | --- |
+| stance | ~100 % | _pending_ | _pending_ |
+| factor | < 5 % | _pending_ | _pending_ |
+| certainty | < 5 % | _pending_ | _pending_ |
+| topic | 0 % upstream | _pending_ | _pending_ |
+
+The verification gate from #273 — stance macro-F1 stays within ±0.005 of the Path B 0.5225 cell when `--multi-task-loss on` runs against the same Transformer-seed-97 cell — is what unlocks the populated rows. Default `--multi-task-loss off` keeps the headline byte-identical to pre-#273.
+
 ## 6.9 Text-only multi-axis classifier (2026-05-24)
 
 The §6.8 plumbing left the factor / certainty / topic cards rendering absent on `/analyze` because no model emitted them. This subsection covers the text-only classifier that fills them: a FinBERT-FedAdjacent encoder + `MultiTaskHead` fine-tuned end-to-end on the supervised rows in `events.parquet`.
