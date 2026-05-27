@@ -3068,6 +3068,78 @@ Files:
 - `tests/unit/test_sep_features.py` -- per-composer unit tests on hand fixtures + FeatureVector schema regression + loader regression (flag off byte-identical, flag on populated + forward-fill verified) + recurrent-core width contract + smoke training
 - `docs/adr/0030-sep-dot-plot-feature.md` -- ADR
 
+## 6.25 Cross-source transfer matrix + first external-corpus adapter (#72 + #83)
+
+The §6 report carries an in-domain headline on FOMC statements and minutes. Whether that headline survives on the rest of the FOMC-side document genres -- chair speeches, governor speeches, congressional testimony, press conferences, Beige Book, NY Fed regional research, FOMC meeting transcripts -- is the generalisation question issue #83 set up. Issue #72 paired the adapter work because populating a non-statement / non-minutes column required at least one of the four flagged replication-package corpora to land as a `BaseSourceScraper` adapter.
+
+The methodology contribution is the diagnostic itself. The trained checkpoint is held fixed; the harness filters the training package's `registry_normalized.jsonl` by `source_type` and runs inference per stratum. The result per cell is a transfer score, not a leaderboard entry. A drop in macro-F1 from `fomc_statement` to `chair_speech` is informative regardless of which side of the §6 tier table wins. The §6 narrative needs the diagnostic to support or contest the in-domain headline's generalisation claim.
+
+### Honest scope -- 1 of 4 adapters landed
+
+The wiki inventory (`13_External_Corpora_Inventory.md`) aged out three of the four packages issue #72 originally listed between when the issue was filed and 2026-05-14:
+
+- **Lucca-Trebbi** -- abandoned upstream. The paper PDF + methodology appendix carry zero data tables; the per-meeting series exists only as plotted figures.
+- **Hansen-McMahon** -- blocked. Every public download URL probed on 2026-05-14 either 404s or hits a login wall.
+- **Swanson factor update** -- abandoned. The 2021 JME supplement is a 3-page formula PDF with no per-meeting time series.
+- **GSS factor decomposition** -- already in registry via `_iter_gss_factors_records`, but on the continuous `factor` axis not the categorical `stance` axis. Wrapping it as a `BaseSourceScraper` is a refactor without a near-term consumer for the cross-source matrix.
+
+The adapter that ships with this batch is **Op-Fed (Keith et al. 2025)** -- 159 stance-labelled sentences on FOMC meeting transcripts (1977-2008, MIT licence), already ingested via `_iter_op_fed_records` on 2026-05-15 but not yet wrapped under the `BaseSourceScraper` Protocol. Op-Fed contributes the first labelled rows on the `fomc_meeting_transcript` source_type, which no other source in the registry covers.
+
+The matrix carries a `no_rows` cell for every source_type the registry currently has zero labelled rows on. An empty cell is itself a finding -- the source stratum has no supervised stance labels yet -- and the matrix reports it explicitly rather than silently omitting the column.
+
+### Harness shape -- mirror of `cross_bank_transfer`
+
+`backend/app/evaluation/cross_source_transfer.py`. The harness:
+
+- Reads `registry_normalized.jsonl` and filters to the canonical `CROSS_SOURCE_TYPES` strata: `fomc_statement`, `fomc_minutes`, `fomc_meeting_transcript`, `fomc_press_conference`, `chair_speech`, `governor_speech`, `congressional_testimony`, `beige_book`, `regional_research`, `ny_fed_liberty_street`.
+- Drops rows with `sample_weight == 0` by default so cross-bank pretrain rows and unlabelled archive rows do not enter the eval set. Cross-bank rides on its own harness (`app.evaluation.cross_bank_transfer`); the two stay disjoint.
+- Buckets rows by `source_type` and runs HuggingFace inference per bucket against the canonical TDW label order (dovish / hawkish / neutral) per the `cross_bank_transfer` note.
+- Writes `matrix.json` + `matrix.csv` to `data/artifacts/v2_cross_source/<run_id>/`. The CSV carries per-source `support` and per-label counts (`dovish_n`, `hawkish_n`, `neutral_n`) so under-populated cells stay visible.
+
+`make cross-source-transfer TRAINING_PACKAGE_ID=<id> ENCODER_CHECKPOINTS=alias=path[,alias=path]` runs the matrix end-to-end. The canonical sweep against the classifier-role encoder per ADR 0019 is a Runpod follow-up; the placeholder table below populates once the artefact lands.
+
+### Placeholder matrix table
+
+| Encoder | Source_type | Support | Macro-F1 | Accuracy |
+| --- | --- | ---: | ---: | ---: |
+| `finbert_fed_adjacent` | `fomc_statement` | _pending Runpod sweep_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `fomc_minutes` | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `fomc_meeting_transcript` (Op-Fed) | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `fomc_press_conference` | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `chair_speech` | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `governor_speech` | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `congressional_testimony` | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `beige_book` | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `regional_research` | _pending_ | _pending_ | _pending_ |
+| `finbert_fed_adjacent` | `ny_fed_liberty_street` | _pending_ | _pending_ | _pending_ |
+
+The CI smoke test runs under 60 s on CPU using a stub `predict_fn` injected into `evaluate_source`. The full transfer eval against the canonical encoder is the Runpod follow-up described above.
+
+### Op-Fed adapter -- first file-backed `BaseSourceScraper`
+
+`backend/app/data/sources/op_fed.py`. Op-Fed publishes a single CSV per release rather than a paginated HTML index, so the adapter is the first "file-backed" `BaseSourceScraper`. The Protocol's `fetch_listing(html)` parameter carries the entire CSV text; `parse_entry(json_row, source_url)` deserialises one row (passed in as JSON-encoded for parity with the HTML-on-the-wire scrapers) and emits the same registry-record dict shape `_iter_op_fed_records` builds; `write(parsed, output_path)` serialises to JSONL. The pattern is reusable for the deferred GSS / Hansen-McMahon / Swanson adapters once their data materialises.
+
+The frozen-fixture round-trip test at `tests/unit/test_scraper_op_fed.py` covers the read + parse + write path on a 3-row CSV, including label-mapping (entailment → hawkish, contradiction → dovish, neutral → neutral) and the empty-extras filter.
+
+### Follow-ups
+
+- GSS as `BaseSourceScraper` -- refactor candidate; rows already in the registry on the factor axis.
+- Hansen-McMahon -- blocked on upstream data; needs direct contact with Stephen Hansen.
+- Swanson factor update -- blocked on upstream data; the 2021 JME supplement is methodology-only.
+- Multi-checkpoint CI bands on the harness -- one-line extension once Runpod produces a per-seed sweep.
+
+Each follow-up has its own issue; the PR's scope stays bounded to the Op-Fed adapter + the harness.
+
+Files:
+
+- `backend/app/data/sources/op_fed.py` -- `OpFedScraper` (peer-reviewed, source_type `fomc_meeting_transcript`)
+- `backend/app/data/sources/__init__.py` -- adds the `op_fed` side-effect import so the source registry picks it up
+- `backend/app/evaluation/cross_source_transfer.py` -- harness + CLI + `build_matrix` + `render_csv`
+- `tests/unit/test_scraper_op_fed.py` -- frozen-fixture round-trip
+- `tests/unit/test_cross_source_transfer.py` -- harness smoke (oracle + constant predictor + drop-zero-weight + per-source counts)
+- `Makefile` -- `cross-source-transfer` target
+- `docs/adr/0032-cross-source-transfer-matrix.md` -- ADR
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
