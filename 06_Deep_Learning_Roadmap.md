@@ -2705,6 +2705,26 @@ Files changed:
 - `tests/unit/test_trajectory_baselines.py` — synthetic high-autocorrelation fixture + cap-trip guard + lift-comparison coverage
 - `docs/adr/0022-trajectory-parameter-count-cap.md` — the 2×32 cap + the 5pp lift override decision record
 
+## 6.18 Encoder usage + train/inference parity audit (#339) (2026-05-27)
+
+Four serving-side encoder problems compounded into a single audit (#339). Each was individually fixable; the combination is what the wiki's encoder narrative rests on, and prior to this change the deployed `/analyze` behaviour did not match the published canonical headline.
+
+1. **`text_embedding` silent at inference.** The canonical text-mounted forecaster (`forecaster_canonical` rev `de318540`) was trained with `text_adapter_dim=128` against `--text-encoder=finbert_fed_adjacent_xbank_dapt`. The serving path at `backend/app/services/forecaster.py::build_regime_classification_card` and `build_market_reaction_panel` never threaded `text_embedding` into `forward_multi_task`, so `ForecasterBase.forward` raised `ValueError("text_embedding when text_adapter_dim > 0")`, `_safe_regime_classification` swallowed it, and the regime card silently rendered `None`. The fix is `_resolve_inference_text_embedding`: pull the pooled vector + missing flag off the last `FeatureVector`'s `text_embedding_pooled` / `text_embedding_missing` slots, fall back to zeros + `missing=1` when the field is empty / wrong shape. Mirrors the training-time contract emitted by `app.training.loaders` so the model sees the same input layout at /analyze as it did during training.
+2. **Legacy sentiment service retired.** Two encoders were feeding the stance axis on the same `/analyze` response — `services/text_encoder.py`'s chunked classifier and `services/multi_axis_classifier.py`'s `TextMultiAxisClassifier`. They could disagree on the same input, and only the multi-axis path had published per-stance metrics in §6. The fix collapses to one route: `app.services.sentiment` is deleted, `analyze_text` moves onto `app.services.text_encoder` and prefers the multi-axis stance head when a checkpoint is loaded (legacy chunked classifier remains the fallback). Every caller (`main.py`, `prepare_training_data.py`, `attention_ablation.py`) now imports from the text-encoder surface.
+3. **`gtfintechlab/fomc-roberta-any-exp` contamination audit.** The audit found the repo unreachable on Hugging Face Hub (`HfApi.model_info(...)` returns 404 even with an authenticated token) and treated it as inheriting the gtfintechlab Trillion Dollar Words provenance (R-13). The dashboard sentiment service has been silently falling through to `distilbert-base-uncased-finetuned-sst-2-english` (POSITIVE / NEGATIVE labels) the whole time the registry pin claimed otherwise. Verdict: deny-list. The encoder joins `gtfintechlab_fomc_roberta` in `backend/app/data/finetune_batch.py::CONTAMINATED_ENCODER_KEYS`; the registry `revision: main` value is intentionally kept as a deliberate non-reproducible marker. R-13 in `09_Risk_Register.md` and `docs/benchmark-policy.md §Contamination Handling` extend the exclusion to both encoders.
+4. **Credibility kwarg wired at inference.** `_predict_next_point` and `build_regime_classification_card` were building `kwargs["credibility"] = torch.zeros(...)` regardless of what the live loader could produce. The fix routes through `compute_credibility_for_inference(event_date)` (a new wrapper around `app.services.credibility_loader.load_credibility_for_run`) so the forecaster sees real four-axis credibility numbers at /analyze with the same contract the training-time loader in `app.data.event_dataset_builder` follows. Zero-fallback fires only when the loader raises (missing FRED cache / missing embeddings on a fresh checkout).
+
+Files changed:
+
+- `backend/app/services/forecaster.py` — text-embedding + credibility wiring on `_predict_next_point`, `build_market_reaction_panel`, `build_regime_classification_card`
+- `backend/app/services/text_encoder.py` — `analyze_text` lives here now + multi-axis stance route preference
+- `backend/app/services/sentiment.py` — deleted
+- `backend/app/main.py` / `backend/app/prepare_training_data.py` / `backend/app/data/attention_ablation.py` — import `analyze_text` from `app.services.text_encoder`
+- `backend/app/data/finetune_batch.py` — `CONTAMINATED_ENCODER_KEYS` deny-list + `fomc-roberta-any-exp` entry
+- `backend/app/models/registry.yaml` — `fomc_roberta_any_exp` description carries the audit verdict
+- `docs/benchmark-policy.md §Contamination Handling` — new `§gtfintechlab/fomc-roberta-any-exp audit` subsection
+- `tests/integration/test_analyze_regime_card_text_embedding_wired.py`, `tests/unit/test_credibility_inference_wired.py`, `tests/unit/test_sentiment_service_retired.py`, `tests/unit/test_fomc_roberta_any_exp_audit.py` — regression coverage
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
