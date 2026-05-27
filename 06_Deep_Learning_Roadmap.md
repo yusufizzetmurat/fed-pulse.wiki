@@ -2982,6 +2982,84 @@ Files:
 - `tests/unit/test_macro_regime_features.py` -- per-indicator unit tests on hand fixtures + FeatureVector schema regression + loader regression (flag off byte-identical, flag on populated) + gate zero-init regression + smoke training
 - `docs/adr/0029-macro-regime-conditioning.md` -- ADR
 
+## 6.24 Summary of Economic Projections (SEP) dot-plot ingestion (#215)
+
+The model up to now has had every other input channel except the FOMC's most explicit forward-guidance instrument. The MP-surprise block (post-#350) carries the realised-vs-implied action, the macro-regime block (#307) carries trailing policy direction, and the cross-asset block carries the OIS-implied path, but the SEP itself -- the Committee's own quantified projections for the rate path -- sits outside the input surface. #215 adds it as a small strict-prior feature family.
+
+The methodology contribution is the structural addition: the SEP is the FOMC's own explicit forward-guidance instrument, released as a structured table at the March / June / September / December meetings, and the input surface should not silently omit it. Whether it lifts the headline regime-classification cell is an empirical question for the canonical sweep; the case for the PR is that the FOMC's own projections are now part of the model's view of the policy committee, not a literature note.
+
+### Feature block -- five scalars + a release flag
+
+| Feature | Definition | Construction |
+| --- | --- | --- |
+| `sep_ffr_median_current_year` | Median FFR projection for current calendar-year end | Read from the SEP table at the release meeting; forward-filled on non-SEP meetings. |
+| `sep_ffr_median_next_year` | Median FFR projection for next calendar-year end | Same forward-fill rule. |
+| `sep_ffr_median_longer_run` | Median longer-run FFR projection (Committee's neutral-rate estimate) | Same forward-fill rule. |
+| `sep_ffr_central_tendency_range_current` | Upper minus lower of the current-year central tendency | A dispersion measure: small range means views cluster tightly; wide range means substantial Committee disagreement. |
+| `sep_release_flag` | `1.0` when this meeting refreshed the SEP, `0.0` when carrying forward | Distinguishes fresh SEP meetings from forward-filled rows so the model can learn the interaction with the released document. |
+
+Plus a paired `sep_features_missing` flag (`1.0` when `--use-sep` is off or when the SEP parquet is absent on disk; `0.0` when the slot is populated).
+
+### Source policy -- FRED median series with a CSV fixture fallback
+
+Two ingestion paths feed `data/external/fred/sep_projections.parquet`:
+
+- **FRED median series.** `backend/app/data/sep_projections.py` reads the configured series IDs at the quarterly SEP meeting dates pulled off the bundled FOMC calendar (filtered to the March / June / September / December months) and writes one row per release. The builder rides the existing FRED-client + SOURCES.lock plumbing the MP-surprise builder uses.
+- **CSV fixture.** When FRED is unreachable the loader reads `data/external/sep_projections.csv` with the same columns as the parquet schema. The test suite drives this path so the unit tests carry no network dependency.
+
+The parquet schema is the contract the training-package loader joins against on `meeting_date`; source path is stamped per row.
+
+### Forward-fill convention -- every meeting carries SEP context
+
+Non-SEP meetings (the eight meetings per year outside the quarterly cadence) carry the most recent prior SEP's values with `sep_release_flag = 0.0`. Two alternatives were considered and rejected (ADR 0030):
+
+- Emit `None` on non-SEP meetings -- would leave the model ignoring the slot eight of every twelve meetings.
+- Emit zeros -- not a defensible "no signal" value (would imply the Committee projects a zero rate).
+
+The release flag distinguishes the three regimes the model can learn: fresh-SEP meeting (flag = 1.0, values up-to-date), non-SEP meeting with a recent-prior SEP (flag = 0.0, values carry forward), and cold-start (block stays `None`, missing flag fires).
+
+### Strict-prior contract -- `T (snapshot)` on SEP meetings, `T-Δ` on forward-filled rows
+
+The SEP is released simultaneously with the FOMC statement at the meeting; the release-day projections sit in the same `T (snapshot)` band as the existing `stance_*` text features. No `T+Δ` reads. On non-SEP meetings the forward-fill walks the SEP-projections lookup for the most recent release whose `meeting_date <= event_date`; the strict-prior gate filters out future releases at the composer boundary.
+
+The audit row in `docs/feature-provenance-audit.md` records both branches; the per-feature provenance regression at `tests/regression/test_feature_provenance_as_of.py` declares `sep_features` (list payload) + `sep_features_missing` (snapshot scalar) in its inventory.
+
+### Conditional emission -- legacy callers byte-identical
+
+`FeatureVector.as_rich_list` appends the SEP block past the regime block only when `sep_features` is populated. The default opt-out path emits the pre-#215 width (or the regime-widened width when `--use-regime-conditioning` is on); every downstream caller that iterates slices inside `[0:RICH_FEATURE_SIZE]` is unaffected. The two opt-in blocks compose -- the helper `rich_feature_size_with_blocks(use_regime, use_sep)` returns the combined width so model factories widen the input projection in one place. The fixed append order (regime first, then SEP) means a checkpoint trained with one flag on still loads cleanly when the other is off.
+
+This mirrors the #307 design pattern rather than the #305 / #306 pattern. The structural lock documented in ADR 0030 is that a deployed checkpoint trained pre-#215 keeps loading on the default path without a state_dict-shape mismatch.
+
+### CLI surface
+
+`--use-sep` / `--no-sep` on `app.train_forecaster`. Default OFF -- opt-in only. When OFF: SEP block left empty, `as_rich_list` width byte-identical to pre-#215. When ON: loader writes the block per event, the model factory widens the input projection to `rich_feature_size_with_blocks(use_regime, use_sep=True)`. The report-payload JSON gains a `rich_feature_families.sep` boolean so the sweep aggregator can group cells by the flag's state.
+
+### Honest framing per #334
+
+The #334 substitution finding showed that stacking small feature families on top of the existing rich-feature input can give negative interaction lift. The SEP block is small (5 scalars + 1 flag) so the dimensional tax is bounded, but the headline lift on a single sweep may be negative, neutral, or positive. The case for the PR is methodology, not headline accuracy:
+
+- The architectural decision (treat the FOMC's own explicit forward-guidance instrument as a model input, with the same strict-prior + conditional-emission contract every other rich-feature family rides) is a defensible thesis claim on its own.
+- The block is small (5 scalars + 1 flag); the comparison sweep against the flag is cheap.
+- The flag-off default keeps every existing sweep byte-identical, so the change is non-disruptive on the canonical sweep grid.
+- The forward-fill + release-flag design lets the model learn the interaction between "fresh projections" and the reaction to the released document without burning a separate architectural gate.
+
+Compute: the per-event computation is cheap (one dict lookup against the SEP-projections parquet). No new I/O beyond a one-shot parquet read at loader startup; the full canonical training package stays well under the +10s budget. CI smoke test stays under 60s on CPU.
+
+The headline cell against this flag is a Runpod follow-up; the operator runs the canonical sweep against `--use-sep` once the code path lands. The §16 comparison table populates with both modes side-by-side as the numbers arrive.
+
+Files:
+
+- `backend/app/data/sep_projections.py` -- parquet builder (FRED median series + CSV fixture fallback) + CLI entrypoint
+- `backend/app/training/sep_features.py` -- pure-Python composer with `compute_sep_features_for_event`, `SepFeatures`, `SepProjections`
+- `backend/app/training/loaders.py` -- `_read_sep_projections_lookup`, `_compute_sep_features_for_event`, per-event call sites on both loader entry points; `use_sep` threaded through `load_walk_forward_split`
+- `backend/app/models/config.py` -- `FeatureVector.sep_features` / `sep_features_missing`; `RICH_SEP_DIM` + slice constants; `as_rich_list` conditionally appends the block; `rich_feature_size_with_sep` + combined `rich_feature_size_with_blocks` helpers; `ModelConfig.use_sep`
+- `backend/app/models/forecaster_base.py` -- `sep_tail_dim` extension to `lstm_input_size` so the recurrent core absorbs the widened per-bar tensor
+- `backend/app/models/factory.py` / `research_model.py` / `serving_model.py` -- thread `use_sep` through the ctor + factory dispatch
+- `backend/app/train_forecaster.py` -- `--use-sep` / `--no-sep` CLI flag, threaded into both `load_walk_forward_split` call sites + `ModelConfig` assembly + the run-report payload
+- `docs/feature-provenance-audit.md` -- strict-prior classification row for the SEP block + missing flag
+- `tests/unit/test_sep_features.py` -- per-composer unit tests on hand fixtures + FeatureVector schema regression + loader regression (flag off byte-identical, flag on populated + forward-fill verified) + recurrent-core width contract + smoke training
+- `docs/adr/0030-sep-dot-plot-feature.md` -- ADR
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
