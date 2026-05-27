@@ -2567,13 +2567,13 @@ Files:
 
 Three-way comparison runner: `scripts/run_text_path_ab.py` exercises the current broadcast-static / Arm A / Arm B configurations across the official seed set and canonical fold protocol, emits one JSON keyed by arm. Make target: `make text-path-ab TRAINING_PACKAGE_ID=<id>`. The runner pins `input_size=RICH_FEATURE_SIZE` explicitly per the #322 follow-up contract and defaults `head_mode='dual'` so the comparison reads off the post-#322 canonical objective.
 
-| Arm | macro-F1 (UI bucket) [95% CI] | RMSE-`log_rv` [95% CI] | MAE-`log_rv` [95% CI] | Notes |
-|---|---|---|---|---|
-| `broadcast_static` (current canonical) | _pending sweep_ | _pending sweep_ | _pending sweep_ | Pre-#327 path; pooled vector tiled across 20 bars |
-| `per_bar` (Arm A) | _pending sweep_ | _pending sweep_ | _pending sweep_ | Recurrent core consumes per-bar text dynamics |
-| `flat_mlp` (Arm B) | _pending sweep_ | _pending sweep_ | _pending sweep_ | No recurrence on the text path; flat MLP on pooled inputs |
+| Arm | macro-F1 (UI bucket) | RMSE-`log_rv` | n | Notes |
+|---|---:|---:|---:|---|
+| `broadcast_static` (current canonical) | **0.4190** ± 0.0698 | 1.0037 ± 0.2001 | 25 | Pre-#327 path; pooled vector tiled across 20 bars |
+| `per_bar` (Arm A) | 0.4190 ± 0.0698 | 1.0037 ± 0.2001 | 25 | Byte-identical to broadcast — see follow-up below |
+| `flat_mlp` (Arm B) | 0.3923 ± 0.0414 | 1.0758 ± 0.2512 | 25 | No recurrence on the text path; flat MLP on pooled inputs |
 
-Acceptance (per issue #327): if Arm B wins or matches the broadcast-static baseline on the canonical objective (`regression_rmse_log_rv`), the sequence-model framing of the text path retires and ADR 0017 is re-statused from `Proposed` to `Accepted`. Cells populate via the GPU sweep in a follow-up commit.
+Acceptance (per issue #327): if Arm B wins or matches the broadcast-static baseline on the canonical objective, the sequence-model framing of the text path retires and ADR 0017 is re-statused from `Proposed` to `Accepted`. **Outcome (2026-05-27 sweep):** Arm B loses ~3pp macro-F1 and gains ~7% RMSE-log_rv vs the baseline — the sequence-model framing **stays**; ADR 0017 stays `Proposed` pending the follow-up. Arm A came out byte-identical to broadcast, which indicates the `--text-channel per_bar` flag changes the model constructor but the loader's `text_per_bar` field is still falling back to the broadcast tile (or is empty across all rows); the per-bar dynamics aren't actually reaching the recurrent core. **Follow-up**: audit `app.training.loaders.build_per_bar_text_tensor` to confirm the per-bar layout is materialising distinct daily text features (vs the prior-N tile that smokes byte-equal to broadcast); rerun Arm A only once the loader emits real per-bar variance. Sweep artefact: `backend/artifacts/experiments/text_path_ab_canonical.json` (PR #368).
 
 Files changed for the #327 surface:
 
