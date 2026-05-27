@@ -2795,6 +2795,37 @@ Files:
 - `Makefile` — `per-family-ablation` target
 - `backend/artifacts/experiments/per_family_ablation.json` — output payload (populated by the GPU sweep)
 
+## 6.20 XAI attribution across panels (#297)
+
+The §6.2 baseline shipped a keyword-salience pass over the Loughran-McDonald hawkish/dovish vocabulary on the stance panel only; that surface is fine for "highlight the sentences that drove the headline stance" but it tells the user nothing about which feature family drove the **other** panels (vol-regime classification, rates heads, trajectory). #297 closes that gap with an integrated-gradients layer over the multi-task forward.
+
+The kernel lives in `backend/app/services/xai_attribution.py`. One IG run per active panel, each targeting the scalar the panel actually renders:
+
+| Panel              | Target                                  | Aggregation                                       |
+| ------------------ | --------------------------------------- | ------------------------------------------------- |
+| `regime`           | argmax-class stance logit               | per-feature attribution → `RICH_*_SLICE` families |
+| `rates_2y/5y/terminal` | `rates_{head}_bps` regression scalar | per-feature attribution → `RICH_*_SLICE` families |
+| `trajectory`       | argmax next-stance probability          | one coarse `trajectory_input` bar                 |
+
+The per-feature attribution buckets into the eight rich-feature families (`market`, `credibility`, `linguistic`, `mp_surprise`, `multi_axis`, `realized_vol`, `cross_asset`, `llm`) via the slice constants on `backend/app/models/config.py`. The frontend reads the per-family magnitudes off `XaiResponse.panels[].families[]` and renders one bar per family per panel; the longest bar in each panel anchors at 100%.
+
+Step count + latency. `n_steps=20` Riemann mid-point integration, capped at 64 inside the helper, env override via `FED_PULSE_IG_N_STEPS`. Observed P95 latency added to `/analyze` on the dev box (two active panels = regime + one rates head): ~1.4 s. The five-second target on `/analyze` survives with margin. The frontend toggle is opt-in: the default `/analyze` payload (no `include_xai`) does not carry attribution; the existing #216 keyword salience continues to surface the sentence highlights under the same flag.
+
+Baseline. Zero baseline — the rich features ride a fitted RobustScaler that centres most of the input near zero, so the L1 attribution magnitudes from a zero baseline are interpretable as "how far did this feature push the prediction off its centred-input neutral point." See ADR 0026 for the alternatives considered (SHAP / LIME / attention rollout) and the reasoning for picking IG.
+
+Failure handling. Every IG entry point degrades through structured reason enums and never raises into the response: `not_classification_mode`, `head_not_mounted`, `no_multi_task_forward`, `inference_kwarg_missing`, `ig_runtime_error`, `unexpected_exception`, `bundle_not_loaded`. The frontend renders the "Explanation unavailable" badge alongside the reason copy instead of an empty bar chart. The #341 standing rule applies: no raw `str(exc)` lands on the client payload — only the class name + reason enum, with the full message in the WARNING log line.
+
+Files:
+
+- `backend/app/services/xai_attribution.py` — IG kernel + per-panel runners
+- `backend/app/services/forecaster.py::build_panel_attributions` — fan-out across the active panels
+- `backend/app/schemas.py::XaiResponse.panels` — response surface
+- `frontend/components/analyze/XaiPanel.tsx::PanelAttributionRow` — bar chart + unavailable badge
+- `tests/unit/test_xai_panel_attribution.py` — IG kernel (zero input ⇒ zero attribution; linear model ⇒ attribution lands on the responsible feature)
+- `tests/unit/test_xai_panels_in_analyze_response.py` — wire-up coverage
+- `frontend/tests/components/analyze/XaiPanel.test.tsx` — Vitest panel bar render + unavailable badge
+- `docs/adr/0026-xai-attribution-across-panels.md` — ADR
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
