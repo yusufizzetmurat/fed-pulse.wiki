@@ -1,0 +1,1 @@
+Three-way head-mode comparison on the canonical training package. Pooled across 5 seeds × 5 walk-forward folds (40 epochs, regression_alpha=0.5). Commit 2daee9b · Training package: tp_v3_macro_aug_2026_05_25_fwd_strict_sentiment_market_core_v1.1_epv1_v1.0 · Source: backend/artifacts/experiments/dual_head_comparison_canonical.json

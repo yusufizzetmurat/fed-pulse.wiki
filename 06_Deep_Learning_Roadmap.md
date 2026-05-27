@@ -2254,6 +2254,10 @@ The 1.000 val accuracies on stance / certainty / topic are partly an artefact of
 
 ## 6.10 Consolidated baselines vs SOTA comparison (2026-05-24)
 
+![Runtime architecture](assets/figures/architecture.png)
+
+_Figure 1 — Runtime architecture (C4 container + component level). The dashboard fans /analyze, /analyze/market, /analyze/analogs, and /analyze/trajectory in parallel; every head consumes the shared text-encoder substrate (FinBERT-FedAdjacent as classifier role, cross-bank DAPT as retrieval role). Source: `assets/figures/architecture.png` + `.caption.txt` (rendered by `scripts/figures/build_thesis_figures.py`)._
+
 The vol-regime classifier numbers in §6.3 (pre-correction) and §6.7 (post-correction Path B) live in separate experiment chunks. This section pulls every baseline that exists today into one table so the thesis can cite a single "baselines → SOTA" comparison. Cells split by the **walk-forward embargo correction** that landed in PR #245 — pre-correction numbers are biased upward by ~9-of-10-bar target-window overlap between train and val/test, and stay in place only as historical record.
 
 Three-class vol-regime task, target = `forward_realized_vol_10d` binned by per-fold quantiles; macro-F1 pooled across all walk-forward folds with block-bootstrap CI (block_size=20, n_resamples=1000).
@@ -2553,6 +2557,10 @@ Eval surface: `EvaluationMetrics.regression_rmse_log_rv`, `regression_mae_log_rv
 
 Cells report the mean ± standard deviation across the 25 fold × seed cells (official seed set `{11, 29, 47, 71, 97}` × 5 walk-forward folds). The UI-bucket macro-F1 column re-anchors the previous canonical headline (§6.10 row 10) onto each head's output via the same per-fold tertile edges, so the three modes share their label space and are directly readable.
 
+![Dual-head three-way comparison](assets/figures/dual_head_comparison.png)
+
+_Figure 2 — Three-way head-mode comparison rendered from `backend/artifacts/experiments/dual_head_comparison_canonical.json`. Regression-only loses ~20pp macro-F1 on the shared UI-bucket label space; dual matches classification while adding the regression band #322 motivated. Caption text in `assets/figures/dual_head_comparison.caption.txt` carries the commit SHA + training-package id at render time._
+
 Regression-only loses ~20pp macro-F1 vs classification on the same UI bucket label space; dual matches classification F1 (within block-bootstrap CI overlap) and ships the regression band. The dual-head canonical (effective 2026-05-27) preserves the classification headline while delivering the continuous-band surface that motivated #322.
 
 The regression target is the per-fold standardised `log(forward_realized_vol_10d)`: the train slice fits a (mean, std) pair, val and test reuse those parameters, and the result rides on the run summary at `log_rv_scaler = {mean, std}` so downstream consumers can invert. Standardisation matters because the raw target sits near `-4` with std `~0.5`; before standardisation an initial MSE around 16 dominated a CE around `log(3)` and the alpha mixing knob was misleading. Standardised targets put MSE in the same order of magnitude as CE so `alpha=0.5` actually balances the two heads. The row-alignment helper also rejects rows whose forward-vol is non-finite (`inf` / `NaN`) or non-positive so a single pathological row never poisons the regression gradient. Boundary alpha values short-circuit so `head_mode='dual' + alpha=0` collapses to the pure classification path byte-identically (regression head not invoked, no autograd contribution); `alpha=1` collapses to the MSE-only path. Under `head_mode='regression'` the early-stop signal switches from `regime_f1_macro` (driven by noise around random init when the classifier receives no gradient) to the regression head's val RMSE so best-epoch selection tracks the head that actually learns. Under `head_mode='regression'` the multi-task variant ADDS the MSE on top of the per-axis multi-task loss instead of replacing it, so the four classifier branches keep learning.
@@ -2586,6 +2594,10 @@ Three-way comparison runner: `scripts/run_text_path_ab.py` exercises the current
 | `broadcast_static` (current canonical) | **0.4190** ± 0.0698 | 1.0037 ± 0.2001 | 25 | Pre-#327 path; pooled vector tiled across 20 bars |
 | `per_bar` (Arm A) | 0.4190 ± 0.0698 | 1.0037 ± 0.2001 | 25 | Byte-identical to broadcast — see follow-up below |
 | `flat_mlp` (Arm B) | 0.3923 ± 0.0414 | 1.0758 ± 0.2512 | 25 | No recurrence on the text path; flat MLP on pooled inputs |
+
+![Text-path A/B](assets/figures/text_path_ab.png)
+
+_Figure 3 — Text-channel A/B sweep rendered from `backend/artifacts/experiments/text_path_ab_canonical.json`. Arm B (`flat_mlp`) loses macro-F1 and gains RMSE vs the broadcast-static baseline — the sequence-model framing stays. Caption text in `assets/figures/text_path_ab.caption.txt`._
 
 Acceptance (per issue #327): if Arm B wins or matches the broadcast-static baseline on the canonical objective, the sequence-model framing of the text path retires and ADR 0017 is re-statused from `Proposed` to `Accepted`. **Outcome (2026-05-27 sweep):** Arm B loses ~3pp macro-F1 and gains ~7% RMSE-log_rv vs the baseline — the sequence-model framing **stays**; ADR 0017 stays `Proposed` pending the follow-up. Arm A came out byte-identical to broadcast, which indicates the `--text-channel per_bar` flag changes the model constructor but the loader's `text_per_bar` field is still falling back to the broadcast tile (or is empty across all rows); the per-bar dynamics aren't actually reaching the recurrent core. **Follow-up**: audit `app.training.loaders.build_per_bar_text_tensor` to confirm the per-bar layout is materialising distinct daily text features (vs the prior-N tile that smokes byte-equal to broadcast); rerun Arm A only once the loader emits real per-bar variance. Sweep artefact: `backend/artifacts/experiments/text_path_ab_canonical.json` (PR #368).
 
@@ -2720,6 +2732,10 @@ Files changed:
 - `docs/adr/0022-trajectory-parameter-count-cap.md` — the 2×32 cap + the 5pp lift override decision record
 
 ## 6.18 Encoder usage + train/inference parity audit (#339) (2026-05-27)
+
+![Cross-bank transfer ladder](assets/figures/cross_bank_ladder.png)
+
+_Figure 4 — Cross-bank transfer ladder rendered from the §6.14 table (no JSON artefact on disk; the markdown table is the canonical source). Every cross-bank-touched variant lands below the FOMC-only baseline CI; the cross-bank-pretrained encoder is the foundation for the retrieval + trajectory heads regardless. Caption text in `assets/figures/cross_bank_ladder.caption.txt`._
 
 Four serving-side encoder problems compounded into a single audit (#339). Each was individually fixable; the combination is what the wiki's encoder narrative rests on, and prior to this change the deployed `/analyze` behaviour did not match the published canonical headline.
 
