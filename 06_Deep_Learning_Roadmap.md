@@ -4,6 +4,20 @@ Focused technical backlog for the ML-heavy work that is not yet in the code. Eac
 
 ---
 
+## 0. Headline finding (post-#334): rich market features dominate; text is a small, substitutable lift
+
+The §6.3 tier table is the empirical anchor and it tells a specific story that the §6 narrative below must lead with, not bury under the chronological history of every probe that came before it.
+
+- **Rich market features dominate.** Tier 1 (market only, legacy 6-feature) lands at pooled macro-F1 = 0.2647 [0.208, 0.319] — below the 3-class macro-F1 chance line and unable to break the single-class collapse on its own. Tier 2 (+ rich 35-dim feature block: credibility / linguistic / MP-surprise / multi-axis / realised-vol horizons / cross-asset levels) lifts to 0.4178 [0.376, 0.457]. That ~15pp lift on a single Tier 1 → Tier 2 step is the largest single contribution in the entire tier table, and the rich market block accounts for the bulk of it (the per-family ablation in §6.19 isolates which families inside the block carry the weight).
+- **Text contribution is small.** Tier 2 → Tier 3 (+ NLP, `finbert_fed_adjacent`) lifts +0.038 to 0.4553 [0.413, 0.487]. Tier 2 → Tier 5 (+ LLM, no NLP) lifts +0.025 to 0.4427 [0.407, 0.474]. Both lifts are roughly the size of the bootstrap CI half-width, sit at ~25% of the Tier 1 → Tier 2 jump, and arrive through paths whose CIs overlap each other. The two channels are doing roughly the same job at roughly the same magnitude.
+- **NLP and LLM features substitute, not stack.** Tier 4 (+ NLP + LLM) lands at 0.4257 [0.387, 0.466], which is +0.008 above Tier 2 but **-0.030 below Tier 3** (NLP only). Stacking the two text channels gives a negative interaction relative to either channel alone — the two encodings carry overlapping information about the same hawkish/dovish axis, and feeding both at once trades off representation budget without adding new signal. The "fed-watcher catalogue extracted by an LLM is a fundamentally new channel" hypothesis is **disconfirmed** at the headline target.
+
+Framed as methodology, not as failure: the model surface this project ships is a real but small text-derived lift on top of a market-derived foundation. The text path is a defensible methodological contribution at the magnitude the data supports (~4pp). The architectural assumption that NLP and LLM features compose additively is empirically wrong at this sample size and on this target, and the report has to say so plainly.
+
+The per-family ablation that decomposes the Tier 2 rich block by family lands in §6.19 below; the cumulative chain in that section quantifies how much of the 15pp Tier 1 → Tier 2 lift survives when each rich-feature family is removed in turn. The wording in §16 (finalization roadmap framing) is aligned with this empirical reading rather than the earlier "fed-watcher product" framing.
+
+---
+
 ## 1. Attention over chunk embeddings with elapsed-time exponential decay  `[Done — 2026-05-04]`
 
 Maps to FR-23, FR-24, Phase 4.
@@ -2724,6 +2738,44 @@ Files changed:
 - `backend/app/models/registry.yaml` — `fomc_roberta_any_exp` description carries the audit verdict
 - `docs/benchmark-policy.md §Contamination Handling` — new `§gtfintechlab/fomc-roberta-any-exp audit` subsection
 - `tests/integration/test_analyze_regime_card_text_embedding_wired.py`, `tests/unit/test_credibility_inference_wired.py`, `tests/unit/test_sentiment_service_retired.py`, `tests/unit/test_fomc_roberta_any_exp_audit.py` — regression coverage
+
+## 6.19 Per-family rich-feature ablation (#334)
+
+The §0 substitution-finding lead claims that the bulk of the headline lift is carried by the rich market families inside the Tier 2 block and that the text channels (NLP + LLM) are small and substitutable on top. #334 ships the per-family decomposition that backs that claim.
+
+The runner `scripts/run_per_family_ablation.py` (Make target `per-family-ablation`) trains the forecaster on the canonical training package + walk-forward fold protocol under nine cells: a baseline + seven per-family individual-zero cells (one rich-feature family zeroed at a time) + three cumulative cells (text only / text + market-aux / text + market-aux + credibility + mp-surprise). Every cell shares the same head mode (`dual`, `regression_alpha = 0.5`), the same hidden size, the same official seed set `{11, 29, 47, 71, 97}`, and the same fold ids the canonical comparison reads. Per-family zeroing happens **before** the per-fold scaler is fit — the loader's `use_*` flags emit literal 0.0 into the per-bar feature vector for the document-level families (credibility / linguistic / mp_surprise / multi_axis / llm_features), and the runner's in-place walker zeroes the `FeatureVector.realized_vol_*` / `vix_close` / `dxy_close` / ... slots for the two per-bar families (`realised_vol` / `cross_asset`) that PRs #207 / #208 wired as direct attributes. The pre-scaler ordering is the same contract #309's `_zero_derived_text_features` uses (PR #314 review pass).
+
+Output JSON: `backend/artifacts/experiments/per_family_ablation.json` (pooled macro-F1 + 95% block-bootstrap CI per cell, plus the regression-band RMSE on `log(RV)`).
+
+| Cell | Zeroed families | Pooled macro-F1 | 95% bootstrap CI | Δ vs baseline |
+| --- | --- | ---: | --- | ---: |
+| `baseline` | — (all rich on, LLM on) | _pending GPU sweep_ | _pending_ | baseline |
+| `zero_linguistic` | linguistic (15-dim) | _pending_ | _pending_ | _pending_ |
+| `zero_credibility` | credibility (4-dim) | _pending_ | _pending_ | _pending_ |
+| `zero_mp_surprise` | mp_surprise (4-dim) | _pending_ | _pending_ | _pending_ |
+| `zero_multi_axis` | multi_axis stance (6-dim) | _pending_ | _pending_ | _pending_ |
+| `zero_realised_vol` | realised-vol horizons (20d/60d) | _pending_ | _pending_ | _pending_ |
+| `zero_cross_asset` | cross-asset closes (VIX/DXY/TNX/Gold/VIX3M/IRX + 2 slopes) | _pending_ | _pending_ | _pending_ |
+| `zero_llm_features` | LLM-categorical (35-dim + missing flag) | _pending_ | _pending_ | _pending_ |
+| `cumulative_drop_text` | linguistic + multi_axis + llm_features | _pending_ | _pending_ | _pending_ |
+| `cumulative_drop_text_market_aux` | + realised_vol + cross_asset | _pending_ | _pending_ | _pending_ |
+| `cumulative_drop_text_market_aux_cred_mp` | + credibility + mp_surprise (reduces to legacy 6-feature market path) | _pending_ | _pending_ | _pending_ |
+
+Caption: pooled across the official 5 seeds × 5 walk-forward folds against `tp_v3_macro_aug_2026_05_25_fwd_strict_sentiment_market_core_v1.1_epv1_v1.0`. Pre-#350 feature surface (the `mp_surprise_*` / `fed_info_factor` slots read from a `[T-1, T+1]` window — see §13 burn-down row #350); the table is gated on a rerun if #350 lands and the per-family direction flips materially.
+
+The runner is GPU-bound (5 seeds × 5 folds × 11 cells × 40 epochs ≈ 1100 fold-epochs); the sweep is queued and the cells are populated as the JSON lands. The substitution-finding lead in §0 cites the §6.3 tier table directly and does not depend on the per-family numbers — those numbers refine the framing but do not reverse it.
+
+How to read the table when it lands:
+
+- The per-family rows separate the ~15pp Tier 1 → Tier 2 lift into "credit assigned to each family." A small Δ on `zero_X` means family X is roughly substitutable with the rest of the rich block (the model recovers most of the lift through the other six); a large Δ means family X carries unique signal that nothing else replaces.
+- The cumulative chain quantifies how much of the 15pp lift survives when families are stacked off. `cumulative_drop_text_market_aux_cred_mp` is the closest cell to Tier 1 (legacy 6-feature market only) the per-family runner produces; if its pooled macro-F1 lands near 0.2647 [0.208, 0.319] the chain is self-consistent with the §6.3 anchor.
+- If `zero_linguistic` and `zero_multi_axis` both land within bootstrap CI of baseline while `zero_credibility` or `zero_cross_asset` open a real gap, the table is telling us the model is doing market reading via the rich-feature block (credibility joins from FRED + the structured market-implied gap; cross-asset closes are direct macro state), and the text-derived per-document features are mostly redundant. That is the empirical reading the §0 lead asserts and is the framing the report has to defend.
+
+Files:
+
+- `scripts/run_per_family_ablation.py` — the runner
+- `Makefile` — `per-family-ablation` target
+- `backend/artifacts/experiments/per_family_ablation.json` — output payload (populated by the GPU sweep)
 
 ## 9. Pipeline schema validation
 
