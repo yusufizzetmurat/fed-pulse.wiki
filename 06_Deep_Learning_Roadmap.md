@@ -1534,6 +1534,14 @@ The 3-tier headline (§6.3) validates the architecture but produces a weak class
 
 **B2. End-to-end fine-tuned small LM as classifier.** Take FinBERT or BGE-large and fine-tune the encoder directly on the vol-regime label — no LSTM, no adapter, just `BertForSequenceClassification` with `num_labels=3`. ~6 hours GPU. At least a clean control row; could be much better than the LSTM if the model just needed the encoder gradient.
 
+> **B2 harness landed (2026-05-28, #213, ADR 0031).** Standalone fine-tune harness at `backend/app/data/finetune_pilot_b2.py` reads FOMC document text from `registry_normalized.jsonl`, joins on `event_date` for `forward_realized_vol_10d` from `events.parquet`, fits per-fold 3-class tertile cutoffs on the train slice only, and runs `AutoModelForSequenceClassification.from_pretrained(encoder_alias, num_labels=3)` through an AdamW fine-tune for 5 epochs at `lr=2e-5`, `weight_decay=0.01`, `batch_size=16`, `max_length=256`. Encoder defaults to the classifier-role alias per ADR 0019 (fallback `finbert_fed_adjacent`); operator overrides via `--encoder-alias`. `make finetune-pilot-b2 TRAINING_PACKAGE_ID=<id>` wires the 5-seed × 4-fold sweep; output JSON lives at `artifacts/experiments/finetune_pilot_b2.json` with the canonical-comparison schema so the §6.6 cell drops in without bespoke aggregation. The harness does NOT touch the LSTM-on-frozen-embeddings stack — `make canonical-comparison` stays byte-identical to pre-#213.
+
+| Tier | Channels | Macro-F1 (n=20) | Δ vs Tier 2 |
+| --- | --- | ---: | ---: |
+| B2 | end-to-end fine-tune (`finbert_fomc_only`, 5 epochs AdamW 2e-5) | _pending Runpod sweep_ | _pending_ |
+
+B2 is the architectural diagnostic, not a horse-race entry. The current Tier 3 / 5 / 6 / 7 cells freeze the encoder and feed pooled embeddings into the LSTM head — the encoder never sees the regime-classification gradient. B2 unfreezes the encoder so the regime gradient reaches it. Three outcomes are all thesis-quality: a lift settles the encoder-freeze-is-bottleneck reading; a null result confirms the SNR ceiling reading; a negative result confirms the frozen-embedding regularisation is doing real work. The cell stays a placeholder until the Runpod sweep lands the JSON artefact.
+
 ### Tier C — Data-level interventions
 
 **C1. FOMC press conference Q&A transcripts.** Powell's unscripted answers to analyst questions are where most of the new information arrives at each meeting. The vtasca corpus has statements + minutes but the Q&A is separate (typically scraped from `federalreserve.gov/monetarypolicy/fomcpresconf*.htm`). ~30 documents per year × ~15 years = ~450 additional documents per asset, potentially higher signal per document than statements.
