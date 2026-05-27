@@ -2921,6 +2921,67 @@ Files:
 - `tests/unit/test_retrieval_augmented_features.py` — derived-feature unit tests + loader regression (absent / present bundle) + smoke training
 - `docs/adr/0028-retrieval-augmented-input-features.md` — ADR
 
+## 6.23 Macro-regime conditioning + gated rich-feature block (#307)
+
+The FOMC text -> market mapping is regime-dependent. "Patient" is dovish in 2014 and neutral in 2022; "data-dependent" is a hawkish hold in 2018 and a dovish pivot signal in 2024. Without conditioning, a single supervised head averages across regimes and underfits the heterogeneity. #305 and #306 attack the SNR problem on the target side and the retrieval side respectively; #307 attacks it on the input-conditioning side by adding a small strict-prior macro-regime indicator block and a multiplicative gate that lets the model modulate the rich-feature contribution by the active regime.
+
+The methodology contribution is the architectural mechanism for handling regime heterogeneity. Whether the gate produces a headline lift on the small training corpus is a separate empirical question -- the case for the PR is the mechanism, not the cell.
+
+### Indicator block -- three signed scalars in {-1, 0, +1}
+
+All three indicators are strict-prior by construction. The audit row in `docs/feature-provenance-audit.md` classifies the block alongside the other `T-Δ` columns; the dedicated regression in `tests/unit/test_macro_regime_features.py::test_provenance_audit_strict_prior_on_regime_features` locks the contract on the flag-on path.
+
+| Feature | Definition | Construction |
+| --- | --- | --- |
+| `policy_cycle_phase_score` | Rolling 12-month policy direction. +1 hiking, -1 cutting, 0 holding. | `(latest - earliest) * 100` over `ff_target_prior` from strictly-prior meetings in the trailing 365 days. Thresholds at ±25 bp. Cold start (<2 eligible meetings) collapses to 0. |
+| `vix_level_regime_score` | T-1 VIX tertile bucket. +1 high, -1 low, 0 normal. | T-1 VIX (last prior bar) vs tertile cutoffs of the same prior-bar window (the supervised sequence's own 20-bar VIX series). |
+| `term_spread_sign` | Sign of the 10y-3m yield slope at T-1. +1 steep, -1 inverted, 0 zero/missing. | `sign(tnx_close - irx_close)` on the last prior bar. |
+
+Plus a paired `macro_regime_features_missing` flag (`1.0` when the flag is off; `0.0` when the slot is populated).
+
+### Gating block -- multiplicative sigmoid gate, zero-init
+
+The gate is a single `nn.Linear(3, RICH_FEATURE_SIZE - FEATURE_SIZE)` mounted on `ForecasterBase` when `use_regime_conditioning=True`. Output goes through `2 * sigmoid(...)` so a zero-init weight + zero-init bias produces a mask identically `1.0` across every position. The gate is a strict no-op at start of training and the forward pass is byte-identical to the no-gate path until gradients push the gate off identity.
+
+The mask multiplies position-wise against the legacy rich-feature slice `[FEATURE_SIZE:RICH_FEATURE_SIZE]` on the input side, before the time-decay step and the recurrent core. The regime block tail itself flows past unchanged so the recurrent core sees both the gated rich block and the regime indicator that triggered the modulation -- the gate modulates the existing rich contribution; the core decides what to do with the regime signal on top.
+
+The gate sits on the input side rather than the head side so its effect stays bounded by the rich-feature scaler's calibrated magnitude. A head-side gate would amplify variance in the pooled state; an input-side multiplicative gate can only attenuate or pass.
+
+### Conditional emission -- legacy callers byte-identical
+
+`FeatureVector.as_rich_list` appends the regime block past `RICH_FEATURE_SIZE` only when `macro_regime_features` is populated. The default opt-out path therefore emits the pre-#307 width; every downstream caller that iterates slices inside `[0:RICH_FEATURE_SIZE]` is unaffected. The new helper `rich_feature_size_with_regime(use_regime: bool)` returns the wider size on the opt-in path so model factories widen the input projection in lockstep.
+
+This is a deliberate deviation from the #305 / #306 pattern (those families widen `RICH_FEATURE_SIZE` unconditionally and let `as_rich_list` emit zeros + a missing flag when the family is off). The #307 design is documented in ADR 0029 as the structural lock that lets a deployed checkpoint trained pre-#307 keep loading on the default path without a state_dict-shape mismatch.
+
+### CLI surface
+
+`--use-regime-conditioning` / `--no-regime-conditioning` on `app.train_forecaster`. Default OFF -- opt-in only. When OFF: regime block left empty, gate not constructed, `as_rich_list` width byte-identical to pre-#307. When ON: loader writes the block per event, the model factory mounts the gate at build time, the input projection widens to `rich_feature_size_with_regime(True)`. The report-payload JSON gains a `rich_feature_families.regime_conditioning` boolean so the sweep aggregator can group cells.
+
+### Honest framing per #334
+
+The #334 substitution finding showed that stacking small feature families on top of the existing rich-feature input can give negative interaction lift. The regime block is itself a small feature family; the headline lift on a single sweep may be negative, neutral, or positive. The case for the PR is methodology, not headline accuracy:
+
+- The architectural mechanism (gated rich-feature block conditioned on strict-prior macro indicators) is a defensible thesis claim on its own.
+- The block is small (3 scalars + 1 flag); the comparison sweep against the flag is cheap.
+- The gate's zero-init makes the OFF / ON behaviour byte-identical at step 0, so the post-gate-training delta against the no-gate path is interpretable.
+- The flag-off default keeps every existing sweep byte-identical, so the change is non-disruptive on the canonical sweep grid.
+
+Compute: the regime computation is a pure-Python composition over already-loaded data (MP-surprise lookup + per-event prior bars). No new I/O; full canonical training package stays well under +5s end-to-end. The CI smoke test stays under 60s on CPU.
+
+The headline cell against this flag is a Runpod follow-up; the operator runs the canonical sweep against `--use-regime-conditioning` once the code path lands. The §16 comparison table populates with both modes side-by-side as the numbers arrive.
+
+Files:
+
+- `backend/app/training/regime_features.py` -- pure-Python composer with `compute_policy_cycle_phase_score`, `compute_vix_level_regime_score`, `compute_term_spread_sign`, `compute_macro_regime_features`, `MacroRegimeFeatures`
+- `backend/app/training/loaders.py` -- `_compute_macro_regime_features_for_event` helper + per-event call sites on both loader entry points; `_read_mp_surprise_lookup` extended to carry `ff_target_prior`; the per-fold rich-feature scaler reshaped to scale only `[FEATURE_SIZE:RICH_FEATURE_SIZE]` regardless of trailing-regime-block width
+- `backend/app/models/config.py` -- `FeatureVector.macro_regime_features` / `macro_regime_features_missing`; `RICH_MACRO_REGIME_DIM` + slice constants; `as_rich_list` conditionally appends the block; `rich_feature_size_with_regime(use_regime)` helper; `ModelConfig.use_regime_conditioning`
+- `backend/app/models/forecaster_base.py` -- `ForecasterBase.regime_gate` Linear layer with zero-init; multiplicative application inside `prepare_recurrent_input`
+- `backend/app/models/research_model.py` / `serving_model.py` / `factory.py` -- thread `use_regime_conditioning` through the ctor + factory dispatch
+- `backend/app/train_forecaster.py` -- `--use-regime-conditioning` / `--no-regime-conditioning` CLI flag, threaded into both `load_walk_forward_split` call sites + `ModelConfig` assembly + the run-report payload
+- `docs/feature-provenance-audit.md` -- strict-prior classification row for the regime block + missing flag
+- `tests/unit/test_macro_regime_features.py` -- per-indicator unit tests on hand fixtures + FeatureVector schema regression + loader regression (flag off byte-identical, flag on populated) + gate zero-init regression + smoke training
+- `docs/adr/0029-macro-regime-conditioning.md` -- ADR
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
