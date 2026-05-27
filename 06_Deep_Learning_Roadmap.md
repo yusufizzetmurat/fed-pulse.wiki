@@ -2865,6 +2865,62 @@ Files:
 - `tests/unit/test_rates_target_fomc_attributable.py` — projection helper unit tests + per-fold builder + ModelConfig round-trip + smoke training
 - `docs/adr/0027-fomc-attributable-rates-target.md` — ADR
 
+## 6.22 Retrieval-augmented input features (#306)
+
+The on-disk retrieval index (#294) and the historical-analog panel (#295) already serve top-K past FOMC statements at request time, anchored to each event's strict-backward `as_of_date` cutoff. #306 wires the same retrieval pipeline into the forecaster's training-input pipeline: for each event during loader assembly, query the index for the top-K analogs and write a small contextual summary block onto every bar of the supervised sequence.
+
+The retrieval system therefore earns double duty — same encoder bundle, same `as_of_date` walk-forward filter, same `find_analogs` entry point. The methodology contribution is the architectural symmetry: retrieval is used as a panel surface (Panel 3) and as an input feature family on the regime / rates heads, both reading off the same cached cosine-similarity computation.
+
+### Feature block — 5 contextual scalars + 1 missing flag
+
+The block is contextual only. It does NOT include the analog's post-event observed move (`forward_realized_vol_10d` or the `subsequent_vol_regime` it buckets into). Admitting the analog's post-event outcome would be a label leak via similarity: two near-identical past statements share most of the surprise direction and a non-trivial fraction of the post-event vol response, so a feature that admitted the analog's outcome would let the forecaster read a lossy copy of its own target through the cosine-similarity gate.
+
+| Feature | Definition | Range |
+| --- | --- | --- |
+| `analog_max_similarity` | max cosine similarity in the top-K result set | `[0, 1]` |
+| `analog_mean_similarity` | mean cosine similarity over the top-K | `[0, 1]` |
+| `analog_similarity_dispersion` | population std of the top-K similarities (clamped to `>= 0`) | `[0, ~0.5]` |
+| `analog_count_above_floor` | count of hits with similarity `>= 0.40`, normalised against `top_k` | `[0, 1]` |
+| `analog_max_stance_score` | fraction of analogs whose `axis_stance` matches the current event's stance (canonical hawkish/dovish/neutral) | `[0, 1]` |
+
+Missing-flag semantics: `analog_features_missing = 1.0` when the retrieval bundle is absent on disk (graceful degrade for ops without a retrieval bundle), when `--use-retrieval-analogs` is off (default), or when the lookup returns an empty hit list (the supervised event is the earliest in the corpus and has no strict-prior analogs). Otherwise `0.0`.
+
+### K and similarity floor
+
+K=3 mirrors the #295 panel's display top-K so the trainer summarises the same set of analog matches a human reviewer sees on the UI. The similarity floor is 0.40, matching the panel's `MIN_SIMILARITY` constant. Both are documented in ADR 0028; the panel-side defaults remain a single source of truth — the loader does not fork a parallel pipeline.
+
+### Strict-backward filter and leak audit
+
+The retrieval call enforces `analog_event_date < event_date` at the index-query level via `app.retrieval.index.query(..., as_of_date=event_date)`. The strict `<` (not `<=`) gate is the same one the panel uses at request time. Self-match suppression by `text_hash` runs unconditionally inside the runtime singleton.
+
+The audit row in `docs/feature-provenance-audit.md` classifies the block as strict-prior. The analog event dates are themselves strict-prior; the current-event stance read (the one driving the `analog_max_stance_score` numerator) is `T (snapshot)` — observable from the released FOMC text on `T` itself, identical to how the existing `stance_hawk` / `stance_dove` / `stance_neutral` block is classified.
+
+### CLI surface
+
+`--use-retrieval-analogs` on `app.train_forecaster`. Default OFF — opt-in only. When OFF the new fields stay `None` and `as_rich_list()` emits zeros into the 6 new slots, byte-identical to pre-#306. When ON the loader populates the block per event. The per-bar feature size widens by 6 (`RICH_FEATURE_SIZE` is the constant; the wider model is fit through the per-fold `RobustScaler` slot the other rich-feature families ride).
+
+### Honest framing
+
+Per the #334 substitution finding, stacking another small text-derived feature family on top of the existing rich-feature input may give negative interaction lift (every new text-derived family has to fight the others for variance). The case for #306 is methodology, not necessarily headline accuracy:
+
+- The architectural symmetry — same retrieval system serving the panel and the trainer — is a defensible thesis claim.
+- The strict-backward filter at training time is a non-trivial walk-forward guarantee, pinned in the audit doc + test.
+- The block is small (5 scalars) so it does not blow up the input dimension; the comparison sweep against `--use-retrieval-analogs` is cheap to run.
+
+The headline cell against this flag is a Runpod follow-up (operator-run via the canonical sweep once the code lands). The §16 comparison table populates with both modes side-by-side as the numbers arrive.
+
+Compute: the retrieval call is CPU-bound (cosine similarity on a small index, K=3). Per-event call adds ~50-100 ms during loader assembly; the full canonical training package stays under +30s.
+
+Files:
+
+- `backend/app/training/retrieval_features.py` — `compute_analog_summary_features`, `lookup_analog_hits`, `DEFAULT_SIMILARITY_FLOOR`, `DEFAULT_TOP_K`
+- `backend/app/training/loaders.py` — `_compute_analog_features_for_event` helper + per-event call sites on both loader entry points
+- `backend/app/train_forecaster.py` — `--use-retrieval-analogs` / `--no-retrieval-analogs` CLI flag, threaded into both `load_walk_forward_split` call sites
+- `backend/app/models/config.py` — `FeatureVector.analog_features` / `analog_features_missing`; `RICH_RETRIEVAL_ANALOG_DIM` + slice constants; `as_rich_list` emits the new block after the LLM-features missing slot
+- `docs/feature-provenance-audit.md` — strict-prior classification row for the new fields
+- `tests/unit/test_retrieval_augmented_features.py` — derived-feature unit tests + loader regression (absent / present bundle) + smoke training
+- `docs/adr/0028-retrieval-augmented-input-features.md` — ADR
+
 ## 9. Pipeline schema validation
 
 `backend/app/data/schemas.py` ships one `pandera.DataFrameSchema` per row contract the data pipeline writes to disk. Every parquet / JSONL emitter calls `<schema>.validate(frame, lazy=True)` immediately before the write so a row that breaks the contract raises at the write site rather than at a downstream join three stages later.
