@@ -708,3 +708,27 @@ flowchart LR
 - Deep-learning backlog this page consolidates — [DL Roadmap](06_Deep_Learning_Roadmap)
 - Architecture and lifecycle — [System Architecture](03_System_Architecture), [ML Lifecycle](11_ML_Lifecycle)
 - ADRs covering target convention and multi-task loss — ADR 0012, 0013, 0014 in [Architecture Decision Records](12_Architecture_Decision_Records)
+
+---
+
+## 17. Post-finalization industry-pattern additions (2026-05-28)
+
+After the §16 critical chain closed and the Tier S/A methodology batch landed (#421, #422, #424, #431, #432, #434, #437, #438, #439, #440, #441, #442), we audited the pipeline against the standard hedge-fund FOMC analysis framework (quant algorithmic parsing + discretionary macro). The audit surfaced four structured-signal gaps and one UX gap. Each gets its own issue; all are pre-submission scope.
+
+| # | Tier | Source | Scope | Cost | Why |
+|---|---|---|---|---|---|
+| [#443](https://github.com/yusufizzetmurat/fed-pulse/issues/443) | A | column 1 (quant) | Statement-delta (redline) feature block; FinBERT-Fed-Adjacent encoder over insertions / deletions / substitutions vs prior statement; three-config ablation (encoder-only / delta-only / combined). | ~300 LOC + 1 canonical retrain | Industry quants treat this as the *first* signal. Currently invisible to the pipeline; the document embedding dilutes single-word changes across 3-5k tokens. |
+| [#444](https://github.com/yusufizzetmurat/fed-pulse/issues/444) | A | column 2 (discretionary) | Vote tally + dissent count + direction (`hawkish_dissent` / `dovish_dissent`) parsed from the FOMC press release; `is_unanimous` flag. | ~80 LOC parser + ablation | Dissent is structural disagreement; markets historically move on it. One of the four sections discretionary macro analysts read. |
+| [#445](https://github.com/yusufizzetmurat/fed-pulse/issues/445) | A | column 1 (baseline) | Loughran-McDonald financial sentiment lexicon as an ablation arm against the FinBERT-Fed-Adjacent encoder. | ~150 LOC + one sweep on existing fold protocol | L-M is the most-cited classical financial-sentiment baseline. Currently §6 silently picks FinBERT-Fed-Adjacent without measuring the head-to-head. Closes the most common reviewer punch. |
+| [#446](https://github.com/yusufizzetmurat/fed-pulse/issues/446) | B (UX) | column 2 (discretionary) | `PolicyActionCard` on `/analyze`: extracted target range, change direction, balance-sheet posture as a structured render. Mirrors the analyst-style dashboard. | ~250 LOC, no GPU | Zero metric gain. Completes the Bloomberg-terminal-style dashboard the §16 roadmap promised under #299. |
+| [#214](https://github.com/yusufizzetmurat/fed-pulse/issues/214) | **A (re-tiered from C)** | column 3 (contextual) | FOMC press conference Q&A scraper + corpus + feature wiring + joint training. 2011-onwards only. | ~2-3 days code + 1 canonical retrain | The hedge-fund framework names this the highest-information-density Fed artefact. *"A hawkish written statement can be entirely undone by a dovish tone of voice in the Q&A."* Leaving it out is the realistic reviewer punch on the thesis. |
+
+### Execution order
+
+- Wave 1 (parallel, no GPU): #446 (policy-action card, frontend), #445 (L-M ablation runner, no events.parquet edits), and a bundled implementer for #443 + #444 (both touch `event_dataset_builder.py` + `FeatureVector.as_rich_list`; bundling avoids the conflict surface).
+- Wave 2 (queue when GPU returns): #443 canonical retrain (with statement-delta feature on), #444 small ablation, #445 ablation sweep on existing fold protocol.
+- Wave 3 (heavier): #214 press-conference Q&A scraper + corpus build + joint-training canonical sweep. Code-side can land independently; canonical retrain rides the GPU queue.
+
+### Strategic framing
+
+This section is the explicit reply to the question *"is the thesis claim 'methodologically-defensible quant pipeline' or 'model of FOMC market reaction'?"* — we land *both* by closing the structured-signal gaps (#443, #444, #214) so the model genuinely consumes the artefacts a hedge-fund analyst would, while keeping the methodology-rigor lever (#445 L-M ablation) so reviewers cannot punch on the baseline choice. The UX gap (#446) is the demo polish.
