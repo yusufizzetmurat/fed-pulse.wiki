@@ -3220,6 +3220,8 @@ Reports majority-class F1 (constant prediction = train-partition mode) and strat
 
 ## 6.29 Runpod batch — 13-arm head-mode comparison (2026-05-30)
 
+> **Note (2026-05-30, post-§6.32 bisect):** the 0.4498 canonical dual cell below trained with `data/external/fred/mp_surprises.parquet` absent on disk. The honest canonical-with-all-deps dual number at the same commit is **0.3773 ± 0.0657**; see §6.32 for the bisect protocol and the controlled A/B. Wave-3 baseline comparisons are scored against 0.3773.
+
 Single-pod serial sweep (1×RTX PRO 6000, ≈1h45m wall) against canonical TP `a045140c` at `dev` `e85597a`. 5 seeds × 5 folds × 3 head_modes per arm; the seven arms reported here use the dual-head comparison runner. Artefacts under `backend/artifacts/experiments/runpod_20260530/`.
 
 ### Per-arm headline (n=25 unless noted)
@@ -3289,3 +3291,175 @@ Adjacent error rate stays within ≈0.005 across classification and dual heads; 
 - **mtl_verify reports 0.4039 against a 0.5225 baseline (resolved 2026-05-30).** Triaged after the bundle landed: the 0.5225 number was the Transformer-FOMC-only best-HP cell on the pre-strict-forward target convention (deprecated per ADR 0034). The strict-forward Transformer re-baseline of the same cell lands at 0.4308; the canonical LSTM classification-only headline (5 seeds × 5 folds) is 0.3949 ± 0.0920. The mtl_verify arm runs LSTM classification-only on a single seed and lands at 0.4039 — inside the canonical LSTM seed × fold distribution. The gate was a single-cell smoke for config-drift detection, not a metric comparison against a different architecture under a different target convention. Gate comment updated in `~/SWE599/runpod-kit/launch_sweeps.sh` to reflect the actual contract.
 - **GARCH-residual target untested.** Every arm trained against raw `forward_realized_vol_10d`. The infrastructure for `forward_realized_vol_10d_garch_residual` is wired through `loaders.py` and `loop.py` (`vol_target_mode={"raw","garch_residual"}`, ADR 0034) but `run_dual_head_comparison.py` doesn't expose the flag. A `--vol-target-mode` flag plus one arm against the residual target tests whether the canonical dual lift comes from GARCH-anticipated or unanticipated vol.
 - **Sequence length pinned at 20.** Every arm trained against `SEQUENCE_LENGTH=20` even though `--sequence-length` had landed on `train_forecaster.py` (PR #230). The loader (`load_walk_forward_split`) ignored the override because the module constant was read directly at 11+ call sites. Issue #476. The plumbing now exists: `load_walk_forward_split` accepts a `sequence_length` kwarg (default `SEQUENCE_LENGTH` so legacy callers stay byte-identical), `run_dual_head_comparison.py` exposes `--sequence-length`, and `ModelConfig.sequence_length` persists the value on the run summary. Next test is a `seq_len_60` arm against `data/processed/canonical_60bar/` (TP rebuild in flight, will carry 60-bar `prior_bars_json`) so the recurrent core has a wider lookback to learn vol-regime persistence over.
+
+## 6.30 Discretize-at-eval companion metric (#498)
+
+`backend/app/eval/discretize_at_eval.py`. Reads the regression arm of a `dual_head_comparison_*.json` sweep, buckets per-event log(RV) predictions through the train-fitted tertile cutoffs, and recomputes macro-F1 against the same ground-truth labels the classification arm scores against. The output is the third arm of a three-way table: classification F1 vs regression-discretized F1 vs dual F1. A paired Wilcoxon between regression-discretized and dual tests the null "post-hoc bucketing matches the dual head".
+
+Decision rule (from #498):
+
+| Outcome | Implication |
+|---|---|
+| dual ≫ regression-discretized > classification | dual head's calibrated soft labels + ordinal info pay off; #304 claim holds |
+| regression-discretized ≈ dual > classification | post-hoc bucketing alone clears classification; dual head's extra plumbing not justified |
+| dual ≫ regression-discretized ≈ classification | dual head's classification branch is doing the work; #304 claim flips |
+
+| Arm | n cells | F1 macro (mean ± std) |
+|---|---:|---|
+| classification | _pending_ | _pending_ |
+| regression-discretized | _pending_ | _pending_ |
+| dual | _pending_ | _pending_ |
+
+| A vs B | n | mean Δ | W | p | d | 95% CI |
+|---|---:|---:|---:|---:|---:|---|
+| regression-discretized vs dual | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+| regression-discretized vs classification | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+
+Current artefact format persists `regression_rmse_log_rv` and `regression_mae_log_rv` per cell but does not persist per-event `regression_predictions`, `regression_targets`, or the train-fitted `bin_edges`. Cells lacking those fields emit a structured warning and are skipped; the helper flags `runner_extension_required: true` on the output payload. The table populates once `run_dual_head_comparison.py` records the per-event regression arrays plus per-fold bin edges; the bucketing math here is wired and tested so no further code change is required at that point.
+
+`make discretize-at-eval` → `backend/artifacts/experiments/discretize_at_eval.json`
+
+## 6.31 VIX term-structure + Volatility Risk Premium block (#478)
+
+Pipeline + loader wired; arm deferred until the training package rebuilds with the new columns.
+
+The block sits past the macro-regime conditioning slot in the per-bar feature surface and gives the recurrent core the options-implied vol context at announcement time. Six strict-prior scalars at T-1:
+
+| scalar | source | what it carries |
+|---|---|---|
+| `vix_t_minus_1` | ^VIX close at T-1 | 30-day ATM implied vol |
+| `vix1m_t_minus_1` | ^VIX1M close at T-1 | 1-month constant-maturity implied vol |
+| `vix3m_t_minus_1` | ^VIX3M close at T-1 | 3-month constant-maturity implied vol |
+| `vix6m_t_minus_1` | ^VIX6M close at T-1 | 6-month constant-maturity implied vol |
+| `vix_3m_over_1m_slope` | `vix3m / vix1m` at T-1 | contango (>1) / backwardation (<1) signal |
+| `vrp_t_minus_1` | `vix/100/sqrt(252)` − trailing-30d realised | volatility risk premium |
+
+Coverage: ^VIX from 1990, ^VIX3M from 2007-12, ^VIX1M and ^VIX6M from 2008-01. Pre-coverage events emit `None` per scalar; the loader's missing-flag pattern zero-fills the per-bar tensor and fires `vix_features_missing=1.0` so the model can tell "absent" apart from "low".
+
+Strict-prior contract: `event_dataset_builder._vix_term_structure_features` reads `series.close[index_strictly_before(as_of)]` for each ^VIX series; the realised leg of the VRP reads asset closes over `[base-30 .. base]` where `base = index_strictly_before(as_of)`. Asserted in `tests/unit/test_vix_term_structure.py::test_rolling_realized_vol_t_minus_1_is_strict_prior` (sets `close[60]=9999.0` and verifies the trailing window at `dates[60]` shows no contamination) and covered structurally by `tests/regression/test_feature_provenance_as_of.py` (the audit doc carries the per-feature row).
+
+Wiring landed:
+
+- `app/data/event_dataset_builder.py` — `^VIX1M` and `^VIX6M` added to `CROSS_ASSET_SYMBOLS`; `_vix_term_structure_features` + `_rolling_realized_vol_t_minus_1` helpers; six new columns on the events.parquet row.
+- `app/models/config.py` — `RICH_VIX_FEATURES_DIM=6` + missing flag; `FeatureVector.vix_features`; conditional append in `as_rich_list`; `ModelConfig.use_vix_features` round-tripped via `from_model`.
+- `app/training/loaders.py` — `_compute_vix_features_for_event` helper; `use_vix_features` flag threaded through `load_walk_forward_split` and the legacy loader; per-event broadcast onto every bar with zero-fill on the opt-in + missing-row path.
+- `app/models/forecaster_base.py` — `vix_features_tail_dim` added to the LSTM input-size accumulator alongside `statement_delta_tail_dim` / `vote_features_tail_dim`.
+- `scripts/run_dual_head_comparison.py` — `--use-vix-features` flag (default off); `input_size` widened by `RICH_VIX_FEATURES_DIM + RICH_VIX_FEATURES_MISSING_DIM` when the flag is on.
+
+Ready to fire once the canonical training package rebuilds: existing TPs predate the six new columns, so on a current TP the loader's `_compute_vix_features_for_event` returns `None` for every row and the missing flag fires uniformly. The arm needs a TP rebuild against `event_dataset_builder` post-#478 before the comparison cell exercises real values.
+
+## 6.32 mp_surprise feature retraction — Wave-1 0.4498 dual baseline was a phantom (2026-05-30)
+
+The §6.29 headline cell — canonical dual at 0.4498 ± 0.1113 — turned out to be an artefact of a missing data file rather than a real model property. Direct bisect against five candidate commits returned five byte-identical 0.3773 numbers, so no code change is responsible. The only thing that moved between Wave-1 (0.4498) and every subsequent run (0.3773) was the on-disk presence of `data/external/fred/mp_surprises.parquet`, which landed at 12:48Z on 2026-05-25 after Wave-1's canonical sweep finished at 12:05Z. The §6.29 cell trained with the mp_surprise rich-feature block empty; every Wave-2 cell trained with it populated.
+
+### Bisect protocol
+
+Five candidate commits — every PR touching the dual-head construction surface between Wave-1 and Wave-2 — re-ran the canonical dual cell at `dev` HEAD, 5 seeds × 5 folds × 40 epochs, identical training package, identical seed set, mp_surprises.parquet present throughout.
+
+| Commit | dual F1 (mean ± std) | dual rmse_log_rv | classification F1 |
+|---|---:|---:|---:|
+| #523 `5923f8c` | 0.3773 ± 0.0657 | 0.7752 | 0.3934 |
+| #524 `e85597a` | 0.3773 ± 0.0657 | 0.7752 | 0.3934 |
+| #529 `ed3bef7` | 0.3773 ± 0.0657 | 0.7752 | 0.3934 |
+| #530 `eb1e8ed` | 0.3773 ± 0.0657 | 0.7752 | 0.3934 |
+| #531 `49e553a` | 0.3773 ± 0.0657 | 0.7752 | 0.3934 |
+
+Five byte-identical results confirm the training stack is fully deterministic across the bisect window and that no commit moves the headline. The "regression" is not code.
+
+### Controlled A/B at dev HEAD `49e553a`
+
+Same training package, same protocol, only the file's presence flipped:
+
+| mp_surprises.parquet | dual F1 | rmse_log_rv | classification F1 |
+|---|---:|---:|---:|
+| **absent** | **0.4498 ± 0.1113** | 0.6994 | 0.3949 |
+| **present** | **0.3773 ± 0.0657** | 0.7752 | 0.3934 |
+
+Mechanism: `app/training/loaders.py` defaults `use_mp_surprise=True` (loaders.py:1783); when the flag is on, the loader reads the parquet at loaders.py:863-887 and broadcasts the resulting block onto every supervised event (loaders.py:1253). When the file is absent the rich-feature block is silently empty — the per-event tensors still have the slot, but every value is the missing-flag sentinel.
+
+### Interpretation
+
+The mp_surprise block is **net-harmful to the dual head** (−0.0725 macro-F1) but **neutral to the classification-only head** (−0.0015 macro-F1). Two mechanisms are consistent with the asymmetry:
+
+1. The joint loss mis-scales the block. The classification surface routes through softmax + CE and is robust to feature noise in the rich-block tail; the regression branch is unscaled MSE over standardised log-vol, so a noisy feature can move the predicted mean and degrade the head's calibration without ever showing up in the classification accuracy.
+2. The feature itself is noise at this corpus scale (≈140 FOMC events), and only the regression head — which has to fit a continuous target — amplifies it.
+
+Distinguishing the two is the job of the mp_off follow-up arm (PR #540 exposes `--no-mp-surprise` on the runner; the arm re-runs canonical dual with the block zeroed end-to-end). If the mp_off cell reproduces the 0.4498 number on dual but classification stays flat, mechanism 1 (joint-loss mis-scaling) is the more likely explanation and the block is a candidate for either rescaling or a dedicated regression-side feature gate. If mp_off lands above 0.4498 on dual *and* moves classification by more than seed × fold noise, the block is genuinely harmful and warrants either removal from the canonical feature set or a per-feature ablation across the wider rich-feature surface.
+
+### What this changes for §6.29 and downstream reporting
+
+The honest canonical-with-all-deps dual baseline at this commit is **0.3773 ± 0.0657**, not 0.4498. The 0.4498 cell stands as a data point — what the model does with the mp_surprise slot empty — but it is not a fair "best dual configuration" claim. The §6.29 verdict "the canonical dual cell at 0.4498 is the strongest configuration" should be read as "the canonical dual cell with mp_surprise absent is the strongest configuration"; with the block populated, every Wave-2 arm needs to be scored against 0.3773 rather than 0.4498 to make the lift attribution clean.
+
+Wave-3 arms (focal_loss, class_balanced, multi_horizon_aux, absolute_regime, vix_features, seq_len_60, cross_bank_revisited) are all trained with mp_surprise on by default and are therefore scored against the 0.3773 baseline. The mp_off arm is the controlled isolate of the −0.072 dual-vs-cls divergence and reports against the same protocol.
+
+### Audit trail
+
+- Six bisect run JSONs + the no-mp_surprise control + `_results.tsv` + `_bisect_summary.log` saved off-pod under `~/SWE599/runpod-results/bisect_2026_05_30/bisect_2026_05_30/` and pinned on the pod at `/tmp/bisect/` and `~/runpod-sweep-logs/`.
+- README in the bundle carries the same conclusion + the loaders.py line refs for traceability.
+- PR #540 lands the `--use-mp-surprise / --no-mp-surprise` flag pair on the runner so the ablation arm is reproducible from the CLI rather than a parquet swap.
+
+## 6.33 Calibration on the regime softmax — temperature + per-class Platt (#477)
+
+The regime classifier emits a 3-way softmax that is used directly by the dashboard and the conformal coverage estimator. Both consumers assume the softmax is calibrated. PR #534 lands a two-stage calibrator that the training loop fits on the held-out val split and persists alongside the checkpoint.
+
+- Stage 1: temperature scaling. One scalar `T > 0` minimises val NLL via L-BFGS over the un-softmax logits; `T = 1` collapses to the raw softmax. The closure binds the optimiser as a default argument so the lambda captured at construction time references the right instance under nested LBFGS steps (ruff `B023` lint).
+- Stage 2: per-class Platt. Three independent sigmoid calibrators (one per regime class) fit logit-vs-correct on val, then a renormalisation step restores the probability simplex. Each sigmoid is `1 / (1 + exp(-(a * logit + b)))` with `(a, b)` fit by L-BFGS minimising the per-class BCE.
+- Default-off contract preserved by a `calibration_mode` switch on `ModelConfig`: `'none'` (default) keeps every pre-#477 run byte-identical; `'temperature'` and `'platt'` opt in.
+
+Mechanically the calibrator sits between the head softmax and any downstream consumer. The conformal wrapper (§6.12) reads the calibrated softmax so coverage estimates are honest rather than over-confident. Eval surfaces (paired Wilcoxon, ordinal confusion, discretize-at-eval) keep reading the raw argmax so the headline F1 numbers do not move.
+
+`tests/unit/test_calibrate_regime_classifier.py` covers temperature monotonicity, Platt simplex restoration, and the default-off byte-identity contract.
+
+## 6.34 Absolute regime cutoffs as alternative target (#472)
+
+The canonical regime label is `per_fold_quantile` — train-fold tertiles of `forward_realized_vol_10d` map to `{calm, normal, high}`. The economic interpretation drifts fold-over-fold: a "calm" event in fold-3 may carry a higher absolute vol than a "high" event in fold-1. PR #538 lands an alternative labelling mode that fixes the cutoffs in annualised units across every fold:
+
+| boundary | annualised | per-period (10d) |
+|---|---:|---:|
+| calm_max | 12% | `0.12 / sqrt(252/10) ≈ 0.024` |
+| high_min | 22% | `0.22 / sqrt(252/10) ≈ 0.044` |
+
+The conversion uses `sqrt(252 / vol_target_horizon)` so the boundary moves correctly when the supervised horizon changes. The runner exposes `--vol-regime-label-mode={per_fold_quantile,absolute}` plus `--absolute-calm-max` / `--absolute-high-min` for CLI override; defaults match per-fold quantiles so existing sweeps stay byte-identical.
+
+The run-summary persists the effective thresholds (CLI override or `DEFAULT_ABSOLUTE_VOL_THRESHOLDS`) even when `vol_regime_label_mode='absolute'` is taken with defaults — avoids the "did absolute mode use defaults or quantile mode" ambiguity that would otherwise need source-code reading to resolve.
+
+`tests/unit/test_absolute_regime_cutoffs.py` covers conversion correctness, boundary monotonicity, and the per-fold-vs-absolute round-trip. Production headline is the Wave-3 `absolute_regime` arm.
+
+## 6.35 Multi-horizon auxiliary regression heads (#471)
+
+The dual-head methodology trains a primary log-RV regression on `forward_realized_vol_10d` alongside the regime classification. PR #539 adds a clean opt-in for auxiliary regression heads on additional horizons (5d and 20d) that share the encoder and recurrent core but get their own head per horizon.
+
+- `ModelConfig.aux_horizons: tuple[int, ...] = ()` — empty default keeps every pre-#471 run byte-identical; `(5, 20)` mounts heads for `forward_realized_vol_5d` and `forward_realized_vol_20d`.
+- `ModelConfig.aux_horizon_alpha: float = 0.3` — single scalar shared across every aux horizon. Joint loss adds `alpha * mean(MSE_h)` so doubling the aux-horizons set does not double the aux budget relative to the primary.
+- Factory rejects classification-only head_modes with `aux_horizons != ()` (aux heads need a regression branch to compose with) and rejects 10d in the aux tuple (that's the primary horizon).
+- Val/test aux build is guarded on the train aux scalers — degenerate empty-train folds skip aux supervision entirely rather than refitting per-horizon mean/std on the held-out slice and leaking the val distribution into the standardiser.
+- Loader broadcasts `forward_realized_vol_{1,3,5,20,30}d` onto every FeatureVector. The partition dataset folds aux columns into the existing `log_rv` slot as a `(N, 1+H)` tensor so the unpack-batch arity contract stays unchanged at the loop boundary.
+- Runner exposes `--aux-horizons` (comma-separated, parser-validated against `SUPPORTED_VOL_TARGET_HORIZONS\{10}`) and `--aux-horizon-alpha`.
+
+The composition surface is multi-task encoder + multi-horizon auxiliary heads; the prediction surface stays a single horizon-10d primary so dashboard contracts do not move. `tests/unit/test_multi_horizon_aux.py` pins the ModelConfig round-trip, factory mounting, default-off state-dict byte-identity, and the joint-loss math (hand-computed `0.3 * (1.0 + 4.0) / 2.0 = 0.75` for the 3-row alpha=0.3 H=2 case). Production headline is the Wave-3 `multi_horizon_aux` arm.
+
+## 6.36 Regime-axis loss kernels — ordinal CE, focal, class-balanced (#470, #502, #531, #532, #541)
+
+The 3-class regime head's loss kernel is a configurable knob on `ModelConfig.regime_loss_mode`. Four variants land across four PRs:
+
+| Mode | PR | Lift mechanism | Per-row weight |
+|---|---|---|---|
+| `ce` (default) | — | Standard cross-entropy; byte-identical baseline | `1.0` |
+| `ordinal_ce` | #531 | Encodes `calm < normal < high` into the gradient | `1 + |true − argmax|` |
+| `focal` | #532, runner via #541 | Lin et al. 2017: down-weight confident-correct rows | `(1 − p_true) ** gamma`, detached |
+| `class_balanced` | #532, runner via #541 | Cui et al. 2019: effective-number reweighting against the existing inverse-frequency path | `(1 − beta) / (1 − beta^n_c)` |
+
+The kernels live in `backend/app/training/loss.py`; selection routes through `app/training/loop.py`'s loss-construction switch. PR #532 added the kernels and #541 closed the runner-side CLI gap (`--regime-loss` choices + `--focal-gamma` / `--class-balanced-beta`).
+
+Confounder ablation runner landed alongside ordinal CE in PR #531 — `scripts/run_confounder_ablation.py` re-runs the canonical regime cell with controls for year, meeting-type, and document-length. The motivating concern is that the model could be learning calendar features (FOMC tightening cycles cluster in time) rather than statement semantics. The ablation pins each row's confounder, refits the head, and reports the F1 delta. Production headlines for both the loss-kernel arms and the confounder ablation arrive with the Wave-3 sweep.
+
+## 6.37 Sequence-length plumbing — 20 → 60 trading days (#476)
+
+PRs #494 / #530 / #535 close the end-to-end plumbing for an override-able input window. The previous default (`SEQUENCE_LENGTH = 20`) was read directly at 11+ call sites in the loader, so a runtime override on the runner never reached the data-build path — the model trained on a 20-bar lookback regardless of what the CLI said.
+
+- #530 adds `sequence_length` as a kwarg on `load_walk_forward_split` (default `SEQUENCE_LENGTH` keeps legacy callers byte-identical).
+- #535 threads the same kwarg through every per-event tensor builder downstream of the loader.
+- #494 wires `--prior-window` on the training-package rebuild path so a 60-bar TP carries `prior_bars_json` with the matching 60-bar windows.
+- `ModelConfig.sequence_length` persists the value on the run summary so downstream eval scripts know which window the trained model expects.
+
+The Wave-3 `seq_len_60` arm tests whether the recurrent core's wider lookback recovers any vol-regime persistence signal that the 20-bar window cannot see. It runs against the pre-built `canonical_60bar` training package (registry-pinned at `51cce38e` per PR #528).
