@@ -230,7 +230,7 @@ flowchart TB
     F --> CR
 ```
 
-Variant A (time-decay attention on scalar sentiment) is the **only** variant that converges at the current 2.4k-stance-row corpus. Variants B and C wire in but fail to learn — their λ_chunk barely moves over 200 epochs. The thesis frames this as a **data-starved negative result**, not architectural failure; cross-encoder + cross-fold evidence supports the diagnosis.
+Variant A (time-decay attention on scalar sentiment) is the **only** variant that converges at the current 2.4k-stance-row corpus. Variants B and C wire in but fail to learn — their λ_chunk barely moves over 200 epochs. This reads as a **data-starved negative result**, not architectural failure; cross-encoder + cross-fold evidence supports the diagnosis.
 
 → Architecture rationale: `04_Software_Design_Document.md`. Variant-by-variant ablation tables: `06_Deep_Learning_Roadmap.md §1.0` and `§1.0.1`.
 

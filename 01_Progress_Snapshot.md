@@ -295,7 +295,7 @@ Four follow-on findings landed the same day as the 3-tier baseline above. All ar
 
 **ADR-0007 records the pivot.** The regression → vol-regime classification change is documented in `12_Architecture_Decision_Records.md` with the multi-fold negative-transfer evidence, the per-fold quantile-fit motivation, and the 3-tier leaderboard outcome. The decision is now durable for thesis defence and a future contributor cannot accidentally re-introduce continuous (close, vol) regression on top of the daily target without first reversing the ADR.
 
-### What we tried this session and what we learned
+### Empirical findings from the pivot
 
 - **Continuous daily regression with rich features:** rejected. Multi-fold sweep (6 000 trials) showed +2× penalty for the rich-feature block versus the 6-feature baseline. The target is dominated by daily noise; the model's parameter budget already exceeds the training-row budget by an order of magnitude at 35 input dims and 4 100 supervised rows.
 - **3-class vol-regime classification on the same input families:** validated. Tier 2 macro-F1 = 0.269 beats Tier 1 macro-F1 = 0.159 (+69% relative). The structured-feature signal exists; the regression target was the wrong place to read it.

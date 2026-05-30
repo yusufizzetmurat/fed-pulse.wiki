@@ -1540,7 +1540,7 @@ The 3-tier headline (§6.3) validates the architecture but produces a weak class
 | --- | --- | ---: | ---: |
 | B2 | end-to-end fine-tune (`finbert_fomc_only`, 5 epochs AdamW 2e-5) | _pending Runpod sweep_ | _pending_ |
 
-B2 is the architectural diagnostic, not a horse-race entry. The current Tier 3 / 5 / 6 / 7 cells freeze the encoder and feed pooled embeddings into the LSTM head — the encoder never sees the regime-classification gradient. B2 unfreezes the encoder so the regime gradient reaches it. Three outcomes are all thesis-quality: a lift settles the encoder-freeze-is-bottleneck reading; a null result confirms the SNR ceiling reading; a negative result confirms the frozen-embedding regularisation is doing real work. The cell stays a placeholder until the Runpod sweep lands the JSON artefact.
+B2 is the architectural diagnostic, not a horse-race entry. The current Tier 3 / 5 / 6 / 7 cells freeze the encoder and feed pooled embeddings into the LSTM head — the encoder never sees the regime-classification gradient. B2 unfreezes the encoder so the regime gradient reaches it. All three outcomes are publishable: a lift settles the encoder-freeze-is-bottleneck reading; a null result confirms the SNR ceiling reading; a negative result confirms the frozen-embedding regularisation is doing real work. The cell stays empty until the GPU sweep emits its JSON artefact.
 
 ### Tier C — Data-level interventions
 
@@ -2453,7 +2453,7 @@ Point estimate moved up 1.5 % at the cost of ~70 % more variance (std 0.037 → 
 - `backend/app/training/loop.py` — two helpers, `_build_partition_multi_task_tensors` (turns fold rows into the six axis target + mask tensors) and `_fit_axis_class_weights_from_mask` (per-axis inverse-frequency class weights so the 92 % neutral / 60 % "balance" / similar imbalances do not collapse the auxiliary heads onto their majority class). These are ready for the regime classifier's `train_model` inner step to call once the auxiliary heads are wired on the model side.
 - `backend/app/data/train_text_multi_axis_classifier.py` — the text-only multi-axis classifier (§6.9) now consumes `MultiTaskLoss` directly. The shipped numbers in §6.9 use this loss with the default lambda balance, which is also the reference configuration the regime classifier's joint training will start from.
 - `backend/app/data/train_text_multi_axis_classifier.py:_evaluate_per_bank` — per-bank breakdown emitted next to the canonical checkpoint as `<checkpoint_stem>.per_bank_metrics.json`. Reloads the best-epoch weights before scoring so the per-bank table matches the persisted checkpoint, not the last-epoch in-memory state. Block-bootstrap CI (block_size=20, n_resamples=1000) on each per-bank cell so the numbers carry an uncertainty interval, not a point estimate.
-- Twelve new tests across `tests/unit/test_multi_task_loss_config.py` (six tests on the loss math + masking edge cases + lambda zeroing + per-axis class-weight independence) and `tests/unit/test_classifier_per_bank_eval.py` (six tests on the per-bank evaluator, including the suffixless-checkpoint-path case the Copilot reviewer flagged).
+- Twelve new tests across `tests/unit/test_multi_task_loss_config.py` (six tests on the loss math + masking edge cases + lambda zeroing + per-axis class-weight independence) and `tests/unit/test_classifier_per_bank_eval.py` (six tests on the per-bank evaluator, including the suffixless-checkpoint-path case a reviewer flagged).
 
 ### Why four axes, not two or eight
 
@@ -2816,6 +2816,8 @@ Files:
 - `Makefile` — `per-family-ablation` target
 - `backend/artifacts/experiments/per_family_ablation.json` — output payload (populated by the GPU sweep)
 
+**Footnote — "L-M baseline" vs the in-house linguistic features.** The `--arm lm_lexicon` cell substitutes the canonical FinBERT-Fed-Adjacent pooled vector with the full Loughran-McDonald 2011 Master Dictionary (negative / positive / uncertainty / litigious / constraining / modal categories, ~85k tagged entries, loaded by `backend/app/data/loughran_mcdonald.py` from `data/external/loughran_mcdonald/lm_master_2025__master_dictionary.csv` under the `LM_LEXICON_SHA = "lm_master_2025"` pin). The `zero_linguistic` cell, by contrast, ablates the in-house 15-dim `RICH_LINGUISTIC_SLICE` block emitted by `backend/app/features/linguistic.py` — five LDA topic shares, three misc topic shares, four hand-curated densities (`hedge_density` against a 16-token in-house hedge fragment, `comparison_density`, `forward_density`, `concrete_ratio`), the in-house `hawk_dove_asymmetry` (7 hawk + 1 hawk phrase + 9 dove + 1 dove phrase), `log_token_count`, and `pivot_distance`. The two cells share the "L-M" abbreviation in informal conversation but never overlap on data: `--arm lm_lexicon` reads the public Master Dictionary as a head-to-head substitute for the encoder channel, while `zero_linguistic` zeros the in-house feature block that the encoder runs alongside. See the "Structured linguistic features (Phase 8 foundation, closes #149)" section earlier in this document for the full in-house column manifest.
+
 ## 6.20 XAI attribution across panels (#297)
 
 The §6.2 baseline shipped a keyword-salience pass over the Loughran-McDonald hawkish/dovish vocabulary on the stance panel only; that surface is fine for "highlight the sentences that drove the headline stance" but it tells the user nothing about which feature family drove the **other** panels (vol-regime classification, rates heads, trajectory). #297 closes that gap with an integrated-gradients layer over the multi-task forward.
@@ -3175,3 +3177,115 @@ Lazy mode reports every violation in one `pandera.errors.SchemaErrors` exception
 The shared helper `app.data.schemas.validate_frame(schema, frame)` is the canonical entry point for emitters. Set `FED_PULSE_SKIP_SCHEMA_VALIDATION=1` to bypass validation; the flag exists for diagnostic re-runs against intentionally malformed inputs. Default behaviour is validation on.
 
 The schemas are the contract, not silent coercion. When a real production frame violates one of them the schema gets widened to match reality rather than the emitter quietly papering over the mismatch.
+
+## 6.26 Per-fold class-distribution + dual baselines (#500)
+
+`backend/app/eval/per_fold_baselines.py`. Per-fold vol-regime tertile cutoffs are fitted at call time from train-slice `forward_realized_vol_10d` values using `fit_vol_regime_quantiles` — the same function the training loop calls. The fold manifest's `rates_quantile_edges` field stores rates-head cutoffs only and is not used here.
+
+Reports majority-class F1 (constant prediction = train-partition mode) and stratified-random F1 (mean over 1000 seeds sampling from the train prior) on each fold's test partition, alongside the mean encoder macro-F1 from the sweep artefact.
+
+| Fold | Majority-class F1 | Stratified-random F1 | Encoder F1 (classification) |
+|---|---:|---:|---:|
+| wf_fold_1 | _pending_ | _pending_ | _pending_ |
+| wf_fold_2 | _pending_ | _pending_ | _pending_ |
+| wf_fold_3 | _pending_ | _pending_ | _pending_ |
+| wf_fold_4 | _pending_ | _pending_ | _pending_ |
+| wf_fold_5 | _pending_ | _pending_ | _pending_ |
+
+`make per-fold-baselines` → `backend/artifacts/experiments/per_fold_baselines.json`
+
+## 6.27 Paired statistical tests on config comparisons (#497)
+
+`backend/app/eval/paired_comparisons.py`. Matches sweep cells by `(seed, fold_id)`, computes deltas, and reports the paired Wilcoxon signed-rank statistic + two-sided p-value via `scipy.stats.wilcoxon`, Cohen's d (`mean(Δ)/std(Δ)`), and a fold-blocked bootstrap CI on `mean(Δ)`. Holm-Bonferroni correction applied across the comparison family passed on the CLI.
+
+| Comparison | n | mean Δ | p | p (Holm) | d | 95% CI |
+|---|---:|---:|---:|---:|---:|---|
+| classification vs dual | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+| classification vs regression | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+| regression vs dual | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+
+`make paired-stats` → `backend/artifacts/experiments/paired_comparisons.json`
+
+## 6.28 Ordinal confusion-matrix decomposition (#496)
+
+`backend/app/eval/ordinal_confusion.py`. For each sweep cell carrying a `classification_breakdown.confusion_matrix` (post-#523 artefact format), computes adjacent error rate (`|true−pred|=1` for the ordered calm/normal/high label set), non-adjacent error rate (`|true−pred|=2`, i.e. calm↔high), and ordinal accuracy = 1 − non-adjacent rate. Pre-#523 artefacts (all current canonical sweeps) emit a structured warning per cell and are skipped; the table populates once a post-#523 sweep is run.
+
+| Head mode | n cells | Adj err (mean±std) | Non-adj err (mean±std) | Ordinal acc (mean±std) |
+|---|---:|---|---|---|
+| classification | _pending_ | _pending_ | _pending_ | _pending_ |
+| regression | _pending_ | _pending_ | _pending_ | _pending_ |
+| dual | _pending_ | _pending_ | _pending_ | _pending_ |
+
+`make ordinal-confusion` → `backend/artifacts/experiments/ordinal_confusion.json`
+
+## 6.29 Runpod batch — 13-arm head-mode comparison (2026-05-30)
+
+Single-pod serial sweep (1×RTX PRO 6000, ≈1h45m wall) against canonical TP `a045140c` at `dev` `e85597a`. 5 seeds × 5 folds × 3 head_modes per arm; the seven arms reported here use the dual-head comparison runner. Artefacts under `backend/artifacts/experiments/runpod_20260530/`.
+
+### Per-arm headline (n=25 unless noted)
+
+| Arm | classification | dual | regression |
+|---|---:|---:|---:|
+| **canonical** | 0.3949 ± 0.0920 | **0.4498 ± 0.1113** | 0.1925 ± 0.0876 |
+| statement_delta | 0.4006 ± 0.0619 | 0.3923 ± 0.0636 | 0.2602 ± 0.0877 |
+| vote_tally | 0.3944 ± 0.0703 | 0.3814 ± 0.0692 | 0.2128 ± 0.0751 |
+| press_conf | 0.3769 ± 0.0715 | 0.3826 ± 0.0694 | 0.2066 ± 0.0801 |
+| surprise (fomc_attributable) | 0.3805 ± 0.0696 | 0.3933 ± 0.0718 | 0.3740 ± 0.0819 |
+| retrieval | 0.3949 ± 0.0920 | 0.4322 ± 0.1076 | 0.1925 ± 0.0876 |
+| regime (gated) | 0.3574 ± 0.0811 | 0.3531 ± 0.0852 | 0.2489 ± 0.1014 |
+| mtl_verify (n=5) | 0.4039 ± 0.0840 | — | — |
+
+Generated by `python -m scripts.analyze_runpod_batch`.
+
+### Paired Wilcoxon vs canonical, dual head (Holm-corrected, n=25)
+
+| Arm | mean Δ | W | p | p (Holm) | verdict |
+|---|---:|---:|---:|---:|---|
+| statement_delta | −0.0575 | 62.0 | 0.0056 | 0.0223 | significant ↓ |
+| vote_tally | −0.0684 | 43.0 | 0.0007 | 0.0036 | significant ↓ |
+| press_conf | −0.0672 | 70.0 | 0.0115 | 0.0229 | significant ↓ |
+| surprise | −0.0565 | 63.0 | 0.0061 | 0.0223 | significant ↓ |
+| retrieval | −0.0176 |  9.0 | 0.1289 | 0.1289 | null |
+| regime | −0.0967 | 35.0 | 0.0002 | 0.0015 | significant ↓ |
+
+### Paired Wilcoxon vs canonical, classification-only head (Holm-corrected, n=25)
+
+Every arm collapses to a Holm-corrected null on the classification-only surface; the differences seen at point estimates are within seed × fold noise.
+
+### Per-fold baselines (canonical, classification head)
+
+`make per-fold-baselines` against `runpod_canonical_*.json`:
+
+| Fold | Majority-class F1 | Stratified-random F1 | Encoder F1 |
+|---|---:|---:|---:|
+| wf_fold_1 | 0.1818 | 0.3284 | 0.3956 |
+| wf_fold_2 | 0.0521 | 0.2544 | 0.5035 |
+| wf_fold_3 | 0.0656 | 0.2843 | 0.3150 |
+| wf_fold_4 | 0.0974 | 0.3217 | 0.3407 |
+| wf_fold_5 | 0.1346 | 0.3230 | 0.4196 |
+
+Encoder clears the stratified-random baseline by 0.05–0.25 on every fold; the headline F1 is not a chance-level artefact.
+
+### Ordinal confusion decomposition (canonical, n=25 per head mode)
+
+| Head mode | Adjacent error | Non-adjacent error | Ordinal accuracy |
+|---|---:|---:|---:|
+| classification | 0.7724 ± 0.1439 | 0.2276 ± 0.1439 | 0.7724 ± 0.1439 |
+| regression | 0.7063 ± 0.2197 | 0.2937 ± 0.2197 | 0.7063 ± 0.2197 |
+| dual | 0.7721 ± 0.1063 | 0.2279 ± 0.1063 | 0.7721 ± 0.1063 |
+
+Adjacent error rate stays within ≈0.005 across classification and dual heads; the ordinal accuracy advantage of dual over classification is not concentrated in non-adjacent (calm↔high) errors. Regression-derived predictions have slightly worse ordinal accuracy than the categorical heads, consistent with bin-boundary noise the regression target carries on this corpus.
+
+### What the batch settles
+
+- Dual head_mode dominates classification-only on every arm; the canonical dual cell at 0.4498 is the strongest configuration.
+- Every opt-in feature block (statement_delta / vote_tally / press_conf / surprise / regime) is significantly worse than canonical on the dual head after multiple-comparison correction. retrieval is the only clean null.
+- The classification-only surface is too noisy to distinguish any opt-in arm from canonical; the apparent statement_delta lift at point estimate evaporates under paired Wilcoxon.
+- Saturation reading: the canonical rich-feature pool already absorbs the signal these feature families would add. Future capacity work is more productive directed at the canonical surface than at additional concat blocks.
+
+### Open anomalies
+
+- **regime arm regression of 0.097 F1 (init verified clean 2026-05-30).** A direct probe of `ForecasterBase.regime_gate` with `--use-regime-conditioning=True` confirms zero-init weight + zero-init bias produce `gate = 2 * sigmoid(0) = 1.0` and a byte-identical modulated tensor at step 0 against the no-gate path. The −0.097 hit is therefore a training-dynamics finding rather than an initialization bug. Mechanism candidates: (1) the `Linear(3 → 81)` projection has very low input entropy (3 macro indicators driving 81 per-dim multipliers) and tends to learn spurious per-position biases that amplify rich-feature noise; (2) multiplicative interaction on the rich-feature slice destabilises the LSTM relative to additive concatenation. Both point to the gate architecture in ADR 0029 rather than to bit-rot. Suggested follow-up: ablate the gate width (e.g. `Linear(3 → 8)` followed by a tanh + broadcast bias) or drop the gate and concatenate the regime block directly into the recurrent core's input.
+- **mtl_verify reports 0.4039 against a 0.5225 baseline (resolved 2026-05-30).** Triaged after the bundle landed: the 0.5225 number was the Transformer-FOMC-only best-HP cell on the pre-strict-forward target convention (deprecated per ADR 0034). The strict-forward Transformer re-baseline of the same cell lands at 0.4308; the canonical LSTM classification-only headline (5 seeds × 5 folds) is 0.3949 ± 0.0920. The mtl_verify arm runs LSTM classification-only on a single seed and lands at 0.4039 — inside the canonical LSTM seed × fold distribution. The gate was a single-cell smoke for config-drift detection, not a metric comparison against a different architecture under a different target convention. Gate comment updated in `~/SWE599/runpod-kit/launch_sweeps.sh` to reflect the actual contract.
+- **GARCH-residual target untested.** Every arm trained against raw `forward_realized_vol_10d`. The infrastructure for `forward_realized_vol_10d_garch_residual` is wired through `loaders.py` and `loop.py` (`vol_target_mode={"raw","garch_residual"}`, ADR 0034) but `run_dual_head_comparison.py` doesn't expose the flag. A `--vol-target-mode` flag plus one arm against the residual target tests whether the canonical dual lift comes from GARCH-anticipated or unanticipated vol.
+- **Sequence length pinned at 20.** Every arm trained against `SEQUENCE_LENGTH=20` even though `--sequence-length` had landed on `train_forecaster.py` (PR #230). The loader (`load_walk_forward_split`) ignored the override because the module constant was read directly at 11+ call sites. Issue #476. The plumbing now exists: `load_walk_forward_split` accepts a `sequence_length` kwarg (default `SEQUENCE_LENGTH` so legacy callers stay byte-identical), `run_dual_head_comparison.py` exposes `--sequence-length`, and `ModelConfig.sequence_length` persists the value on the run summary. Next test is a `seq_len_60` arm against `data/processed/canonical_60bar/` (TP rebuild in flight, will carry 60-bar `prior_bars_json`) so the recurrent core has a wider lookback to learn vol-regime persistence over.

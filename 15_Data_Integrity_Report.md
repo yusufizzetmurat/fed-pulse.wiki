@@ -64,7 +64,7 @@ The vol-regime classifier fits its 33/67 quantile cutoffs on each fold's train s
 
 The cutoffs are remarkably stable across folds — the q33 boundary moves by ~7% relative across the five folds, the q67 boundary by ~4%. A regime classifier trained against one fold's boundary would assign roughly the same class labels under any other fold's boundary; the leakage-clean per-fold fit is not painting itself into a corner.
 
-For thesis framing: the regime axis is a property of the volatility distribution itself, not a per-fold artefact. The classifier is learning a stable concept.
+Interpretation: the regime axis is a property of the volatility distribution itself, not a per-fold artefact. The classifier is learning a stable concept.
 
 ## Class balance per fold × partition
 
