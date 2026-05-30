@@ -3520,3 +3520,23 @@ The absolute_regime model (cls macro-F1 0.7286) lands **−0.069 below the major
 ### Methodology readout
 
 Six wave-3 arms were preregistered hypotheses about additive-feature or loss-reshaping lifts on the canonical dual head. Five returned null; one (focal_loss) returned a small positive lift. The base rate of confirmed lifts on this corpus across the wave-3 + earlier bundle work is converging to <1 per 4 arms tested. Combined with the §6.32 finding (an existing feature actively hurts the dual head), the empirical reading is that the dual-head F1 surface around the canonical configuration is dominated by feature-noise interaction and not by missing-feature gaps. Future capacity work is more productively directed at confounder analysis and target-definition diagnostics than at additional feature blocks.
+
+### Confounder ablation (#495)
+
+Run in the Wave-2 batch alongside the canonical sweep via `scripts/run_confounder_ablation.py`. Five cells; each appends a per-event control block to the rich-feature input and re-trains the dual head on the same fold protocol. Same 5 seeds × 5 folds × 40 epochs as the wave-3 arms.
+
+| Cell | regime_f1_macro | Δ vs baseline |
+|---|---:|---:|
+| baseline (no control block) | 0.3773 ± 0.066 | — |
+| year_fe (one-hot year indicators) | 0.3796 ± 0.086 | +0.0023 |
+| meeting_type_fe (statement / minutes / press_conf / speech / testimony) | 0.3925 ± 0.071 | +0.015 |
+| **doc_length** (`log(1 + token_count)`) | **0.4293 ± 0.082** | **+0.052** |
+| all_three (year + meeting_type + doc_length concatenated) | 0.4039 ± 0.072 | +0.027 |
+
+**Year-confounder threat is empirically defused.** A laptop-side diagnostic showed strong Cramér's V (0.462) between year and regime label on the canonical events, raising the question of whether the encoder is era-shortcutting. The ablation answers no: the `year_fe` cell adds explicit one-hot year indicators alongside the canonical feature set and lifts F1 by only +0.0023 — well inside the ±0.086 fold-seed std. The encoder is not learning to map FOMC writing style → era → regime distribution. The canonical headline F1 of 0.3773 is honest text signal and does not need a "controlled for year" caveat.
+
+**doc_length carries the largest single lift this round.** `log(1 + token_count)` as a single scalar adds +0.052 macro-F1 — materially larger than the focal-loss kernel lift (+0.011) and the largest single-cell lift across both wave-3 and the confounder ablation. The corpus-level Spearman between token_count and regime ordinal is 0.007 (laptop diagnostic), so the lift is not a globally-monotonic effect; the model is using doc_length to fix per-fold prediction errors that the rest of the feature surface gets wrong. The `all_three` cell at +0.027 shows doc_length is partially absorbed when year + meeting_type co-control, consistent with doc_length being a mild real effect rather than a year proxy.
+
+**meeting_type_fe gives a smaller +0.015 lift** that survives in `all_three` (+0.027 with doc_length co-present). Some of the regime signal is concentrated in `(statement, minutes, press_conference)` vs `(speech, testimony)`, but the per-document-type variation is much smaller than the doc-length effect.
+
+**Implication for the canonical feature set.** `doc_length` is the most credible candidate the ablation work has surfaced for promotion into the canonical rich-feature block. The mechanism would be a one-scalar addition: standardise `log(1 + token_count)` per train fold, broadcast onto every supervised event. Cost is trivial; expected lift on the dual head is +0.05 if it composes with the rest of the canonical surface the way the ablation cell suggests it would. Tracked as a follow-up issue.
