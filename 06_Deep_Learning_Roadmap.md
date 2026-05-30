@@ -3493,7 +3493,20 @@ Eight arms ran serially on 1× RTX PRO 6000 against the canonical training packa
 
 ### ⚠ Interpretation caveats
 
-**absolute_regime 0.71 is a label-definition artefact, not a model gain.** Switching the vol-regime target from per-fold quantiles (balanced ~1/3 per class) to absolute annualised thresholds (calm <12%, normal 12–22%, high ≥22%) makes the class distribution highly imbalanced — at this corpus scale the high bin captures a small fraction of events and macro-F1 over a smaller, easier label set is mechanically higher. The number is not comparable to the 0.3773 quantile baseline. An apples-to-apples absolute-label baseline run (same labels, canonical features only) is queued; that's the right thing for the 0.71 to be scored against.
+**absolute_regime 0.71 is a label-definition artefact, not a model gain — and the model has negative skill against chance.** Switching the vol-regime target from per-fold quantiles (balanced ~1/3 per class) to absolute annualised thresholds (calm <12%, normal 12–22%, high ≥22%) collapses the test-fold label distribution to ~97% calm with the high class never appearing in any test fold. A chance-level null table computed against the SAME absolute label set with the SAME present-class macro-F1 convention the runner uses:
+
+| Fold | Test counts (calm/normal/high) | Train majority | Majority-class F1 | Stratified-random F1 |
+|---|---|---|---:|---:|
+| wf_fold_1 | 120 / 0 / 0 | calm | 1.0000 | 0.9899 |
+| wf_fold_2 | 118 / 0 / 0 | calm | 1.0000 | 0.9792 |
+| wf_fold_3 | 110 / 0 / 0 | calm | 1.0000 | 0.9843 |
+| wf_fold_4 | 108 / 3 / 0 | calm | 0.4932 | 0.4875 |
+| wf_fold_5 | 101 / 3 / 0 | calm | 0.4927 | 0.4861 |
+| **mean** | | | **0.7972** | **0.7854** |
+
+The absolute_regime model (cls macro-F1 0.7286) lands **−0.069 below the majority-class null** and **−0.057 below the stratified-random null**. The encoder fails to beat a constant predictor that always emits `calm` on a label set where 60% of folds (15/25 cells) are degenerate single-class. The 0.71 is not a model lift — it is the model failing to recover the trivial chance ceiling on a degenerate label set.
+
+**Conclusion**: the 12% / 22% absolute thresholds are not viable as a regime target at this corpus scale. The honest takeaway is that absolute-vol thresholds put almost every event in a single class under the current data window; the model has nothing to learn that the majority predictor doesn't already capture. The implementation (PR #538) is correct — the label scheme is not. Future work that wants an absolute-vol target would need either a longer time horizon (capture more high-vol regimes) or lower boundaries (recover non-degenerate class distributions). The arm is closed as a methodology-negative finding; null table persists at `backend/artifacts/experiments/absolute_label_nulls.json` for reproducibility.
 
 **vix_features 0.4063 is not a VIX signal and is not canonical-equivalent.** The current TP carries no VIX columns, so every row hits the loader's missing-flag path — but `--use-vix-features` still appends a zero-filled 6-column block plus missing flags to the per-bar tensor, which deterministically widens the recurrent input dimension and perturbs the network architecture. The 0.4063 reflects this perturbation, not VIX information. The arm needs a TP rebuild against `event_dataset_builder` post-#478 before the cell exercises real values; until then the number is a placeholder.
 
