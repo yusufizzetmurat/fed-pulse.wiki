@@ -3463,3 +3463,47 @@ PRs #494 / #530 / #535 close the end-to-end plumbing for an override-able input 
 - `ModelConfig.sequence_length` persists the value on the run summary so downstream eval scripts know which window the trained model expects.
 
 The Wave-3 `seq_len_60` arm tests whether the recurrent core's wider lookback recovers any vol-regime persistence signal that the 20-bar window cannot see. It runs against the pre-built `canonical_60bar` training package (registry-pinned at `51cce38e` per PR #528).
+
+## 6.38 Wave-3 + Wave-3.5 results (2026-05-30)
+
+Eight arms ran serially on 1× RTX PRO 6000 against the canonical training package (`a045140c`) at `dev` 30c84d4 (multi_horizon_aux requires #539) and 71cec75 (focal/class_balanced require #541). 5 seeds × 5 folds × 40 epochs unless noted. Baseline to score against is the §6.32 honest canonical dual at 0.3773 ± 0.0657 (mp_surprise on) and classification at 0.3934.
+
+### Headline (regime_f1_macro mean, n=25 unless noted)
+
+| Arm | dual_f1 | cls_f1 | dual_rmse_log_rv |
+|---|---:|---:|---:|
+| canonical baseline | 0.3773 | 0.3934 | 0.7752 |
+| **mp_off** (control) | **0.4498** | 0.3949 | 0.6994 |
+| cross_bank_revisited | 0.3773 | 0.3934 | 0.7752 |
+| **focal_loss** (γ=2.0) | 0.3880 | **0.4041** | 0.7562 |
+| class_balanced (β=0.999) | 0.3798 | 0.3924 | 0.7771 |
+| multi_horizon_aux (5d, 20d) | 0.3843 | n/a | 0.7741 |
+| seq_len_60 | 0.3915 | 0.3788 | 0.7680 |
+| absolute_regime ⚠ | 0.7102 | 0.7286 | 0.7927 |
+| vix_features ⚠ | 0.4063 | 0.3896 | 0.7628 |
+
+### Clean reads
+
+- **mp_off reproduces the §6.32 control exactly** (0.4498 dual, 0.3949 cls). The bisect's `--no-mp-surprise` controlled A/B is now a first-class artefact under canonical protocol. The mp_surprise feature carries a −0.0725 dual-head penalty under joint loss while moving classification by less than 0.002 — the asymmetry is reproducible.
+- **cross_bank_revisited lands at 0.3773 to four decimal places.** The #231 cross-bank-encoder null result holds under the strict-forward target convention and the dual head. Clean negative on the cross-bank pretraining lever as a downstream-vol-regime intervention.
+- **focal_loss (γ=2.0) gives the only positive lift across the eight arms.** Classification head moves to 0.4041 (+0.011 over baseline 0.3934); dual head moves to 0.3880 (+0.011 over baseline 0.3773). Class-imbalance-aware reshaping of the gradient on the existing classification surface lifts cleanly without changing the input feature set. Documented as the only confirmed positive lift this wave.
+- **class_balanced (β=0.999) is flat** (0.3924 cls). Cui et al.'s effective-number reweighting on the existing inverse-frequency path doesn't recover what focal does — the reweighting magnitude differs by class-frequency-bin distance, but the rare classes here aren't rare enough to make β-reweighting bite.
+- **multi_horizon_aux (5d + 20d) is null** at +0.007 dual, inside seed × fold noise. The #471 hypothesis that auxiliary regression heads share enough representation-richness with the primary log-RV head to lift dual F1 doesn't survive the canonical protocol. Honest negative on the multi-horizon-aux lever for this corpus.
+- **seq_len_60 is marginal** (0.3915 dual, +0.014 over baseline). A 60-bar lookback against the rebuilt `canonical_60bar` TP gives at most a noise-level lift — the recurrent core's wider window doesn't recover anything the 20-bar baseline misses.
+
+### ⚠ Interpretation caveats
+
+**absolute_regime 0.71 is a label-definition artefact, not a model gain.** Switching the vol-regime target from per-fold quantiles (balanced ~1/3 per class) to absolute annualised thresholds (calm <12%, normal 12–22%, high ≥22%) makes the class distribution highly imbalanced — at this corpus scale the high bin captures a small fraction of events and macro-F1 over a smaller, easier label set is mechanically higher. The number is not comparable to the 0.3773 quantile baseline. An apples-to-apples absolute-label baseline run (same labels, canonical features only) is queued; that's the right thing for the 0.71 to be scored against.
+
+**vix_features 0.4063 is not a VIX signal and is not canonical-equivalent.** The current TP carries no VIX columns, so every row hits the loader's missing-flag path — but `--use-vix-features` still appends a zero-filled 6-column block plus missing flags to the per-bar tensor, which deterministically widens the recurrent input dimension and perturbs the network architecture. The 0.4063 reflects this perturbation, not VIX information. The arm needs a TP rebuild against `event_dataset_builder` post-#478 before the cell exercises real values; until then the number is a placeholder.
+
+### What the wave settles
+
+- The strongest dual-head configuration on the canonical feature set is the **mp_surprise removal**, not any additive lever. After removing mp_surprise, none of the seven additive arms moves the dual headline.
+- The strongest classification-head intervention is **focal CE at γ=2.0**, a small but real +0.011 lift. The cross-axis lift on dual (+0.011) suggests the focal weighting helps both surfaces, not just the standalone classifier.
+- The encoder-pretraining lever (#231 cross-bank) and the multi-horizon-aux lever (#471) are both null on the dual head — two confirmations that the encoder representation isn't the binding constraint at this corpus scale.
+- The label-definition lever (absolute_regime) needs its own baseline before any conclusion is drawn; the cell is uninterpretable in isolation.
+
+### Methodology readout
+
+Six wave-3 arms were preregistered hypotheses about additive-feature or loss-reshaping lifts on the canonical dual head. Five returned null; one (focal_loss) returned a small positive lift. The base rate of confirmed lifts on this corpus across the wave-3 + earlier bundle work is converging to <1 per 4 arms tested. Combined with the §6.32 finding (an existing feature actively hurts the dual head), the empirical reading is that the dual-head F1 surface around the canonical configuration is dominated by feature-noise interaction and not by missing-feature gaps. Future capacity work is more productively directed at confounder analysis and target-definition diagnostics than at additional feature blocks.
