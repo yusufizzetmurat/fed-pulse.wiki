@@ -732,3 +732,102 @@ After the §16 critical chain closed and the Tier S/A methodology batch landed (
 ### Strategic framing
 
 This section is the explicit reply to the question *"is the thesis claim 'methodologically-defensible quant pipeline' or 'model of FOMC market reaction'?"* — we land *both* by closing the structured-signal gaps (#443, #444, #214) so the model genuinely consumes the artefacts a hedge-fund analyst would, while keeping the methodology-rigor lever (#445 L-M ablation) so reviewers cannot punch on the baseline choice. The UX gap (#446) is the demo polish.
+
+---
+
+## 18. Current scope (2026-05-30)
+
+§16 + §17 are closed as scope documents. The §16 critical chain merged in PRs #349–#377; the §17 industry-pattern additions merged in PRs #447–#450 / #468. The current backlog is the 31 issues that opened *during* and *after* those waves. They are not a continuation of §16's MUST/SHOULD/STRETCH cohorts; they are a re-prioritisation of what is left to ship before submission and what is honestly post-submission. The tier labels below mirror the Tier S/A/B/C tags carried in the open-issue bodies themselves.
+
+The audit (`make audit-training-package`) against the current pinned TP `tp_v3_macro_aug_2026_05_25_fwd_strict` reports zero of the eight optional feature families populated on `events.parquet` — every sweep that relies on rates panel, GARCH residual, statement delta, vote tally, multi-horizon vol, per-asset vol, press-conference Q&A or SEP projections is currently producing the no-op cell rather than the methodology cell its CLI flag advertises. The rebuild path in `docs/training-package-rebuild.md` is the prerequisite for everything below.
+
+### Infrastructure unblockers (cleared 2026-05-30)
+
+| # | Title | Status |
+|---|---|---|
+| #463 | Registry classifier-role default is a placeholder | fixed: `role: classifier` re-pointed off `finbert_fomc_only` (unproduced FOMC-only DAPT) onto `finbert_fed_adjacent`; ADR 0019 addendum + integrity test in `test_model_registry.py` |
+| #464 | Registry encoder local paths assume stale Runpod fs layout | fixed: `finbert_fed_adjacent`, `finbert_fed_adjacent_xbank`, `finbert_fed_adjacent_xbank_dapt` repointed from `/data/artifacts/...` filesystem paths to their pinned Hugging Face mirrors |
+
+Both were Runpod fail-modes that hard-failed every classifier-role sweep at `from_pretrained` time on a fresh GPU pod. Local dev workflows are unaffected — `snapshot_download` caches idempotently after the first fill.
+
+### Tier S — defense-grade methodology (reviewer can punch on these)
+
+| # | Title | Scope | Depends on |
+|---|---|---|---|
+| #495 | Confounder ablation: year / meeting-type / document-length controls | Three controls fitted as residual covariates; substitution-finding row in §6.19 against the raw-encoder cell | rebuilt TP |
+| #496 | Ordinal CM decomposition: adjacent vs non-adjacent errors on regime head | Per-fold confusion matrix split into ±1-bin vs ±2-bin error mass; defends or refutes the #304 dual-head ordinality claim | canonical sweep (#322 re-baseline) |
+| #497 | Paired statistical test on the 25-cell config comparisons (L-M vs encoder) | Paired Wilcoxon over 25 (5-seed × 5-fold) cells per arm; converts the §6.19 head-to-head from "means with bootstrap CIs" to "p-value on the same folds" | #445 sweep artefact |
+
+The three together address the reviewer attack on the methodology surface ("did the encoder learn structure or year-as-vol-regime memory?", "is dual-head a real fix or a hash on the bin edges?", "is the L-M vs encoder gap statistically robust?"). Each is a small standalone PR; #496 and #497 reuse the existing canonical-comparison runner.
+
+### Tier A — high-signal additions already scoped
+
+| # | Title | Scope | Depends on |
+|---|---|---|---|
+| #498 | Discretize-at-eval companion metric | Train the dual head's regression branch, evaluate its classification output by post-hoc bucketing at fixed quantile edges; companion row in §6.15 | canonical sweep (#322) |
+| #499 | Horizon sensitivity profile sweep | Re-run the regime head at horizons 5d / 10d / 20d; §6 response-curve row replaces the single 10d cell | rebuilt TP (multi-horizon vol cols) |
+| #470 | Ordinal cross-entropy on the regime head | Replace standard CE with an ordinal CE that penalises ±2 errors more than ±1; same fold protocol | canonical sweep |
+| #471 | Multi-horizon auxiliary targets (5d + 20d) under multi-task | Add the 5d and 20d vol columns as auxiliary heads under the existing `MultiTaskLoss`; weight schedule documented | rebuilt TP |
+| #472 | Absolute regime cutoffs as an alternative-target row | Replace per-fold quantile edges with literature-style absolute cutoffs (e.g. annualised vol < 10 / 10-20 / > 20); §6 alternative-target row | rebuilt TP |
+| #477 | Temperature scaling + Platt calibration | Single-parameter T on val slice; standard reliability diagram + ECE in §6.12 alongside the conformal block | canonical sweep |
+| #478 | VIX term structure + VRP features | Add three features (VIX9D − VIX, VIX − VIX3M, VRP) as macro-condition inputs to #307's gate | rebuilt TP + FRED build extension |
+| #479 | Auxiliary intermediate tasks during encoder fine-tune | Add stance / certainty / topic auxiliary heads to the B2 fine-tune harness so the encoder body sees the multi-axis structure during fine-tune | #213 harness merged |
+| #476 | Sequence length 20→60 trading days | `--prior-window` CLI flag is already merged (#494); the canonical re-train against the longer window is the open work | rebuilt TP |
+| #506 | Linguistic block hygiene | LDA misc-bucket logging, lexicon jackknife, L-M baseline writeup, ALR/CLR on compositional probes; four small standalone items | none |
+
+Tier A is where the productivity is once the TP rebuild lands. The trainer flags exist, the harnesses exist; what is missing is the data populating the columns those flags consume and the GPU time to run the sweeps.
+
+### Tier B — UX honesty + secondary methodology
+
+| # | Title | Scope |
+|---|---|---|
+| #474 | Horizon picker is misleading | The frontend horizon picker drives the legacy AR forecast only, not the regime head; either wire it into the regime head or gray it out with an explicit "not consumed by regime" badge |
+| #475 | Asset picker is misleading | Same shape as #474 for the asset picker; per-asset target columns from #482 unlock the wiring, the picker just needs to route through the symbol-conditioned regime head |
+| #502 | Class-imbalance-aware loss on regime head | Inverse-frequency CE or focal loss; pure perf lever, no scientific content. Prior probe (`class_weight_power`, PR #308) was null at `power=2.0` on the cross-bank DAPT arm — re-run on the rebuilt TP before declaring this dead |
+| #310 | Derived feature improvements (softmax + sentiment swap + salience-weighted aggregation) | Conditional on #309 keeping derived features. #309's 3-arm ablation merged in #456 + #467; the §6 row pending the canonical sweep against the rebuilt TP. If the ablation says drop, #310 closes won't-fix |
+| #315 | Wire #291 pre-meeting columns into FeatureVector for #309 replacement arm | Sentinel path is `data/external/fred/rates_panel.parquet`; the wiring just needs to flip the placeholder to the live column read in the replacement-arm path |
+| #217 | Architecture ensemble (LSTM + TFT + TCN) | TFT decision (#331) already excludes TFT from the canonical sweep, so this collapses to LSTM + TCN ensemble. Engineering surface without proportional methodology lift; re-tiered down from §16's STRETCH |
+
+### Tier C — hygiene / cleanup / explicit defer
+
+| # | Title | Status |
+|---|---|---|
+| #425 | #33 Path B harness polish + reproducibility pinning | Cleanup items surfaced during #424 review; lands after the canonical PhraseBank-aux sweep numbers come in |
+| #454 | Roll #410 sticky-cache pattern into trajectory + multi_axis_classifier singletons | Repeat the cache antipattern fix in two more singletons |
+| #486 | Per-asset target columns follow-ups | Cache filename convention + refresh CLI + orchestrator test coverage; surfaced during #482 review |
+| #99 | Pydantic strict-mode extension to response models | Audit numpy float casts; deployability hygiene |
+| #485 | Source adapter `--ingest` CLIs | 6 of 8 shipped via #487–#489 (op-fed, beige-book, press-conferences, speeches, testimonies, regional-research); remaining: GSS `--ingest`, Swanson `--ingest` materialisation into events.parquet |
+| #81 | v2 embedding bake-off (nomic / BGE / Qwen / FinBERT-FedAdjacent / voyage) | Cross-bank work already covered the most important encoder comparison; this is post-submission backlog |
+| #209 | Sequence length 60 (deferred) | Supersede with #476; close #209 with a pointer |
+| #331 | TFT faithful-or-drop | Resolved by ADR 0020 + PR #359 (TFT dropped from canonical sweep with footnote); the open issue is a hangover, close it |
+| #299 | Finalization roadmap umbrella | Closes when this §18 section + §13 burn-down match all-merged |
+
+### In-flight on Runpod (code-complete; pending GPU)
+
+| # | What is missing | Notes |
+|---|---|---|
+| #72 / #83 | Cross-source transfer matrix canonical sweep against the classifier-role encoder | §6.25 placeholder; harness `backend/app/evaluation/cross_source_transfer.py` runs end-to-end with a `predict_fn` |
+| #213 | B2 fine-tune headline sweep (5-seed × 4-fold) | `make finetune-pilot-b2`; output JSON mirrors canonical-comparison schema |
+| #33 | PhraseBank-aux headline sweep | `make finetune-pilot-b2-phrasebank`; expected lift band per ADR 0033 is +0.01–0.02 macro-F1 |
+| #273 | MultiTaskLoss verification gate (±0.005 of the Path B 0.5225 baseline) | Transformer / seed 97 / 4 folds with `--multi-task-loss on` |
+| #305 / #306 / #307 / #309 | Canonical sweep rows that populate §6.21 / §6.22 / §6.23 / §6.16 | Each code merged; §6 cells stay as placeholders until the rebuilt-TP sweep lands |
+| #322 / #334 / #350 | Headline canonical-comparison re-baseline against the rebuilt TP | Post-#350 mp_surprise strict-prior changes the §6.6 row 10b' value |
+| #327 | Text-path A/B sweep numbers + §6.15 cell | Follow-up bug: A/B sweep crashes on `text_channel='per_bar'` in `lstm.py:146` — small lstm.py fix unblocks |
+| #443 / #444 / #445 / #214 | Industry-pattern arms — §6.19 head-to-head against the canonical encoder | Each ablation runner exists; needs rebuilt TP + GPU |
+
+### Execution sequencing
+
+1. **Data substrate first.** The rebuild path in `docs/training-package-rebuild.md` populates the eight optional feature families that every Tier S / A sweep consumes. Without this, the sweeps publish the no-op cell rather than the methodology cell.
+2. **Push rebuilt TP to HF and pin the SHA in `registry.yaml::artefacts.training_package`.** Without the pin, the canonical-comparison runner pulls the old TP that the audit just demonstrated is degraded.
+3. **Run the in-flight Runpod block above.** Each of those sweeps is code-complete; they fill the §6.x placeholder cells that the report cites.
+4. **Tier S in parallel.** #495 / #496 / #497 each piggyback on the in-flight sweep artefacts; the diagnostic surface lands without new training runs.
+5. **Tier A as GPU time allows.** Most of Tier A is one-arm sweeps against the canonical fold protocol, ≤2 GPU-hours each on RTX 4080.
+6. **Tier B / C as polish.** Close hangover issues (#209 / #331 / #299), wire the UX honesty fixes (#474 / #475), publish the linguistic hygiene block (#506).
+
+### Pointers
+
+- Audit script: `scripts/audit_training_package_coverage.py` (`make audit-training-package`)
+- Pre-sweep column gate: `scripts/run_pre_sweep_column_audit.py` (`make pre-sweep-column-audit`)
+- Rebuild recipe: `docs/training-package-rebuild.md`
+- Sealed-holdout protocol: `docs/sealed_holdout_protocol.md` (`data/external/sealed_holdout/fomc_2025.jsonl` sha-pinned per #504)
+- Registry fix ADR addendum: `docs/adr/0019-canonical-encoder-split-classifier-retrieval.md` (Addendum 2026-05-30)
