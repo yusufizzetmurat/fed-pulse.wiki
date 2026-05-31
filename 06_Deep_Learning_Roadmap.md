@@ -3659,7 +3659,7 @@ The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` co
 | **bge_large_en_v15** | **0.4347** | 0.3949 | **+0.057** | +0.002 | valid (cache present from original wave-4) |
 | **finbert_fed_adjacent** | **0.4201** | **0.4160** | +0.043 | **+0.023** | valid (post-#546 cache rebuild on pod GPU) — lifts BOTH surfaces |
 | finbert_fed_adjacent_xbank (`cross_bank_revisited`) | 0.3872 | 0.3716 | +0.010 | −0.022 | valid (post-#546 cache rebuild) — supersedes the §6.39 retracted cell; cross-bank encoder confirms the #231 null with a real number |
-| voyage_finance_2 | _blocked_ | _blocked_ | _blocked_ | _blocked_ | cache built locally on pod via Voyage API, but the runner's text-encoder load path calls `AutoModel.from_pretrained` which 404s for voyage (Voyage is API-only, no HF checkpoint). Run path needs to consume cached embeddings without instantiating an encoder — follow-up issue. |
+| voyage_finance_2 | 0.3641 | 0.3702 | −0.013 | −0.023 | valid (laptop-side rebuild + run after PR #558 added `api_only` opt-in). **Hurts both surfaces** — the finance-specialised commercial encoder underperforms the project's own finbert and the open-source bge. Mechanism candidates: voyage's "finance" corpus may skew toward retail/equity (not central-bank text), or its sentence-embedding objective produces pooled vectors that don't fit the loader's mean-pool consumption shape as well as the BERT [CLS] vectors do. Real negative finding for the §6 narrative. |
 | nomic_embed_text_v1.5 | _blocked_ | _blocked_ | _blocked_ | _blocked_ | both the cache builder's and the runner's `AutoModel.from_pretrained` need `trust_remote_code`. PR #549 covered the runner's `AutoConfig` path only. Follow-up issue. |
 
 ### bge headline + finbert two-surface lift
@@ -3670,13 +3670,16 @@ The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` co
 
 **cross_bank xbank confirms the #231 null with a real number** (+0.010 dual, −0.022 cls). The retracted §6.39 cell was a wiring no-op; the salvaged cell is a clean test of the cross-bank encoder hypothesis under the post-#546 path. The result holds — multi-bank supervision during pretraining does not transfer to FOMC vol-regime classification. The original #231 claim was correct; only the wave-3 re-run's evidence was bad.
 
-The three-row encoder picture:
+The four-row encoder picture:
 
-- bge: best dual, generic encoder beats project-specific DAPT
-- finbert_fed_adjacent: best balanced, DAPT helps both heads modestly
-- cross_bank xbank: null/negative, multi-bank DAPT doesn't transfer
+- bge_large_en_v15: best dual (+0.057), generic encoder beats project-specific DAPT
+- finbert_fed_adjacent: best balanced (+0.043 dual / +0.023 cls), DAPT helps both heads modestly
+- finbert_fed_adjacent_xbank: null (+0.010 dual / −0.022 cls), multi-bank DAPT doesn't transfer
+- voyage_finance_2: **negative on both surfaces** (−0.013 dual / −0.023 cls), the finance-specialised commercial encoder underperforms the open-source bge
 
-Plausible read: the dual lift is driven by **richer pooled-vector dimensionality** (bge 1024-dim > finbert 768-dim), while the cls lift is driven by **on-domain DAPT** (finbert FOMC-trained > bge general-purpose). The two encoders are reaching different parts of the regime-vol surface, and bge does not dominate finbert on cls.
+Plausible read of the bge-vs-finbert split: the dual lift is driven by **richer pooled-vector dimensionality** (bge 1024-dim > finbert 768-dim), while the cls lift is driven by **on-domain DAPT** (finbert FOMC-trained > bge general-purpose). The two open-source encoders reach different parts of the regime-vol surface; bge does not dominate finbert on cls.
+
+The voyage negative is the most surprising encoder finding. A 1024-dim finance-tuned commercial encoder would naively be the "best of both worlds" — sized like bge, specialised like finbert. Empirically it underperforms both. Mechanism candidates: voyage's "finance" corpus may skew toward retail / equity coverage and miss the central-bank register that finbert's BIS-speeches DAPT captures; or voyage's sentence-embedding training objective produces pooled vectors whose density profile doesn't match what the loader's mean-pool consumption shape rewards (BERT [CLS] vs sentence-transformer pooled differ in how the geometry compresses semantic vs. lexical signal). Either way, the encoder-choice surface is non-monotonic in "size × domain specialisation."
 
 ### Stage-2 candidate
 
