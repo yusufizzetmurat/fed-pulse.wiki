@@ -367,7 +367,7 @@ Source: `_set_all_seeds` helper in both harness modules.
 - **Real-train async.** FR-11, FR-12, IF-UI-4.
 - **Overlay and error review.** FR-06, FR-14.
 - **Data pipeline and benchmarking.** FR-01, FR-15, FR-16, FR-17, FR-18, FR-19, FR-20, FR-27, FR-32, FR-34.
-- **Explainability and planned depth.** FR-23, FR-24, FR-31, IF-UI-5.
+- **Explainability and extensibility.** FR-23, FR-24, FR-31, IF-UI-5.
 - **Model expansion.** FR-30, FR-33, FR-35, FR-36.
 - **Corpus expansion.** FR-25 (pseudo-labelling), FR-26 (LLM zero-shot baseline on the same surface), plus Fed-adjacent source ingestion and the optional Financial-PhraseBank-style domain pretraining tracked under `06 §2`.
 - **Research extensions.** FR-28, FR-29.

@@ -3668,14 +3668,14 @@ The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` co
 
 The +0.057 dual lift below is **text-as-vol-proxy**, not text-as-incremental-information-over-vol. The canonical baseline used for the bake-off has `FEATURE_SIZE=6` (one rolling-5d vol scalar + its delta), `use_vix_features=False` by default, and no HAR-style realized-vol lags as inputs (HAR horizons exist only as forward TARGETS, never as features). Cross-checked in `backend/app/models/config.py:25-26`, `config.py:361`, `app/training/loaders.py:1558`, and `app/data/event_dataset_builder.py`.
 
-A parallel dense-daily setup ran the same encoder-lift toggle on its own splits and observed:
+A dense-daily reference setup running the same encoder-lift toggle on independent splits observed:
 - Strip all vol features → market-only F1 collapses to 0.273 → finbert text lift = +0.094 [+0.03, +0.16] (reproduces the event-framework +0.057)
 - Add VIX + HAR realized-vol lags → market-only F1 climbs to 0.47–0.51 → finbert text Δ = **−0.07** (clears 0 negative)
 - Toggling the vol-feature group flips the text Δ from +0.09 to −0.07
 
 So the +0.057 measures *how much vol persistence the bge embeddings can recover when the baseline does not encode it directly*, not a novel signal channel over a competent vol baseline. The numbers in the table below remain correct under the canonical baseline as defined — the caveat is about lift attribution, not the per-cell numbers.
 
-**Confirmatory control queued:** flip `use_vix_features=True` and re-run the encoder bake-off on the same fold / seeds. Optional HAR-lag column add to `event_dataset_builder.py` only if VIX-only leaves a residual text lift. Low priority — the dense-daily toggle already establishes the mechanism; the event-framework re-run is confirmation, not a blocker. Runs after F2 / #499 / #217 on the pod.
+**Confirmatory control queued:** flip `use_vix_features=True` and re-run the encoder bake-off on the same fold / seeds. Optional HAR-lag column add to `event_dataset_builder.py` only if VIX-only leaves a residual text lift. Low priority — the dense-daily evidence already establishes the mechanism; the event-framework re-run is confirmation, not a blocker. Sequenced after the Stage-2 F2 sweep and the open #499 / #217 work.
 
 ### bge headline + finbert two-surface lift (under weak-vol baseline)
 
@@ -3745,7 +3745,7 @@ Pod-run on H100. F = 40-sample random search across 5 HP dimensions (`hidden_siz
 
 ### Attribution — inherits the §6.41 vol-baseline caveat
 
-The +0.094 dual gain from F2-best to the no-text baseline is a stack of (HP refinement + bge encoder) on top of the same canonical weak-vol baseline §6.41 reframed. Per the joint-claim caveat there: this lift quantifies text-as-vol-proxy recovery against a baseline that does not encode VIX / HAR realized-vol persistence — it is **not** evidence of incremental information over a standard vol baseline. A dense-daily parallel setup observed text Δ = −0.07 once VIX + HAR lags enter the baseline; the event-framework confirmatory control (re-run with `use_vix_features=True` against the bumped `training_package_vix` revision `347d3e30`, PR #565) is queued for the pod after the remaining JOB 1 / JOB 2 work. The Stage-2 headline number stands as the upper bound on what text + HP can extract against the weak-vol baseline; it is the falsifiable starting point for the JOB 3 control, not the final word.
+The +0.094 dual gain from F2-best to the no-text baseline is a stack of (HP refinement + bge encoder) on top of the same canonical weak-vol baseline §6.41 reframed. Per the vol-baseline caveat there: this lift quantifies text-as-vol-proxy recovery against a baseline that does not encode VIX / HAR realized-vol persistence — it is **not** evidence of incremental information over a standard vol baseline. The dense-daily reference setup observed text Δ = −0.07 once VIX + HAR lags enter the baseline; the event-framework confirmatory control (re-run with `use_vix_features=True` against the bumped `training_package_vix` revision `347d3e30`, PR #565) is sequenced after the horizon sensitivity (#499) and architecture ensemble (#217) sweeps. The Stage-2 headline stands as the upper bound on what text + HP can extract against the weak-vol baseline; it is the falsifiable starting point for the VIX-on confirmatory control, not the final word.
 
 
 ## 6.43 Horizon sensitivity sweep — #499 (2026-05-31)
@@ -3770,4 +3770,4 @@ No coherent monotonic curve. The differences are within ~1–2 percentage points
 
 This complements the §6.41 / §6.42 vol-baseline caveat: not only is text proxy-recoverable only against weak-vol baselines, the recovery is also roughly horizon-flat over the 5d–20d window. The model has no particular sweet spot in horizon space.
 
-JOB 2 (D2 ensemble) is running; JOB 3 (VIX-on bake-off) is armed pending the `canonical_vix/events.parquet` path fix on the pod side.
+The architecture ensemble sweep (#217) is in progress; the VIX-on confirmatory bake-off remains queued pending the `canonical_vix/events.parquet` path mapping fix.
