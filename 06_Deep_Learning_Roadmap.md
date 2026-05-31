@@ -3827,3 +3827,46 @@ The result is on the classification surface only; the arch sweep does not run th
 ### Vol-baseline caveat (carries from §6.41)
 
 Per the §6.41 caveat, the canonical baseline used here lacks VIX + HAR realized-vol persistence features. The 0.5147 transformer cls is on the weak-vol baseline; the VIX-on confirmatory bake-off (now landed, see §6.41) showed text's cls lift collapses to zero or slightly negative against the strong baseline. The transformer's 0.5147 has **not** been re-run with VIX on + text stripped, so we cannot isolate text's contribution within the transformer — the lift over Tier 4 (0.434) or the encoder bake-off (0.4160 finbert cls) may be partly architecture expressivity and partly text-as-vol-proxy. Pending a transformer + VIX-on + text-off cell, the honest reading is "transformer is the new single-arch high; how much of the +0.063 cls lift over the VIX-on baseline is text vs architecture is unresolved."
+
+
+## 6.45 Event-framework controls lock the §6.41 / §6.44 null (2026-05-31, post-control)
+
+Two follow-up GPU runs on the laptop's 4080 pin the remaining open methodology questions from §6.41 (dual residual) and §6.44 (transformer cls headline). Both collapse under the controls.
+
+### Run B — moving-block bootstrap on the dual residual
+
+Multi-fold re-run of the §6.41 control with predictions+targets persisted so a proper bootstrap is computable. 2 arms (VIX-on baseline + VIX-on + bge) on `canonical_vix` (rev 347d3e30), 5 seeds × 5 walk-forward folds = 25 cells per arm. **n = 2815 pooled rows per arm.** Bootstrap with `block_size=10` (matching the 10d forward realized vol horizon), 2000 iterations.
+
+| arm | point F1 | block-bootstrap mean | 95% CI |
+|--|--:|--:|--|
+| VIX-on baseline (no text), dual head | 0.4890 | 0.4888 | [0.4587, 0.5220] |
+| VIX-on + bge text, dual head | 0.4965 | 0.4958 | [0.4621, 0.5290] |
+| **Δ (bge − baseline)** | **+0.0075** | **+0.0070** | **[−0.0159, +0.0306]** |
+
+**The Δ CI straddles zero.** The "+0.024" dual residual reported earlier in §6.41 was on n=5 (5 seeds × 1 fold) with 5-seed std (no bootstrap); under proper moving-block bootstrap at n=2815 the residual is not statistically distinguishable from zero. The cls collapse already held; the dual collapse is now confirmed too.
+
+### Run A — transformer + VIX-on + text-off
+
+Tests whether the §6.44 transformer headline (pooled cls 0.5147) is text contribution or pure architecture + vol-feature expressivity. Transformer × 8 HP × 5 seeds × 5 folds = 160 trials → 20 pooled cells via val-F1 selection per cell. **n = 2205 pooled rows.**
+
+| cell | pooled cls F1 | 95% CI |
+|--|--:|--|
+| Transformer text-off / VIX-on (Run A) | **0.5111** | [0.4750, 0.5471] |
+| Transformer text-on / VIX-off (§6.44) | 0.5147 | [0.4950, 0.5376] |
+| Δ (Run A − §6.44) | **−0.0036** | CIs heavily overlap |
+
+The 0.5147 cls headline is statistically indistinguishable from a VIX-on + text-off cell. **Text and VIX persistence are substitutes**, not complements — neither uniquely contributes a lift over the other.
+
+### Revised joint claim — final
+
+> **Final claim:** FOMC text carries no statistically significant incremental information over a market baseline that encodes vol persistence (VIX). On the classification surface the text contribution is null (-0.007 to -0.020 across encoders); on the dual-head joint surface the small +0.0070 point estimate has a 95% block-bootstrap CI of [−0.0159, +0.0306], straddling zero. The transformer cls headline (0.5147) is reproducible without text given a VIX-on baseline. The cleanest interpretation: text and VIX are interchangeable proxies for the same underlying vol persistence signal, with the §6 framework's best-case absolute level still well below the dense-daily HAR-tercile baseline.
+
+### Methodology notes
+
+- **Bootstrap method:** moving-block bootstrap with block size equal to the forward-target horizon (10 trading days) is the right convention for predictions whose targets overlap across consecutive events. The iid bootstrap used in §6.44's pooled CIs is anti-conservative for this setup.
+- **Per-prediction persistence:** the `_trial_metrics` helper in `scripts/run_dual_head_comparison.py` now persists raw `predictions` + `targets` per (seed, fold) cell so downstream bootstrap analyses are computable without re-running training. Same convention recommended for the architecture sweep.
+- **Two open follow-ups (not done):** (a) nomic + voyage encoders remain run-path-blocked (trust_remote_code / API from_pretrained) on the VIX-on control; (b) a 4-cell matrix (text × VIX) on the transformer would isolate the two factors cleanly. Both are nice-to-haves; neither changes the verdict.
+
+### What stays
+
+The §6.42 Stage-2 F2 best (dual 0.4698 on the canonical weak-vol baseline) and the §6.44 transformer headline (cls 0.5147 on the canonical weak-vol baseline) **remain correct under their stated baselines**. The caveat shifts from "text vanishes against a strong baseline" to "text is interchangeable with VIX persistence — the lift attribution to text is null; the lift attribution to either text-or-VIX is real."
