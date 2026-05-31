@@ -48,21 +48,37 @@ The single best regime classifier is **HAR's continuous forecast, bucketed into 
 
 **Downside semivariance** (mkt R² ≈ 0.55–0.70): text hurts at 1-day, null beyond. Null.
 
-**Jump-variation share — a weak-baseline artifact, documented so it is not mistaken for a win.** The jump table *looks* like a 22-day text win (text-vs-mkt block CI finbert [+0.033, +0.080], bge [+0.021, +0.045]). It is not. The absolute numbers expose it: HAR R² on jumps ≈ 0 (jumps are unpredictable), market-only R² is **negative** (−0.05 to −0.10, worse than the mean), and the **fused jump R² is still negative** (−0.034 / −0.017). Text only makes a worse-than-mean model slightly less bad; absolute jump prediction stays below the naive mean. "Text beats market" is meaningless when both are below the mean — this is exactly why every comparison here is anchored to absolute R²-vs-mean, not relative to a failing model.
+### Jump-variation share — a weak-baseline artifact (why relative-to-baseline comparisons are insufficient)
 
-## Why text nulls — the mechanism
+The jump table *looks* like a 22-day text win (text-vs-mkt block CI finbert [+0.033, +0.080], bge [+0.021, +0.045]). It is not. The absolute numbers expose it: HAR R² on jumps ≈ 0 (jumps are unpredictable), market-only R² is **negative** (−0.05 to −0.10, worse than the mean), and the **fused jump R² is still negative** (−0.034 / −0.017). Text only makes a worse-than-mean model slightly less bad; absolute jump prediction stays below the naive mean. "Text beats market" is meaningless when both are below the mean.
 
-Three structural reasons, consistent across every target:
+This is the methodological crux: a relative win against a broken baseline is not a finding. Every comparison here is therefore anchored to **absolute R²-vs-mean**, not relative to a failing model. The wider implication is that some apparent "text helps prediction" results in the literature may be exactly this artifact — a relative improvement over a baseline that is itself below the naive mean. Reporting the relative CI *and* the absolute R² together, as done throughout, is what distinguishes "running fast" from "winning a race against a slow runner." Had a false positive appeared on any other target, the same absolute-R² check would have caught it — which is part of why the nulls elsewhere are credible.
 
-1. **The market has already read the statement** — prices move within seconds of release, so the realized measures *after* the text reflect the market's already-updated state, which VIX and recent realized vol capture. Text is redundant.
-2. **The predictable part of future vol/volume is persistence (clustering),** which HAR/AR own from recent lags. Text does not improve a persistence estimate.
-3. **The rest is future innovation** — unpredictable from any present information.
+## Why text nulls — five mechanisms
 
-Text can only help in the thin slice of forward policy-path uncertainty not yet priced — and implied vol already prices most of that. The gate readout corroborates this: it settles at moderate values (statements/minutes highest, speeches lowest) but routing text *through* the model never improves out-of-sample accuracy.
+Consistent across every target:
+
+1. **Sub-second market efficiency.** Algorithmic systems parse the statement within milliseconds — using the same FinBERT-class tooling — so by the time end-of-day prices are observed, any text-extractable alpha is already in the price. The daily realized measures reflect the already-updated state.
+2. **Redundancy with HAR.** Vol regimes are sticky and persistent; text content correlates with the regime, so it is largely redundant with what HAR already knows from recent realized vol. The predictable part of future vol *is* persistence, and HAR owns it.
+3. **Surprise, not content.** Alpha lives in the *delta* of hawkishness versus priced-in expectations, not absolute hawkishness. The model reads the text but not the consensus the market has already discounted, so it cannot compute the surprise — and the surprise is the signal.
+4. **Signal density.** A ~250-word statement carries perhaps ~30 information-bearing words; the encoder weights all 250, and ~240 historical statements is too few to learn which words matter. The informative signal is diluted below what the sample size can recover.
+5. **Horizon mismatch.** Text-driven price action concentrates in the ~30-minute window after release; the 1/5/22-day forecasting horizons are far too long. By 22 days the text shock is fully absorbed into realized vol — which HAR already reads.
+
+The gate readout corroborates this: it settles at moderate values (statements/minutes highest, speeches lowest) but routing text *through* the model never improves out-of-sample accuracy.
+
+## Where FOMC-text alpha actually lives (and why it is out of scope here)
+
+The null is specific to daily-horizon vol/volume forecasting. The literature locates text effects in places this setup does not target: the first ~60 minutes of intraday vol after release (text-shock literature), *surprise-conditional* models that subtract market-priced sentiment from text sentiment, cross-asset and second-moment effects (correlations, option skew), and long-horizon macro variables. The intraday-window reaction and the volume/attention channel were both tested here and on the intraday-pivot track — and both nulled — so the remaining live avenues are surprise-conditioning and second-moment/cross-asset targets, flagged as future work rather than claimed.
 
 ## Relation to the literature and prior pages
 
-Consistent with the event-based and intraday nulls (pages 17–18) and the dense-forecasting verdict. It is also adjacent to — but sharper than — the broader finding that machine learning struggles to beat classical econometric baselines in finance (Welch–Goyal style results for returns; HAR's durability for volatility). The contribution here is *controlled*: state-of-the-art encoders, multiple fusion variants, the correct contrastive objective, calendar-fair baselines, and honest CIs, run specifically to isolate FOMC-text **content** — conditions the general ML-vs-econometrics literature did not test. It does not contradict scalar-sentiment-in-HAR results (e.g. exogenous FOMC sentiment as an HAR regressor); the sharper claim is that the **deep embedding-fusion path adds nothing over HAR**, even where a scalar-sentiment path might.
+Consistent with the event-based and intraday nulls (pages 17–18) and the dense-forecasting verdict. It is adjacent to the broader finding that machine learning struggles to beat classical econometric baselines in finance (Welch–Goyal for returns; HAR's durability for volatility). The anticipated objection — "just another ML-doesn't-beat-econometrics result" — has a three-part answer:
+
+1. **Specificity.** Welch–Goyal tested return predictors broadly; this tests text-augmented neural *late/gated fusion* specifically on FOMC vol / regime / volume / downside / jump, with contrastive alignment across four encoders. A different question on a different target with different methods.
+2. **Modern infrastructure.** FinBERT, contrastive learning, and embedding-level fusion did not exist in 2008. Extending the negative result to current frontier methods is not redundant — it closes the "maybe the new tools change it" gap.
+3. **Methodological contribution.** The jump weak-baseline diagnosis identifies a class of false positive (relative win over a sub-mean baseline) that may explain prior non-replicating "text helps" results.
+
+Welch–Goyal is the intellectual ancestor, not a competitor. The result also does not contradict scalar-sentiment-in-HAR work (exogenous FOMC sentiment as an HAR regressor); the sharper claim is that the **deep embedding-fusion path adds nothing over HAR**, even where a scalar-sentiment path might.
 
 ## What text *is* for
 
