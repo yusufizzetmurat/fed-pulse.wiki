@@ -3485,7 +3485,7 @@ Eight arms ran serially on 1× RTX PRO 6000 against the canonical training packa
 ### Clean reads
 
 - **mp_off reproduces the §6.32 control exactly** (0.4498 dual, 0.3949 cls). The bisect's `--no-mp-surprise` controlled A/B is now a first-class artefact under canonical protocol. The mp_surprise feature carries a −0.0725 dual-head penalty under joint loss while moving classification by less than 0.002 — the asymmetry is reproducible.
-- **cross_bank_revisited lands at 0.3773 to four decimal places.** The #231 cross-bank-encoder null result holds under the strict-forward target convention and the dual head. Clean negative on the cross-bank pretraining lever as a downstream-vol-regime intervention.
+- **cross_bank_revisited lands at 0.3773 to four decimal places.** ~~The #231 cross-bank-encoder null result holds under the strict-forward target convention and the dual head. Clean negative on the cross-bank pretraining lever as a downstream-vol-regime intervention.~~ **Retracted 2026-05-31** — the byte-identical-to-baseline cell turned out to be a runner wiring bug (the text channel was not consumed by the model; see §6.39 below). The cross-bank-encoder intervention was never actually exercised against the dual head; the cell trained against the no-text canonical baseline regardless of the `--text-encoder` flag. PR #546 fixes the consumption path; the arm needs to be re-run before the cross-bank lever's effect can be claimed either way.
 - **focal_loss (γ=2.0) gives the only positive lift across the eight arms.** Classification head moves to 0.4041 (+0.011 over baseline 0.3934); dual head moves to 0.3880 (+0.011 over baseline 0.3773). Class-imbalance-aware reshaping of the gradient on the existing classification surface lifts cleanly without changing the input feature set. Documented as the only confirmed positive lift this wave.
 - **class_balanced (β=0.999) is flat** (0.3924 cls). Cui et al.'s effective-number reweighting on the existing inverse-frequency path doesn't recover what focal does — the reweighting magnitude differs by class-frequency-bin distance, but the rare classes here aren't rare enough to make β-reweighting bite.
 - **multi_horizon_aux (5d + 20d) is null** at +0.007 dual, inside seed × fold noise. The #471 hypothesis that auxiliary regression heads share enough representation-richness with the primary log-RV head to lift dual F1 doesn't survive the canonical protocol. Honest negative on the multi-horizon-aux lever for this corpus.
@@ -3539,4 +3539,36 @@ Run in the Wave-2 batch alongside the canonical sweep via `scripts/run_confounde
 
 **meeting_type_fe gives a smaller +0.015 lift** that survives in `all_three` (+0.027 with doc_length co-present). Some of the regime signal is concentrated in `(statement, minutes, press_conference)` vs `(speech, testimony)`, but the per-document-type variation is much smaller than the doc-length effect.
 
-**Implication for the canonical feature set.** `doc_length` is the most credible candidate the ablation work has surfaced for promotion into the canonical rich-feature block. The mechanism would be a one-scalar addition: standardise `log(1 + token_count)` per train fold, broadcast onto every supervised event. Cost is trivial; expected lift on the dual head is +0.05 if it composes with the rest of the canonical surface the way the ablation cell suggests it would. Tracked as a follow-up issue.
+**Implication for the canonical feature set.** `doc_length` is the most credible candidate the ablation work has surfaced for promotion into the canonical rich-feature block. The mechanism would be a one-scalar addition: standardise `log(1 + token_count)` per train fold, broadcast onto every supervised event. Cost is trivial; expected lift on the dual head is +0.05 if it composes with the rest of the canonical surface the way the ablation cell suggests it would. Landed in PR #545 as the opt-in `--use-doc-length` flag on `run_dual_head_comparison`; closes #543.
+
+## 6.39 Encoder bake-off no-op + cross_bank_revisited retraction (2026-05-31)
+
+The wave-4 encoder bake-off ran four text encoders (nomic-embed-text-v1.5, bge-large-en-v1.5, finbert_fed_adjacent, voyage-finance-2) through the dual-head sweep against the canonical TP. All four cells returned dual_f1 = **0.3773** and cls_f1 = **0.3934** byte-identical to the no-text canonical baseline. Four disparate encoders (768-dim and 1024-dim natives) cannot produce identical-to-four-decimal-places output unless the embeddings never enter the model. They did not.
+
+### Root cause
+
+`scripts/run_dual_head_comparison._run_one_cell` constructed `ModelConfig` without setting `text_embedding_dim`, `text_adapter_dim`, or `text_channel`. The loader correctly loaded the encoder (the registry alias resolved, `AutoModel.from_pretrained` returned a valid module, the cached embedding lookup populated `text_embedding_pooled` on every FeatureVector). The runner then handed the trained config to `train_model` with `text_embedding_dim = 0`. `ForecasterBase` only activates its text path when `text_embedding_dim > 0 AND text_adapter_dim > 0`, so the pooled vector was passed into `forward()` but the model's text channel was zero-width and the input to the recurrent core stayed at the no-text feature width. The text channel is separate from the rich-feature tail vector `x`, so no dimension error fired — silent no-op.
+
+### Scope of invalidation
+
+Every prior run that depended on the runner threading the text channel into `ModelConfig` was actually trained against the no-text baseline:
+
+- **Wave-3 `cross_bank_revisited`** (0.3773 exactly). Retracted in §6.38. The cross-bank-encoder lever has not actually been tested against the dual head; that arm needs to be re-run.
+- **Wave-4 encoder bake-off `bakeoff_{nomic, bge, finbert_fed_adjacent, voyage_finance_2}`**. All four cells produced byte-identical numbers; none reflects the encoder's contribution. The whole bake-off needs to be re-run before the §6 row can claim "encoder choice has minimal effect" or any other directional read.
+- **Any earlier `--text-encoder` arm against the canonical sweep.** Same wiring path, same null contribution.
+
+### Fix
+
+PR #546 lands the wiring. When `text_encoder` is set and `use_text_embeddings=True`, `_run_one_cell` now resolves the encoder's native `hidden_size` off the registry pin via `transformers.AutoConfig.from_pretrained(ref.repo, revision=ref.revision)` (config-only, no model weights loaded), sets `ModelConfig.text_embedding_dim` to that value, `text_adapter_dim = 128` (matches the existing forecaster_credibility default), and `text_channel = 'embeddings'`. ForecasterBase then mounts the `TextEmbeddingAdapter` and routes the loader-emitted pooled vector through it.
+
+Two new parser tests pin the regression both directions: default invocation keeps the no-text path byte-identical (`text_embedding_dim = 0`, `text_channel = 'scalar'`), and `text_encoder` set with `use_text_embeddings=True` forces the channel positive (`text_embedding_dim > 0`, `text_adapter_dim > 0`, `text_channel = 'embeddings'`). The wiring gap could not have surfaced under the prior test surface because no test asserted ModelConfig's text channel against the runner kwargs — surfaced empirically by the bake-off identity-to-4dp.
+
+### Re-run plan
+
+- Re-run the bake-off (nomic + bge + finbert_fed_adjacent + voyage) under the fixed runner.
+- Re-run `cross_bank_revisited` to actually test the cross-bank-encoder hypothesis.
+- Any §6 row claiming "text encoder choice has effect E" needs to come from runs after #546.
+
+### Why this matters for the §6 narrative
+
+The "encoder-pretraining lever is exhausted" conclusion from §6.38 was supported by two data points: the cross_bank_revisited Wave-3 cell and the B2 encoder-swap cheap test (Bundle A.2 arms A and B against the B2 baseline). The cross_bank cell is now retracted. The B2 cheap test stands — it ran the encoder swap inside the B2 fine-tune harness, which doesn't use the `_run_one_cell` text-channel path, so the bug doesn't apply. Both arms still landed inside the B2 baseline CI (arm A −0.006, arm B −0.002), so the conclusion that the encoder-pretraining lever is exhausted survives at the B2 layer; the dual-head version is now genuinely untested.
