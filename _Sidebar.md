@@ -30,6 +30,7 @@
 - [Related Work: Text+Market Fusion](19_Related_Work_Text_Market_Fusion)
 - [Project History — Trial Catalog](20_Project_History)
 - [Gated Fusion + InfoNCE — Comprehensive Null](21_Gated_Fusion_InfoNCE_Comprehensive_Null)
+- [QLIKE Beats HAR + Production Forecaster](22_QLIKE_Beats_HAR_Production_Forecaster)
 
 **References**
 - [Bibliography](10_References_and_Citations)
