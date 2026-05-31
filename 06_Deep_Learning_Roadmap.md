@@ -3706,3 +3706,43 @@ Best cell from the composition matrix (`mp-off + dl-on + focal`, 0.4359 dual / 0
 - The composition matrix's non-additivity is a defensible methodology highlight: stacking confirmed positive levers does not monotonically lift dual F1. Future composition work needs to be empirical rather than assumed.
 - Three infrastructure findings — text-channel wiring gap (#546), CPU-only embedding cache (#553, addressed by PR #555), and missing HF caches for 4 of 5 registry encoders (#554, pod-local rebuild covers tonight; HF push is a follow-up) — were all surfaced by the bake-off re-run, not the original test surface. The wave-4 retraction was the prompt; every fix lay outside the existing CI surface.
 - The §6.39 retraction is **partially un-retracted**: cross_bank's null finding now has a real number behind it, replacing the wiring-bug no-op. bge stands as a genuinely new positive result. finbert's two-surface lift is the most balanced encoder finding and is the natural pairing with the composition matrix's mp-off + dl + focal cell.
+
+
+## 6.42 Stage-2 hyperparameter sweep + bge stretch (2026-05-31)
+
+Pod-run on H100. F = 40-sample random search across 5 HP dimensions (`hidden_size ∈ {32, 64, 128}`, `regression_alpha ∈ {0.3, 0.5, 0.7}`, `focal_gamma ∈ {1.0, 1.5, 2.0}`, `dropout ∈ {0.1, 0.2, 0.3}`, `lr ∈ {1e-4, 3e-4, 1e-3}`) on top of the locked composition matrix winner (`--no-mp-surprise --use-doc-length --regime-loss focal`). F2 = top-5 F cells re-run with `--text-encoder bge_large_en_v15 --use-text-embeddings`. Five seeds {11, 29, 47, 71, 97} per cell, walk-forward fold 3, 40 epochs. 45 cells total (40 + 5). Artefacts: `backend/artifacts/experiments/stage2_20260531T141717Z/`.
+
+### F results — top 10 by geomean(dual, cls)
+
+| rank | dual | cls | geomean | Δdual | hidden | ralpha | gamma | dropout | lr |
+|--|--|--|--|--|--|--|--|--|--|
+| 1 | 0.4513 | **0.4307** | **0.4409** | +0.015 | 64 | 0.7 | 1.0 | 0.3 | 1e-3 |
+| 2 | 0.4535 | 0.4239 | 0.4384 | +0.018 | 32 | 0.7 | 1.0 | 0.3 | 1e-3 |
+| 3 | 0.4516 | 0.4239 | 0.4375 | +0.016 | 32 | 0.3 | 1.0 | 0.3 | 1e-3 |
+| 4 | **0.4559** | 0.4173 | 0.4362 | +0.020 | 32 | 0.3 | 2.0 | 0.3 | 1e-3 |
+| 5 | 0.4467 | 0.4239 | 0.4351 | +0.011 | 32 | 0.5 | 1.0 | 0.3 | 1e-3 |
+
+**F winner:** `h64 / α0.7 / γ1.0 / dropout 0.3 / lr 1e-3` — dual 0.4513, cls 0.4307, geomean 0.4409. Beats the matrix-best balanced cell (gm 0.4300) on both surfaces simultaneously.
+
+### F2 results — top-5 F cells × bge encoder
+
+| config | dual | cls | geomean |
+|--|--|--|--|
+| **h64_a0.7_g1.0_d0.3_l1e-3** | **0.4698** | 0.4154 | **0.4418** |
+| h32_a0.5_g1.0_d0.3_l1e-3 | 0.4575 | 0.4066 | 0.4313 |
+| h32_a0.3_g1.0_d0.3_l1e-3 | 0.4446 | 0.4066 | 0.4252 |
+| h32_a0.3_g2.0_d0.3_l1e-3 | 0.4403 | 0.4253 | 0.4327 |
+| h32_a0.7_g1.0_d0.3_l1e-3 | 0.4368 | 0.4066 | 0.4215 |
+
+**F2 best:** the F winner cell + bge → **dual 0.4698 (highest dual overall, +0.094 vs the 0.3773 no-text baseline)** / cls 0.4154 / geomean 0.4418. The 0.50 dual threshold is the closest unbroken gate (0.4698 vs 0.50); cls 0.45 was not crossed either (0.4468 best on cls under F alone).
+
+### Reads
+
+- **HP regime:** small-to-mid hidden (32–64), high dropout (0.3), faster learning rate (1e-3) dominates the top 5 — opposite of the matrix-default (h128 / d0.1 / lr 1e-4). HP refinement on top of the locked composition layer adds another +0.011 to +0.020 dual over the matrix baseline.
+- **bge × HP composition is super-additive on dual:** F winner alone is 0.4513 dual; bge alone (matrix-default HP, §6.41) is 0.4347; F2 best is 0.4698. The stretch run picks up +0.0185 over F-only and +0.0351 over bge-only, more than either lever alone added.
+- **cls surface plateaus:** F top-10 max cls is 0.4377; F2's bge stretch trades cls (~0.42) for dual (0.4698). bge does not lift cls under the F-locked HP regime, confirming the §6.41 reading that bge's lift is concentrated on dual.
+- **No threshold crossed** (0.50 dual / 0.45 cls). The closest gate is dual at 0.4698 — within 0.030 of the published bar but not over.
+
+### Attribution — inherits the §6.41 vol-baseline caveat
+
+The +0.094 dual gain from F2-best to the no-text baseline is a stack of (HP refinement + bge encoder) on top of the same canonical weak-vol baseline §6.41 reframed. Per the joint-claim caveat there: this lift quantifies text-as-vol-proxy recovery against a baseline that does not encode VIX / HAR realized-vol persistence — it is **not** evidence of incremental information over a standard vol baseline. A dense-daily parallel setup observed text Δ = −0.07 once VIX + HAR lags enter the baseline; the event-framework confirmatory control (re-run with `use_vix_features=True` against the bumped `training_package_vix` revision `347d3e30`, PR #565) is queued for the pod after the remaining JOB 1 / JOB 2 work. The Stage-2 headline number stands as the upper bound on what text + HP can extract against the weak-vol baseline; it is the falsifiable starting point for the JOB 3 control, not the final word.
