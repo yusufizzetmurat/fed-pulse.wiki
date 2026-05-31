@@ -84,4 +84,10 @@ The null is about forecasting, not about value. The same corpus and embeddings p
 | 44 | [−0.012, −0.002] | [−0.010, +0.005] | [−0.022, −0.000] |
 | 55 | [−0.015, −0.003] | [−0.004, +0.016] | [−0.023, −0.003] |
 
-- **Regime-stratified (pre-2020 / 2020 shock / 2022 hikes):** confirms the null is not an artifact of averaging across market regimes (added below once the stratified run lands).
+- **Regime-stratified (RV magnitude, text-vs-market R² within market eras):** text hurts the 1-day forecast in *every* era (≈ −0.017 throughout); the lone positive (pre-2020 22-day, +0.027) is confined to that era and reverses afterward — not an averaging artifact, and not a regime-stable signal.
+
+| era | n | 1-day | 5-day | 22-day |
+| --- | --- | --- | --- | --- |
+| pre-2020 | 2,877 | −0.017 | −0.002 | +0.027 |
+| covid 2020 | 253 | −0.016 | −0.034 | −0.011 |
+| 2021+ (hikes) | 1,335 | −0.017 | −0.033 | −0.036 |
