@@ -1,6 +1,6 @@
 # Gated fusion + contrastive alignment: a comprehensive text-forecasting null
 
-**Status: research finding, documented.** The strongest shot at making FOMC/Fed text forecast market behaviour — a full typed-communication corpus, gated text↔market fusion, contrastive representation alignment (InfoNCE / SupCon), four encoder families, five targets, three horizons, leakage-controlled and block-bootstrap-honest — and text adds **no genuine forecasting signal** to any target. The market/HAR baseline dominates everywhere. This both confirms and substantially generalises the earlier statement-text verdict (page 18): *FOMC text is for measurement, explanation, and retrieval — not for forecasting.*
+**Status: research finding, documented.** The strongest shot at making FOMC/Fed text forecast market behaviour — a full typed-communication corpus, gated text↔market fusion, contrastive representation alignment (InfoNCE / SupCon), four encoder families, six targets (realized-vol magnitude, vol regime, volume, downside semivariance, jumps, cross-asset correlation), three horizons, the genuine monetary-policy surprise controlled, leakage-controlled and block-bootstrap-honest — and text adds **no genuine forecasting signal** to any target. The market/HAR baseline dominates everywhere. This both confirms and substantially generalises the earlier statement-text verdict (page 18): *FOMC text is for measurement, explanation, and retrieval — not for forecasting.*
 
 ## What changed from the earlier null
 
@@ -53,6 +53,20 @@ The single best regime classifier is **HAR's continuous forecast, bucketed into 
 The jump table *looks* like a 22-day text win (text-vs-mkt block CI finbert [+0.033, +0.080], bge [+0.021, +0.045]). It is not. The absolute numbers expose it: HAR R² on jumps ≈ 0 (jumps are unpredictable), market-only R² is **negative** (−0.05 to −0.10, worse than the mean), and the **fused jump R² is still negative** (−0.034 / −0.017). Text only makes a worse-than-mean model slightly less bad; absolute jump prediction stays below the naive mean. "Text beats market" is meaningless when both are below the mean.
 
 This is the methodological crux: a relative win against a broken baseline is not a finding. Every comparison here is therefore anchored to **absolute R²-vs-mean**, not relative to a failing model. The wider implication is that some apparent "text helps prediction" results in the literature may be exactly this artifact — a relative improvement over a baseline that is itself below the naive mean. Reporting the relative CI *and* the absolute R² together, as done throughout, is what distinguishes "running fast" from "winning a race against a slow runner." Had a false positive appeared on any other target, the same absolute-R² check would have caught it — which is part of why the nulls elsewhere are credible.
+
+## Result 4 — robustness extensions: surprise-control and second moments
+
+Two further controls close the most pointed objections.
+
+**Genuine monetary-policy surprise (the "you never computed the surprise" objection).** The sharpest critique of a text null is that alpha lives in the *surprise* — text relative to priced-in expectations — which a text-only model cannot compute. We therefore built the genuine market-derived surprise (FRED: pre/post-announcement constant-maturity curve + target-band change → Swanson-PCA path factor + Cieslak–Vissing-Jorgensen fed-info factor; 132 meetings 2010–2026; Treasury-CMT proxying the futures curve per the standard design) and added it to the *market* baseline (leak-safe as-of join). Findings: the surprise does **not** improve the daily forward-vol forecast (it slightly hurts — its vol impact is immediate/intraday, already absorbed by the next day and diluted as a step-function carried between meetings), and **text adds nothing beyond market+surprise** — including on the FOMC-window slice (days-since-statement ≤ 3, where both text and the surprise are fresh: text-vs-market −0.01 to −0.02). The objection is empirically closed: the genuine surprise is in the model, and text is still null.
+
+**Second moments — cross-asset realized correlation (a less-studied target).** Trailing-22-day SPX–Treasury (yield-change) and SPX–dollar realized correlation, forecast at h = 1/5/22 (trust h = 22; shorter horizons are persistence-dominated). Correlation is highly forecastable (HAR 0.66–0.97 — a *strong* baseline, not the jump situation), and against it text **hurts** (SPX–Treasury, h22 block CI [−0.054, −0.025]) or is **null** (SPX–dollar, h22 [−0.023, +0.008]). Because the absolute R² is high, the negative text contribution is real, not a weak-baseline artifact. The null extends to second moments.
+
+| extension | target | trusted-horizon text-vs-market (block) | reading |
+| --- | --- | --- | --- |
+| surprise-control | RV, FOMC-window | −0.01 to −0.02 | text adds nothing beyond market+surprise |
+| second moment | SPX–Treasury corr (h22) | [−0.054, −0.025] | text hurts |
+| second moment | SPX–dollar corr (h22) | [−0.023, +0.008] | null |
 
 ## Why text nulls — five mechanisms
 
