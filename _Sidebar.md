@@ -28,7 +28,8 @@
 - [Intraday Pivot — Negative Result](17_Intraday_Pivot_Negative_Result)
 - [Dense Forecasting & FOMC-Text Verdict](18_Dense_Forecasting_and_FOMC_Text_Verdict)
 - [Related Work: Text+Market Fusion](19_Related_Work_Text_Market_Fusion)
-- [Gated Fusion + InfoNCE — Comprehensive Null](20_Gated_Fusion_InfoNCE_Comprehensive_Null)
+- [Project History — Trial Catalog](20_Project_History)
+- [Gated Fusion + InfoNCE — Comprehensive Null](21_Gated_Fusion_InfoNCE_Comprehensive_Null)
 
 **References**
 - [Bibliography](10_References_and_Citations)

@@ -76,6 +76,8 @@ On dense data, text is null-to-negative on *both* surfaces of this architecture:
 
 Combined with the gated-MLP results, the null is **architecture-invariant** (point-feature gated fusion and sequence late-fusion) and **data-invariant** (dense daily and event-sampled). Text does not help under any architecture, encoder, target, or data regime tested.
 
+**Cross-track convergence (final).** The event-sampled track independently closed its last open thread: its small +0.024 dual-head residual, under a proper moving-block bootstrap (block = 10, n = 2,815), is **+0.007 [−0.016, +0.031] — straddles zero**; and its best transformer's apparent edge is **vol-baseline substitution, not text** (text-off + VIX-on 0.511 vs text-on + VIX-off 0.515, heavily overlapping CIs). The dense and event-sampled tracks — different sampling, different architectures, different encoders, independently implemented — now agree on the identical comprehensive null on both the regression and classification surfaces.
+
 ## Why text nulls — five mechanisms
 
 Consistent across every target:
