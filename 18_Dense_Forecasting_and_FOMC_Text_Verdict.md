@@ -32,7 +32,7 @@ Combined with the event-based and intraday nulls, this is a robust, multiply-rep
 
 ### Reconciliation with the event-based +0.04 macro-F1
 
-The event track reported a small text lift on 3-class vol-*regime classification* (FinBERT encoder +0.04, but "within 1 SD at n=20, not statistically convincing," and "LLM features ≈ NLP, substitutable not additive"). That is not in tension with the null here: it is a coarse, within-noise *classification-boundary* nudge from text-stance that does **not** carry to forecasting the *magnitude* of vol/volume. Different task, different metric; the more powerful regression test finds no usable signal.
+The event-based analysis reported a small text lift on 3-class vol-*regime classification* (FinBERT encoder +0.04, but "within 1 SD at n=20, not statistically convincing," and "LLM features ≈ NLP, substitutable not additive"). That is not in tension with the null here: it is a coarse, within-noise *classification-boundary* nudge from text-stance that does **not** carry to forecasting the *magnitude* of vol/volume. Different task, different metric; the more powerful regression test finds no usable signal.
 
 ## Robustness & validation
 
@@ -71,8 +71,19 @@ Markets price the public statement efficiently, so text cannot *predict* the mov
 
 **Honest division of labour for the product:** the **forecast** comes from the market model (vol/volume, which works); the **text** powers the *understanding* layer (stance, attribution, similar-statement retrieval, what-changed). Each tool does what it is actually good at.
 
+## Reconciling the event-based lift with the dense null — a weak-vol-baseline artifact
+
+The event-based vol-regime analysis (§6) reports FOMC text as its largest single lift (bge +0.057, finbert +0.043 dual macro-F1 over a market-only baseline of 0.377). That is **not** in conflict with the null here — the entire difference is **baseline strength**, shown by toggling the vol-feature group on identical dense data (lstm_attn, FOMC events, finbert):
+
+| dense market baseline | market-only F1 | finbert +text Δ (regime cls) |
+| --- | ---: | ---: |
+| strong (VIX + HAR realized-vol lags) | 0.468 | −0.073 |
+| weak (no VIX, no vol lags) | **0.273** | **+0.094 [+0.03, +0.16]** |
+
+Strip the vol features → baseline collapses to 0.273 → finbert text lifts classification +0.094, reproducing the event-based result. Re-add VIX + HAR → it reverses to −0.07. Verified in the event-based pipeline: its 0.377 baseline is `FEATURE_SIZE=6` (one rolling-5d vol scalar), `use_vix_features=False`, no HAR input lags — exactly the weak-vol setup. The +0.057 measures **text-as-vol-proxy**, not text-as-incremental-information-over-vol. (A direct A/B with VIX+HAR in the event-based pipeline is pending; the two approaches independently agree.)
+
 ## Thesis statement
 
-> FOMC communication is highly readable (text→stance is near-solved) and valuable for interpretation and retrieval, but carries no incremental power to forecast realised volatility or volume over market features — consistent with markets pricing the public statement efficiently. Reframed as a dense daily problem, volatility and volume are strongly forecastable from market microstructure.
+> **FOMC text adds marginal value only when the market baseline lacks volatility features; against a standard vol baseline (VIX / realized-vol persistence) its contribution vanishes.** FOMC communication is highly readable (text→stance is near-solved) and valuable for interpretation and retrieval, but carries no incremental forecasting power over a market baseline that includes standard vol features — consistent with markets pricing the public statement efficiently. Reframed as a dense daily problem, volatility and volume are strongly forecastable from market microstructure.
 
 Implementation, plans, and full result trail: `docs/superpowers/specs/2026-05-31-dense-forecasting-design.md` and the `dense-forecasting` branch.
