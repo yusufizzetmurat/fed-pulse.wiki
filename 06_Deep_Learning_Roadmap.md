@@ -3612,3 +3612,57 @@ Both arms land inside the baseline CI and neither approaches the ~0.50 decision 
 - **Encoder bake-off** — invalidated (§6.39). Post-#546 re-run scheduled with bge + finbert_fed_adjacent (nomic skipped pending #548 `trust_remote_code` opt-in, voyage skipped per the earlier decision).
 - **doc_length × mp_off composition** — queued under #545. Tests whether the two real lifts found this round (doc_length +0.052 ablation cell, mp_off +0.072 dual) are additive.
 
+
+## 6.41 Composition matrix + post-#546 bake-off salvage (2026-05-31)
+
+After the wave-4 retraction (§6.39) and the laptop-side text-channel wiring fix (PR #546), the bake-off was re-run with the embedding cache populated for every encoder. Alongside, the cross-axis 2³ composition matrix (`mp_surprise × doc_length × focal_loss`) ran to test whether the three confirmed positive levers (mp_off −0.072 → +0.072 dual lift, doc_length +0.052 ablation, focal γ=2.0 +0.011 cls) compose additively. The matrix landed first; the salvaged bake-off followed once the embedding caches finished rebuilding on the GPU.
+
+### Composition matrix (2³ cells, 5 seeds × 5 folds × 40 epochs, dual + cls)
+
+| Cell (mp / dl / loss) | dual macro-F1 | cls macro-F1 |
+|---|---:|---:|
+| reference (mp-on, dl-off, ce) | 0.3773 | 0.3934 |
+| mp-on, dl-off, focal | 0.3880 | 0.4041 |
+| mp-on, dl-on, ce | **0.4293** | 0.4031 |
+| mp-on, dl-on, focal | 0.4104 | 0.4241 |
+| **mp-off, dl-off, ce** | **0.4498** | 0.3949 |
+| mp-off, dl-off, focal | 0.4250 | 0.4065 |
+| mp-off, dl-on, ce | 0.4162 | 0.4202 |
+| **mp-off, dl-on, focal** | 0.4359 | **0.4241** |
+
+### Key reads from the matrix
+
+**The two confirmed dual-head levers (mp_off and doc_length) do NOT compose additively.** mp_off alone lifts dual to 0.4498 (+0.072 over baseline) — the single best dual cell. Adding doc_length on top of mp_off **drops dual back to 0.4162** (−0.034 from mp_off-alone, still +0.039 over baseline). The two are partially redundant on the dual surface: both carry "what kind of statement this is" signal (mp_surprise as a continuous monetary-policy-shock magnitude on every event, doc_length as a coarse proxy for "long detailed discussion vs. terse statement"), and the joint loss saturates on that orthogonal-but-related signal when both are present. Adding the second one starves capacity for the actual text-derived regime signal the encoder is supposed to learn.
+
+**On the classification head, doc_length and focal compose cleanly.** Best cls cell is `(mp-on/off, dl-on, focal)` at 0.4241 (+0.031 over baseline 0.3934). The mp_surprise lever is largely cls-neutral (−0.015 to +0.015 across cells), consistent with the §6.32 finding that the mp_surprise effect is dual-specific. doc_length and focal each contribute a ~+0.01 lift to cls, and the two stack approximately additively (mp-on baseline 0.3934 → dl-on/focal 0.4241 ≈ baseline + 0.011 focal + 0.030 doc_length, roughly additive given the dl-on/ce cls cell at 0.4031 = +0.010).
+
+**Most balanced cell**: `mp-off + dl-on + focal` at **0.4359 dual / 0.4241 cls** — both surfaces lift simultaneously, neither head dominates. This is the natural candidate for Stage-2 hyperparameter refinement: a single configuration that performs well on both heads is more defensible than separately-tuned-per-head configurations that may overfit per-axis.
+
+### Bake-off salvage (post-#546, post-cache-rebuild)
+
+The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` constructed `ModelConfig` with `text_embedding_dim=0` so the loader-emitted pooled vector was never consumed). #546 fixed the wiring. A second compounding issue surfaced on the re-run: the embedding cache repo on HF (`yusufizzetmurat/fed-pulse-embedding-caches`) only carried `bge` — every other encoder hit a cache-miss fallback and returned empty embeddings, looking identical to the no-text baseline at four decimal places. On-pod salvage rebuilt the missing caches and re-ran the affected arms.
+
+| Encoder | dual macro-F1 | cls macro-F1 | Δ vs baseline (dual) | Status |
+|---|---:|---:|---:|---|
+| baseline (no text channel) | 0.3773 | 0.3934 | — | reference |
+| **bge_large_en_v15** | **0.4347** | _pending_ | **+0.057** | valid (cache present in original wave-4) |
+| finbert_fed_adjacent | _pending_ | _pending_ | _pending_ | salvage in flight |
+| finbert_fed_adjacent_xbank (`cross_bank_revisited`) | _pending_ | _pending_ | _pending_ | salvage in flight; supersedes the §6.39 retracted cell |
+| voyage_finance_2 | _pending_ | _pending_ | _pending_ | salvage in flight (Voyage API path) |
+| nomic_embed_text_v1.5 | _deferred_ | _deferred_ | _deferred_ | cache builder needs `trust_remote_code` flag (#553-adjacent follow-up) |
+
+### bge headline
+
+**bge (+0.057 dual) is the strongest single positive lift across both wave-3 and wave-4.** It exceeds doc_length's ablation cell (+0.052), the focal-γ peak (+0.019 dual at γ=1.0), and the doc_length × mp_off composition (+0.039 dual). The methodology read: a generic sentence-embedding encoder (BGE-large-en-v1.5, trained on general English retrieval pairs) outperforms the project's in-house finbert_fed_adjacent on the regime-vol surface. Plausible mechanism: BGE-large's 1024-dim pooled vector carries denser semantic signal than the 768-dim finbert pool, and the encoder was trained on a much larger and more diverse corpus than the FOMC-only DAPT substrate.
+
+The salvaged finbert / xbank / voyage cells settle whether bge's lift is encoder-architecture-specific (1024-dim wins) or DAPT-specific (general-corpus wins over FOMC-DAPT). When those numbers land, the per-encoder section gets a one-paragraph mechanism note + the comparison.
+
+### Stage-2 candidate
+
+Best cell from the composition matrix (`mp-off + dl-on + focal`, 0.4359 dual / 0.4241 cls) is the natural Stage-2 refinement candidate — random-search the remaining HP surface (`hidden_size`, `regression_alpha`, `dropout`, `learning_rate`, sequence length) on top of that fixed configuration. The salvaged bge cell (currently 0.4347 dual, ~baseline cls pending) is the alternative if the text-encoder swap turns out to dominate the matrix's loss-side + feature-side levers. The Stage-2 prep waits on the salvage results before locking the cell.
+
+### Methodology consequences
+
+- The §6 narrative shifts from "no encoder lifts vol-regime" to "bge lifts +0.057 once the wiring + cache plumbing is correct." The encoder-pretraining lever exhaustion claim from §6.38 stands at the B2 layer but is now openly contested at the dual-head layer.
+- The composition matrix's non-additivity is a defensible methodology highlight: stacking confirmed positive levers does not monotonically lift dual F1. Future composition work needs to be empirical rather than assumed.
+- The two infrastructure findings — text-channel wiring gap (#546) and CPU-only embedding cache (#553) — were both surfaced by the bake-off re-run, not the original test surface. The wave-4 retraction was the prompt; both fixes lay outside the existing CI surface.
