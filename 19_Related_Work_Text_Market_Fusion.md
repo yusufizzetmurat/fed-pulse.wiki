@@ -37,7 +37,7 @@ Examined two representative recent papers and verified their methodology:
 2. **Baseline strength.** Several papers benchmark against weak price-only nets (MANAGER), not HAR/GARCH. HAR is brutally strong for vol; "beats vanilla LSTM" ≠ "beats HAR." We used HAR/AR.
 3. **Marginal isolation.** "Model with text is good" ≠ "text adds value." Our test holds market features fixed and ablates only text (multi-encoder, FOMC-day rows).
 4. **Significance.** Even the rigorous M2VN omits CIs; sub-5% margins are unconfirmed. We report bootstrap CIs and the text Δ clears 0 *negative* / straddles 0.
-5. **Publication bias.** Positive fusion results publish; careful nulls (ours; the event-track "LLM ≈ NLP, substitutable not additive") largely do not.
+5. **Publication bias.** Positive fusion results publish; careful nulls (ours; the event-based vol-regime analysis's "LLM ≈ NLP, substitutable not additive" finding) largely do not.
 
 **It is not fabrication.** It is weaker baselines, more favorable domains, missing uncertainty quantification, and selection toward positive results — none of which is deceit.
 
