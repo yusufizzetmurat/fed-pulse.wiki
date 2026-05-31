@@ -3572,3 +3572,43 @@ Two new parser tests pin the regression both directions: default invocation keep
 ### Why this matters for the §6 narrative
 
 The "encoder-pretraining lever is exhausted" conclusion from §6.38 was supported by two data points: the cross_bank_revisited Wave-3 cell and the B2 encoder-swap cheap test (Bundle A.2 arms A and B against the B2 baseline). The cross_bank cell is now retracted. The B2 cheap test stands — it ran the encoder swap inside the B2 fine-tune harness, which doesn't use the `_run_one_cell` text-channel path, so the bug doesn't apply. Both arms still landed inside the B2 baseline CI (arm A −0.006, arm B −0.002), so the conclusion that the encoder-pretraining lever is exhausted survives at the B2 layer; the dual-head version is now genuinely untested.
+
+## 6.40 Wave-4 results — focal-γ sweep + B2 cheap test confirmation (2026-05-30 / 2026-05-31)
+
+Wave-4 was the follow-up sweep after wave-3 surfaced focal_loss as the only positive lift. Two threads ran serially on the same pod: a focal-γ resolution sweep across γ ∈ {0.5, 1.0, 2.0, 5.0} and the encoder bake-off + B2 cheap tests already covered by §6.39 (retracted) and the §6.38 B2 row. The valid finding from this batch is the focal-γ curve.
+
+### Focal-γ inverted-U (n=25 per cell, dual-head sweep)
+
+| γ | cls macro-F1 (mean) | dual macro-F1 (mean) |
+|---:|---:|---:|
+| baseline (ce) | 0.3934 | 0.3773 |
+| 0.5 | 0.3930 | 0.3808 |
+| **1.0** | 0.4011 | **0.3967** (+0.019 dual peak) |
+| **2.0** | **0.4041** (+0.011 cls peak) | 0.3880 |
+| 5.0 | 0.3948 | 0.3778 |
+
+The focal modulating factor `(1 − p_true) ** γ` traces an inverted-U on both heads, but **the optimal γ differs by head**:
+
+- Classification head peaks at γ=2.0 (cls 0.4041, +0.011 vs baseline). Matches the Lin et al. 2017 default and is the value PR #532 hardcoded.
+- Dual head peaks at γ=1.0 (dual 0.3967, +0.019 vs baseline) — the larger lift, and lower γ than the classification optimum.
+
+The per-head split is a real methodology nuance. The classification head benefits from the more aggressive down-weighting of confident-correct rows (γ=2.0); the dual head, which has to balance vol-regime CE against the regression branch's log-RV MSE, prefers a gentler modulation (γ=1.0). Higher γ presumably tips the joint loss too far toward the regime cross-entropy and starves the regression branch of gradient. At γ=5.0 both heads decay back toward baseline as the modulation kills almost all gradient on the easy majority of rows.
+
+**Implication for §6 reporting.** When the headline metric is classification F1, focal γ=2.0 is the right setting (matches PR #532's default). When the headline is dual F1, γ=1.0 is the right setting. The runner exposes `--focal-gamma` (PR #541) so both can be operated. Future composition arms (mp_off × doc_length × focal) should use the per-head optimal γ for the head they report against.
+
+### B2 cheap test confirmation (B2 baseline 0.4579 ± 0.172, CI [0.4104, 0.5035])
+
+| Arm | macro-F1 (mean ± std) | Δ vs baseline | CI |
+|---|---:|---:|---|
+| baseline (`finbert_fed_adjacent`) | 0.4579 ± 0.172 | — | [0.4104, 0.5035] |
+| arm A (`xbank_aux_stance_masked`) | 0.4515 ± 0.153 | −0.006 | [0.4185, 0.4904] |
+| arm B (`xbank_aux_weighted`) | 0.4561 ± 0.106 | −0.002 | [0.3988, 0.5092] |
+
+Both arms land inside the baseline CI and neither approaches the ~0.50 decision threshold that would justify building the joint-loss aux machinery from #479. The encoder-pretraining lever is exhausted at the B2 layer; the conclusion is independent of the §6.39 wiring bug because B2's `finetune_pilot_b2` doesn't route through `_run_one_cell`'s text channel.
+
+### What this leaves open
+
+- **Dual-head encoder-pretraining lever** — the cross_bank_revisited cell is retracted (§6.39). The dual-head version of the encoder-supervision hypothesis is now genuinely untested pending the post-#546 re-run.
+- **Encoder bake-off** — invalidated (§6.39). Post-#546 re-run scheduled with bge + finbert_fed_adjacent (nomic skipped pending #548 `trust_remote_code` opt-in, voyage skipped per the earlier decision).
+- **doc_length × mp_off composition** — queued under #545. Tests whether the two real lifts found this round (doc_length +0.052 ablation cell, mp_off +0.072 dual) are additive.
+
