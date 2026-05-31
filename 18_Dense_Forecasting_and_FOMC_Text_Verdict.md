@@ -86,4 +86,4 @@ Strip the vol features → baseline collapses to 0.273 → finbert text lifts cl
 
 > **FOMC text adds marginal value only when the market baseline lacks volatility features; against a standard vol baseline (VIX / realized-vol persistence) its contribution vanishes.** FOMC communication is highly readable (text→stance is near-solved) and valuable for interpretation and retrieval, but carries no incremental forecasting power over a market baseline that includes standard vol features — consistent with markets pricing the public statement efficiently. Reframed as a dense daily problem, volatility and volume are strongly forecastable from market microstructure.
 
-Implementation, plans, and full result trail: `docs/superpowers/specs/2026-05-31-dense-forecasting-design.md` and the `dense-forecasting` branch.
+Implementation lives on the `dense-forecasting` branch.
