@@ -3662,20 +3662,39 @@ The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` co
 | voyage_finance_2 | 0.3641 | 0.3702 | −0.013 | −0.023 | valid (laptop-side rebuild + run after PR #558 added `api_only` opt-in). **Hurts both surfaces** — the finance-specialised commercial encoder underperforms the project's own finbert and the open-source bge. Mechanism candidates: voyage's "finance" corpus may skew toward retail/equity (not central-bank text), or its sentence-embedding objective produces pooled vectors that don't fit the loader's mean-pool consumption shape as well as the BERT [CLS] vectors do. Real negative finding for the §6 narrative. |
 | nomic_embed_text_v1.5 | 0.3998 | 0.4097 | +0.022 | +0.016 | valid (post-#557 trust_remote_code, post-#553 GPU cache rebuild). Modest positive on both surfaces — smaller than finbert on cls and smaller than bge on dual, but the only open-source generalist that lifts both. |
 
-### Vol-baseline attribution caveat (2026-05-31)
+### Vol-baseline attribution caveat (2026-05-31, revised post-VIX control)
 
-> **Working claim:** FOMC text adds marginal value only when the market baseline lacks volatility features; against a standard vol baseline (VIX / realized-vol persistence) its contribution vanishes.
+> **Working claim (revised after the event-framework VIX-on control):** FOMC text is largely a vol proxy. Against a strong vol baseline that encodes VIX persistence, the classification-surface lift collapses to zero or slightly negative, and the dual-surface lift attenuates by roughly half but leaves a small residual (~+0.02). The earlier framing "contribution vanishes" was too strong — the cls collapse holds, the dual collapse is partial.
 
 The +0.057 dual lift below is **text-as-vol-proxy**, not text-as-incremental-information-over-vol. The canonical baseline used for the bake-off has `FEATURE_SIZE=6` (one rolling-5d vol scalar + its delta), `use_vix_features=False` by default, and no HAR-style realized-vol lags as inputs (HAR horizons exist only as forward TARGETS, never as features). Cross-checked in `backend/app/models/config.py:25-26`, `config.py:361`, `app/training/loaders.py:1558`, and `app/data/event_dataset_builder.py`.
 
 A dense-daily reference setup running the same encoder-lift toggle on independent splits observed:
+
 - Strip all vol features → market-only F1 collapses to 0.273 → finbert text lift = +0.094 [+0.03, +0.16] (reproduces the event-framework +0.057)
 - Add VIX + HAR realized-vol lags → market-only F1 climbs to 0.47–0.51 → finbert text Δ = **−0.07** (clears 0 negative)
 - Toggling the vol-feature group flips the text Δ from +0.09 to −0.07
 
-So the +0.057 measures *how much vol persistence the bge embeddings can recover when the baseline does not encode it directly*, not a novel signal channel over a competent vol baseline. The numbers in the table below remain correct under the canonical baseline as defined — the caveat is about lift attribution, not the per-cell numbers.
+The event-framework confirmatory control (VIX-on encoder bake-off on `training_package_vix` revision `347d3e30`, 5 seeds × fold 3, n=25; artefacts at `backend/artifacts/experiments/job3_vixon_20260531T144934Z/`) reproduces the mechanism but with a softer collapse than the dense-daily setup:
 
-**Confirmatory control queued:** flip `use_vix_features=True` and re-run the encoder bake-off on the same fold / seeds. Optional HAR-lag column add to `event_dataset_builder.py` only if VIX-only leaves a residual text lift. Low priority — the dense-daily evidence already establishes the mechanism; the event-framework re-run is confirmation, not a blocker. Sequenced after the Stage-2 F2 sweep and the open #499 / #217 work.
+| arm | dual F1 | cls F1 | text Δ vs VIX-on baseline (dual) | text Δ vs VIX-on baseline (cls) |
+|--|--:|--:|--:|--:|
+| no-VIX baseline (reference) | 0.3773 | 0.3934 | — | — |
+| VIX-on baseline (no text) | **0.4235** | **0.4522** | (baseline) | (baseline) |
+| VIX-on + bge | 0.4470 | 0.4457 | +0.024 | **−0.007** |
+| VIX-on + finbert | 0.4472 | 0.4505 | +0.024 | −0.002 |
+| VIX-on + xbank | 0.4305 | 0.4324 | +0.007 | −0.020 |
+
+VIX alone lifts +0.046 dual / +0.059 cls over the no-VIX reference, confirming vol persistence is informative on its own. Adding text on top of VIX:
+
+- **On the classification surface** the text lift collapses to zero or slightly negative — bge −0.007, finbert −0.002, xbank −0.020. The +0.023 finbert / +0.002 bge cls lifts in the weak-baseline table below were vol-proxy artefacts; once VIX is in the baseline they vanish.
+- **On the dual surface** a small residual survives — bge and finbert both lift +0.024 (roughly half of bge's +0.057 weak-baseline lift; finbert's halves from +0.043 → +0.024). xbank stays null. The residual is below the +0.03 ensemble lift threshold from #217 and has no bootstrap CI (5-seed std only at n=5), so honest framing is "small residual, not yet pinned with a real CI."
+
+Two carry-over notes from the control run:
+
+- **nomic + voyage were not re-run** under the VIX-on baseline. nomic's `trust_remote_code` path and voyage's `from_pretrained` on an API encoder both need small loader fixes before either is re-evaluable. The xbank / bge / finbert pattern strongly suggests both would show the same collapse on cls and a similar (or smaller) dual residual.
+- **The numbers in the weak-baseline table below remain correct as published** under the canonical baseline as defined. The caveat is about lift *attribution*, not the per-cell numbers.
+
+The dense-daily evidence and the event-framework control agree on the cls verdict (text → null under VIX-on) and disagree on the dual surface (dense-daily flips to −0.07; event-framework attenuates to +0.024 but does not invert). The two frameworks are not directly comparable on the same n / sampling, so the cls verdict is firm and the dual verdict is "small residual that may or may not survive a moving-block bootstrap at adequate n."
 
 ### bge headline + finbert two-surface lift (under weak-vol baseline)
 
@@ -3745,7 +3764,7 @@ Pod-run on H100. F = 40-sample random search across 5 HP dimensions (`hidden_siz
 
 ### Attribution — inherits the §6.41 vol-baseline caveat
 
-The +0.094 dual gain from F2-best to the no-text baseline is a stack of (HP refinement + bge encoder) on top of the same canonical weak-vol baseline §6.41 reframed. Per the vol-baseline caveat there: this lift quantifies text-as-vol-proxy recovery against a baseline that does not encode VIX / HAR realized-vol persistence — it is **not** evidence of incremental information over a standard vol baseline. The dense-daily reference setup observed text Δ = −0.07 once VIX + HAR lags enter the baseline; the event-framework confirmatory control (re-run with `use_vix_features=True` against the bumped `training_package_vix` revision `347d3e30`, PR #565) is sequenced after the horizon sensitivity (#499) and architecture ensemble (#217) sweeps. The Stage-2 headline stands as the upper bound on what text + HP can extract against the weak-vol baseline; it is the falsifiable starting point for the VIX-on confirmatory control, not the final word.
+The +0.094 dual gain from F2-best to the no-text baseline is a stack of (HP refinement + bge encoder) on top of the same canonical weak-vol baseline §6.41 reframed. Per the vol-baseline caveat there: this lift quantifies text-as-vol-proxy recovery against a baseline that does not encode VIX / HAR realized-vol persistence — it is **not** evidence of incremental information over a standard vol baseline. The event-framework VIX-on control (re-run with `use_vix_features=True` against `training_package_vix` revision `347d3e30`, n=25 per arm) has since landed and is reported in §6.41: text's cls lift collapses to zero or slightly negative under the VIX-on baseline; the dual lift attenuates by roughly half but leaves a small residual (~+0.024 for bge and finbert). The Stage-2 headline below is therefore the upper bound on what text + HP can extract against the weak-vol baseline; the VIX-on baseline plus the F-winner HP regime would land closer to dual 0.45 with text contributing only a small residual on top.
 
 
 ## 6.43 Horizon sensitivity sweep — #499 (2026-05-31)
@@ -3770,7 +3789,7 @@ No coherent monotonic curve. The differences are within ~1–2 percentage points
 
 This complements the §6.41 / §6.42 vol-baseline caveat: not only is text proxy-recoverable only against weak-vol baselines, the recovery is also roughly horizon-flat over the 5d–20d window. The model has no particular sweet spot in horizon space.
 
-The architecture ensemble sweep (#217) is in progress; the VIX-on confirmatory bake-off remains queued pending the `canonical_vix/events.parquet` path mapping fix.
+The architecture ensemble sweep (#217) and the VIX-on confirmatory bake-off both completed shortly after this section landed; see §6.44 for the architecture sweep + transformer headline (pooled cls 0.5147) and the revised §6.41 caveat for the VIX-on numbers (text cls lift → null, text dual lift → small residual +0.024).
 
 
 ## 6.44 D2 architecture ensemble + transformer headline — #217 (2026-05-31)
@@ -3807,4 +3826,4 @@ The result is on the classification surface only; the arch sweep does not run th
 
 ### Vol-baseline caveat (carries from §6.41)
 
-Per the §6.41 caveat, the canonical baseline used here lacks VIX + HAR realized-vol persistence features. The 0.5147 transformer cls is on the weak-vol baseline; the JOB 3 control (VIX-on bake-off, queued) tests whether the lift survives a competent vol baseline.
+Per the §6.41 caveat, the canonical baseline used here lacks VIX + HAR realized-vol persistence features. The 0.5147 transformer cls is on the weak-vol baseline; the VIX-on confirmatory bake-off (now landed, see §6.41) showed text's cls lift collapses to zero or slightly negative against the strong baseline. The transformer's 0.5147 has **not** been re-run with VIX on + text stripped, so we cannot isolate text's contribution within the transformer — the lift over Tier 4 (0.434) or the encoder bake-off (0.4160 finbert cls) may be partly architecture expressivity and partly text-as-vol-proxy. Pending a transformer + VIX-on + text-off cell, the honest reading is "transformer is the new single-arch high; how much of the +0.063 cls lift over the VIX-on baseline is text vs architecture is unresolved."
