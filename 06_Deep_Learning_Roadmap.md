@@ -3660,11 +3660,26 @@ The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` co
 | **finbert_fed_adjacent** | **0.4201** | **0.4160** | +0.043 | **+0.023** | valid (post-#546 cache rebuild on pod GPU) — lifts BOTH surfaces |
 | finbert_fed_adjacent_xbank (`cross_bank_revisited`) | 0.3872 | 0.3716 | +0.010 | −0.022 | valid (post-#546 cache rebuild) — supersedes the §6.39 retracted cell; cross-bank encoder confirms the #231 null with a real number |
 | voyage_finance_2 | 0.3641 | 0.3702 | −0.013 | −0.023 | valid (laptop-side rebuild + run after PR #558 added `api_only` opt-in). **Hurts both surfaces** — the finance-specialised commercial encoder underperforms the project's own finbert and the open-source bge. Mechanism candidates: voyage's "finance" corpus may skew toward retail/equity (not central-bank text), or its sentence-embedding objective produces pooled vectors that don't fit the loader's mean-pool consumption shape as well as the BERT [CLS] vectors do. Real negative finding for the §6 narrative. |
-| nomic_embed_text_v1.5 | _blocked_ | _blocked_ | _blocked_ | _blocked_ | both the cache builder's and the runner's `AutoModel.from_pretrained` need `trust_remote_code`. PR #549 covered the runner's `AutoConfig` path only. Follow-up issue. |
+| nomic_embed_text_v1.5 | 0.3998 | 0.4097 | +0.022 | +0.016 | valid (post-#557 trust_remote_code, post-#553 GPU cache rebuild). Modest positive on both surfaces — smaller than finbert on cls and smaller than bge on dual, but the only open-source generalist that lifts both. |
 
-### bge headline + finbert two-surface lift
+### Vol-baseline attribution caveat (2026-05-31)
 
-**bge (+0.057 dual) is the strongest single positive lift across both wave-3 and wave-4.** It exceeds doc_length's ablation cell (+0.052), the focal-γ peak (+0.019 dual at γ=1.0), and the doc_length × mp_off composition (+0.039 dual). On the cls surface bge is roughly flat (+0.002).
+> **Working claim:** FOMC text adds marginal value only when the market baseline lacks volatility features; against a standard vol baseline (VIX / realized-vol persistence) its contribution vanishes.
+
+The +0.057 dual lift below is **text-as-vol-proxy**, not text-as-incremental-information-over-vol. The canonical baseline used for the bake-off has `FEATURE_SIZE=6` (one rolling-5d vol scalar + its delta), `use_vix_features=False` by default, and no HAR-style realized-vol lags as inputs (HAR horizons exist only as forward TARGETS, never as features). Cross-checked in `backend/app/models/config.py:25-26`, `config.py:361`, `app/training/loaders.py:1558`, and `app/data/event_dataset_builder.py`.
+
+A parallel dense-daily setup ran the same encoder-lift toggle on its own splits and observed:
+- Strip all vol features → market-only F1 collapses to 0.273 → finbert text lift = +0.094 [+0.03, +0.16] (reproduces the event-framework +0.057)
+- Add VIX + HAR realized-vol lags → market-only F1 climbs to 0.47–0.51 → finbert text Δ = **−0.07** (clears 0 negative)
+- Toggling the vol-feature group flips the text Δ from +0.09 to −0.07
+
+So the +0.057 measures *how much vol persistence the bge embeddings can recover when the baseline does not encode it directly*, not a novel signal channel over a competent vol baseline. The numbers in the table below remain correct under the canonical baseline as defined — the caveat is about lift attribution, not the per-cell numbers.
+
+**Confirmatory control queued:** flip `use_vix_features=True` and re-run the encoder bake-off on the same fold / seeds. Optional HAR-lag column add to `event_dataset_builder.py` only if VIX-only leaves a residual text lift. Low priority — the dense-daily toggle already establishes the mechanism; the event-framework re-run is confirmation, not a blocker. Runs after F2 / #499 / #217 on the pod.
+
+### bge headline + finbert two-surface lift (under weak-vol baseline)
+
+**bge (+0.057 dual) is the strongest single positive lift across both wave-3 and wave-4** *under the canonical weak-vol baseline*. It exceeds doc_length's ablation cell (+0.052), the focal-γ peak (+0.019 dual at γ=1.0), and the doc_length × mp_off composition (+0.039 dual). On the cls surface bge is roughly flat (+0.002). The caveat above qualifies the attribution: the lift quantifies vol-proxy recovery, not novel information over a standard vol baseline.
 
 **finbert_fed_adjacent lifts BOTH surfaces** (+0.043 dual, +0.023 cls). Smaller per-axis lift than bge on dual, but it is the only encoder that surfaces a real classification-head lift simultaneously. Mechanism candidates: finbert's FOMC-DAPT substrate carries the same era-style signal §6.38's confounder ablation defused, and the encoder's 768-dim pool meets the classification head's preferred shape closely enough to drive the cls lift bge's larger pool does not.
 
