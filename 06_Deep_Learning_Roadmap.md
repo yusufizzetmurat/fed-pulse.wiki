@@ -3642,27 +3642,38 @@ After the wave-4 retraction (§6.39) and the laptop-side text-channel wiring fix
 
 The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` constructed `ModelConfig` with `text_embedding_dim=0` so the loader-emitted pooled vector was never consumed). #546 fixed the wiring. A second compounding issue surfaced on the re-run: the embedding cache repo on HF (`yusufizzetmurat/fed-pulse-embedding-caches`) only carried `bge` — every other encoder hit a cache-miss fallback and returned empty embeddings, looking identical to the no-text baseline at four decimal places. On-pod salvage rebuilt the missing caches and re-ran the affected arms.
 
-| Encoder | dual macro-F1 | cls macro-F1 | Δ vs baseline (dual) | Status |
-|---|---:|---:|---:|---|
-| baseline (no text channel) | 0.3773 | 0.3934 | — | reference |
-| **bge_large_en_v15** | **0.4347** | _pending_ | **+0.057** | valid (cache present in original wave-4) |
-| finbert_fed_adjacent | _pending_ | _pending_ | _pending_ | salvage in flight |
-| finbert_fed_adjacent_xbank (`cross_bank_revisited`) | _pending_ | _pending_ | _pending_ | salvage in flight; supersedes the §6.39 retracted cell |
-| voyage_finance_2 | _pending_ | _pending_ | _pending_ | salvage in flight (Voyage API path) |
-| nomic_embed_text_v1.5 | _deferred_ | _deferred_ | _deferred_ | cache builder needs `trust_remote_code` flag (#553-adjacent follow-up) |
+| Encoder | dual macro-F1 | cls macro-F1 | Δ vs baseline (dual) | Δ vs baseline (cls) | Status |
+|---|---:|---:|---:|---:|---|
+| baseline (no text channel) | 0.3773 | 0.3934 | — | — | reference |
+| **bge_large_en_v15** | **0.4347** | 0.3949 | **+0.057** | +0.002 | valid (cache present from original wave-4) |
+| **finbert_fed_adjacent** | **0.4201** | **0.4160** | +0.043 | **+0.023** | valid (post-#546 cache rebuild on pod GPU) — lifts BOTH surfaces |
+| finbert_fed_adjacent_xbank (`cross_bank_revisited`) | 0.3872 | 0.3716 | +0.010 | −0.022 | valid (post-#546 cache rebuild) — supersedes the §6.39 retracted cell; cross-bank encoder confirms the #231 null with a real number |
+| voyage_finance_2 | _blocked_ | _blocked_ | _blocked_ | _blocked_ | cache built locally on pod via Voyage API, but the runner's text-encoder load path calls `AutoModel.from_pretrained` which 404s for voyage (Voyage is API-only, no HF checkpoint). Run path needs to consume cached embeddings without instantiating an encoder — follow-up issue. |
+| nomic_embed_text_v1.5 | _blocked_ | _blocked_ | _blocked_ | _blocked_ | both the cache builder's and the runner's `AutoModel.from_pretrained` need `trust_remote_code`. PR #549 covered the runner's `AutoConfig` path only. Follow-up issue. |
 
-### bge headline
+### bge headline + finbert two-surface lift
 
-**bge (+0.057 dual) is the strongest single positive lift across both wave-3 and wave-4.** It exceeds doc_length's ablation cell (+0.052), the focal-γ peak (+0.019 dual at γ=1.0), and the doc_length × mp_off composition (+0.039 dual). The methodology read: a generic sentence-embedding encoder (BGE-large-en-v1.5, trained on general English retrieval pairs) outperforms the project's in-house finbert_fed_adjacent on the regime-vol surface. Plausible mechanism: BGE-large's 1024-dim pooled vector carries denser semantic signal than the 768-dim finbert pool, and the encoder was trained on a much larger and more diverse corpus than the FOMC-only DAPT substrate.
+**bge (+0.057 dual) is the strongest single positive lift across both wave-3 and wave-4.** It exceeds doc_length's ablation cell (+0.052), the focal-γ peak (+0.019 dual at γ=1.0), and the doc_length × mp_off composition (+0.039 dual). On the cls surface bge is roughly flat (+0.002).
 
-The salvaged finbert / xbank / voyage cells settle whether bge's lift is encoder-architecture-specific (1024-dim wins) or DAPT-specific (general-corpus wins over FOMC-DAPT). When those numbers land, the per-encoder section gets a one-paragraph mechanism note + the comparison.
+**finbert_fed_adjacent lifts BOTH surfaces** (+0.043 dual, +0.023 cls). Smaller per-axis lift than bge on dual, but it is the only encoder that surfaces a real classification-head lift simultaneously. Mechanism candidates: finbert's FOMC-DAPT substrate carries the same era-style signal §6.38's confounder ablation defused, and the encoder's 768-dim pool meets the classification head's preferred shape closely enough to drive the cls lift bge's larger pool does not.
+
+**cross_bank xbank confirms the #231 null with a real number** (+0.010 dual, −0.022 cls). The retracted §6.39 cell was a wiring no-op; the salvaged cell is a clean test of the cross-bank encoder hypothesis under the post-#546 path. The result holds — multi-bank supervision during pretraining does not transfer to FOMC vol-regime classification. The original #231 claim was correct; only the wave-3 re-run's evidence was bad.
+
+The three-row encoder picture:
+
+- bge: best dual, generic encoder beats project-specific DAPT
+- finbert_fed_adjacent: best balanced, DAPT helps both heads modestly
+- cross_bank xbank: null/negative, multi-bank DAPT doesn't transfer
+
+Plausible read: the dual lift is driven by **richer pooled-vector dimensionality** (bge 1024-dim > finbert 768-dim), while the cls lift is driven by **on-domain DAPT** (finbert FOMC-trained > bge general-purpose). The two encoders are reaching different parts of the regime-vol surface, and bge does not dominate finbert on cls.
 
 ### Stage-2 candidate
 
-Best cell from the composition matrix (`mp-off + dl-on + focal`, 0.4359 dual / 0.4241 cls) is the natural Stage-2 refinement candidate — random-search the remaining HP surface (`hidden_size`, `regression_alpha`, `dropout`, `learning_rate`, sequence length) on top of that fixed configuration. The salvaged bge cell (currently 0.4347 dual, ~baseline cls pending) is the alternative if the text-encoder swap turns out to dominate the matrix's loss-side + feature-side levers. The Stage-2 prep waits on the salvage results before locking the cell.
+Best cell from the composition matrix (`mp-off + dl-on + focal`, 0.4359 dual / 0.4241 cls) is the Stage-2 refinement candidate — random-search the remaining HP surface (`hidden_size`, `regression_alpha`, `dropout`, `learning_rate`, sequence length) on top of that fixed configuration. bge as the text encoder layered on top is the obvious "stretch" version of Stage-2 (matrix cell with `--text-encoder bge_large_en_v15 --use-text-embeddings`); not run yet — depends on whether the composition × encoder interaction is additive (which the doc_length × mp_off matrix already showed it often is not).
 
 ### Methodology consequences
 
-- The §6 narrative shifts from "no encoder lifts vol-regime" to "bge lifts +0.057 once the wiring + cache plumbing is correct." The encoder-pretraining lever exhaustion claim from §6.38 stands at the B2 layer but is now openly contested at the dual-head layer.
+- The §6 narrative shifts from "no encoder lifts vol-regime" to "bge lifts dual +0.057, finbert lifts both surfaces +0.043 / +0.023, once the wiring + cache plumbing is correct." The encoder-pretraining lever exhaustion claim from §6.38 stands at the B2 layer but is now openly contested at the dual-head layer.
 - The composition matrix's non-additivity is a defensible methodology highlight: stacking confirmed positive levers does not monotonically lift dual F1. Future composition work needs to be empirical rather than assumed.
-- The two infrastructure findings — text-channel wiring gap (#546) and CPU-only embedding cache (#553) — were both surfaced by the bake-off re-run, not the original test surface. The wave-4 retraction was the prompt; both fixes lay outside the existing CI surface.
+- Three infrastructure findings — text-channel wiring gap (#546), CPU-only embedding cache (#553, addressed by PR #555), and missing HF caches for 4 of 5 registry encoders (#554, pod-local rebuild covers tonight; HF push is a follow-up) — were all surfaced by the bake-off re-run, not the original test surface. The wave-4 retraction was the prompt; every fix lay outside the existing CI surface.
+- The §6.39 retraction is **partially un-retracted**: cross_bank's null finding now has a real number behind it, replacing the wiring-bug no-op. bge stands as a genuinely new positive result. finbert's two-surface lift is the most balanced encoder finding and is the natural pairing with the composition matrix's mp-off + dl + focal cell.
