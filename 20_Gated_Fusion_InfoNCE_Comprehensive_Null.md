@@ -68,6 +68,14 @@ Two further controls close the most pointed objections.
 | second moment | SPX–Treasury corr (h22) | [−0.054, −0.025] | text hurts |
 | second moment | SPX–dollar corr (h22) | [−0.023, +0.008] | null |
 
+## Result 5 — architecture invariance: the event-track's late-fusion LSTM on dense data
+
+The gated-fusion model above is a point-feature MLP; the parallel event-track used a late-fusion sequence model. To rule out "the architecture was wrong," the event-track's structure was replicated on the dense data: a late-fusion **sequence-LSTM** over a 22-day window of market features, with a text projection fused at the origin and a **dual head** (RV regression + 3-class regime) — the same dual-head design whose only surviving residual on the event track was a small +0.024 macro-F1 on the classification surface.
+
+On dense data, text is null-to-negative on *both* surfaces of this architecture: regression text-vs-market block CI [−0.079, −0.046] / [−0.070, −0.008] / [−0.240, −0.075] at h = 1/5/22, and the **dual classification surface** (h22 regime macro-F1: market-only 0.558, fused 0.430) gives text-vs-market [−0.164, −0.092]. **The event-track's +0.024 dual residual does not replicate** — here text *hurts* the dual head. (Caveat: this LSTM is a single untuned configuration whose market-only path underperforms HAR and the MLP+VIX baseline, so it is not evidence that LSTMs underperform HAR; the valid claim is the within-architecture text-isolation, which is clean.)
+
+Combined with the gated-MLP results, the null is **architecture-invariant** (point-feature gated fusion and sequence late-fusion) and **data-invariant** (dense daily and event-sampled). Text does not help under any architecture, encoder, target, or data regime tested.
+
 ## Why text nulls — five mechanisms
 
 Consistent across every target:
