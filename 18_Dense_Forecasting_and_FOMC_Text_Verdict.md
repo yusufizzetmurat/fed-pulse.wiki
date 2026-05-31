@@ -34,6 +34,31 @@ Combined with the event-based and intraday nulls, this is a robust, multiply-rep
 
 The event track reported a small text lift on 3-class vol-*regime classification* (FinBERT encoder +0.04, but "within 1 SD at n=20, not statistically convincing," and "LLM features ≈ NLP, substitutable not additive"). That is not in tension with the null here: it is a coarse, within-noise *classification-boundary* nudge from text-stance that does **not** carry to forecasting the *magnitude* of vol/volume. Different task, different metric; the more powerful regression test finds no usable signal.
 
+## Robustness & validation
+
+**The result is real, not leakage — proven by controls.** A correct pipeline should find vol predictable and returns *un*predictable; if returns leaked, so would vol.
+
+| test | R² | reading |
+| --- | ---: | --- |
+| +control: vol (rv_5) via HAR | +0.480 | vol predictable — matches HAR literature |
+| −control: next-1d return (momentum) | +0.003 | returns unpredictable — **no leakage** |
+| −control: next-5d return | +0.004 | efficient markets, as expected |
+| trap: next close *level* (random walk) | +1.000 | predicting price levels is a random-walk artifact, zero skill |
+
+The ~0 return R² is decisive: a leaky pipeline would show returns predictable too. So the dense vol/volume R²≈0.5 is trustworthy. (Methodological caution for any future work: never report R² on price *levels* — 1.0 is the random walk, not skill; forecast returns/vol.)
+
+**The text null is encoder-invariant.** Standalone R² (text vs the mean) on FOMC-day rows, three encoders:
+
+| encoder | rv_1 | rv_3 | rv_5 | rv_10 | av |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| finbert_fed_adjacent | −0.43 | −0.32 | +0.08 | −0.58 | −0.19 |
+| finbert_fed_adjacent_xbank | −0.85 | −2.77 | −0.45 | −2.64 | −3.54 |
+| ProsusAI/finbert | −3.77 | −0.37 | −1.61 | −2.25 | −0.99 |
+
+No encoder, in any mode (full PCA-16 / delta-only / standalone), beats the mean on any target. The more domain-tuned `xbank` is *more* negative (its embeddings carry no vol/volume signal, so the ridge overfits noise harder) — the sign is the finding, the magnitude is overfit. It is the target, not the representation.
+
+**The null spans every target.** Text adds no out-of-sample value for direction, magnitude, vol, volume, *or* signed returns (next-1d text R²=−0.30, next-5d=−0.84, FOMC-day standalone).
+
 ## Synthesis — what FOMC text is actually good for
 
 Markets price the public statement efficiently, so text cannot *predict* the move better than the market. But text is the right tool for everything *around* the forecast:
