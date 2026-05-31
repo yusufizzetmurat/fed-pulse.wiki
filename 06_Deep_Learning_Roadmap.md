@@ -3771,3 +3771,40 @@ No coherent monotonic curve. The differences are within ~1–2 percentage points
 This complements the §6.41 / §6.42 vol-baseline caveat: not only is text proxy-recoverable only against weak-vol baselines, the recovery is also roughly horizon-flat over the 5d–20d window. The model has no particular sweet spot in horizon space.
 
 The architecture ensemble sweep (#217) is in progress; the VIX-on confirmatory bake-off remains queued pending the `canonical_vix/events.parquet` path mapping fix.
+
+
+## 6.44 D2 architecture ensemble + transformer headline — #217 (2026-05-31)
+
+Pod-run on H100. Five architectures (`gru`, `lstm`, `lstm_attn`, `tcn`, `transformer`) × 5 random-search HP samples × 5 seeds {11,29,47,71,97} × 4 walk-forward folds = 100 trials per arch, 500 trials total. Direct script path (docker bypassed). Aggregation via `ensemble_aggregator.py` over the 2205 test rows pooled from the best-HP cell per (seed, fold). Artefacts: `backend/artifacts/experiments/job2_arch_20260531T160054Z/`.
+
+### Per-arch pooled classification macro-F1 (n=2205)
+
+| arch | pooled F1 | 95% CI |
+|--|--:|--|
+| **transformer** | **0.5147** | [0.4950, 0.5376] |
+| ensemble (mean_logit) | 0.4922 | [0.4595, 0.5235] |
+| ensemble (mean_softmax) | 0.4832 | [0.4490, 0.5158] |
+| ensemble (plurality) | 0.4724 | [0.4405, 0.5032] |
+| lstm | 0.4604 | [0.4412, 0.4806] |
+| lstm_attn | 0.4518 | [0.4320, 0.4729] |
+| gru | 0.4494 | [0.4285, 0.4722] |
+| tcn | 0.4376 | [0.4168, 0.4577] |
+
+### #217 decision
+
+Per the issue's threshold rule (ensemble lift > +0.03 over best single arch with overlapping bootstrap CI → ensemble headline): **the ensemble fails the test.** Best single arch (transformer at 0.5147) beats best ensemble (mean_logit at 0.4922) by **+0.022 in the wrong direction** — averaging logits across architectures dilutes the transformer's signal. The ensemble lands as a "modest control" row in §6, not as the published headline.
+
+### Transformer headline
+
+`transformer` at **pooled cls F1 = 0.5147 [0.4950, 0.5376]** is the new single-arch high on the classification surface. It exceeds:
+
+- The §6.41 best-cls encoder (`finbert_fed_adjacent` at 0.4160) by **+0.099**
+- The §6.42 Stage-2 F winner cls (0.4307) by **+0.084**
+- The §6.42 Stage-2 F max cls (0.4468) by **+0.068**
+- The §6 0.45 cls gate by **+0.065**, the first cell to clear it cleanly with CI
+
+The result is on the classification surface only; the arch sweep does not run the dual-head regression branch, so there is no comparable dual F1 number from this sweep. The §6.41 / §6.42 dual headline (bge + F-winner HP at dual 0.4698) stays standing for the dual surface.
+
+### Vol-baseline caveat (carries from §6.41)
+
+Per the §6.41 caveat, the canonical baseline used here lacks VIX + HAR realized-vol persistence features. The 0.5147 transformer cls is on the weak-vol baseline; the JOB 3 control (VIX-on bake-off, queued) tests whether the lift survives a competent vol baseline.
