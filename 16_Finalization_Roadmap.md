@@ -27,7 +27,7 @@ The infrastructure these panels share is in place. The roadmap below only adds n
 - Strict-forward target convention — §6.7 "Target convention correction", `tests/unit/test_forward_realized_vol_strict_forward.py`
 - Conformal prediction wrapper (regression + marginal classification coverage) — §6.12, ADR 0012. Class-conditional coverage is not yet locked and is tracked as a MUST gap under #326.
 - Multi-axis text classifier (stance / factor / certainty / topic) — already mounted on `/analyze`. The `factor` head currently trains on an empty supervision pool and emits effectively-random predictions; disposition tracked under #328.
-- Cross-bank pretraining against `samchain/BIS_speeches_97_23_MLM` — running in a parallel session against the FinBERT-FedAdjacent base. The resulting `finbert_fed_adjacent_xbank_dapt` checkpoint is pinned as the canonical encoder, but Bundle A.2 / A.4 surfaced a null on the headline target — the canonical-encoder choice is justified by the retrieval task (#329) and the trajectory model, not by the headline. Encoder-role split tracked under #330.
+- Cross-bank pretraining against `samchain/BIS_speeches_97_23_MLM` — running in a concurrent workstream against the FinBERT-FedAdjacent base. The resulting `finbert_fed_adjacent_xbank_dapt` checkpoint is pinned as the canonical encoder, but Bundle A.2 / A.4 surfaced a null on the headline target — the canonical-encoder choice is justified by the retrieval task (#329) and the trajectory model, not by the headline. Encoder-role split tracked under #330.
 
 ---
 
@@ -89,7 +89,7 @@ flowchart LR
     classDef now  fill:#fef3c7,stroke:#ca8a04,color:#111
     classDef todo fill:#eff6ff,stroke:#2563eb,color:#111
 
-    A0[Cross-bank pretraining<br/>parallel session]:::now
+    A0[Cross-bank pretraining<br/>concurrent workstream]:::now
 
     B1[#291 Rates data + pre-meeting features]:::todo
     C1[#292 Multi-target heads + conformal]:::done
@@ -388,7 +388,7 @@ This section maps every other open issue (as of 2026-05-25) to its disposition r
 | Issue | Title | Absorbed into | Notes |
 |---|---|---|---|
 | [#273](https://github.com/yusufizzetmurat/fed-pulse/issues/273) | Wire MultiTaskLoss through the training loop | (already complete) | PR #282 wired multi-task loss through the training loop end-to-end. Ready to verify and close. |
-| [#33](https://github.com/yusufizzetmurat/fed-pulse/issues/33) | Optional DAPT on Financial PhraseBank | Cross-bank encoder workstream | DAPT is running in the parallel session alongside the BIS-speeches MLM pretraining; treat as part of the encoder bake-off. |
+| [#33](https://github.com/yusufizzetmurat/fed-pulse/issues/33) | Optional DAPT on Financial PhraseBank | Cross-bank encoder workstream | DAPT is running in the concurrent workstream alongside the BIS-speeches MLM pretraining; treat as part of the encoder bake-off. |
 | [#213](https://github.com/yusufizzetmurat/fed-pulse/issues/213) | B2 — End-to-end fine-tune small LM on vol-regime | [#294](https://github.com/yusufizzetmurat/fed-pulse/issues/294) cross-bank encoder fine-tune | LoRA-style fine-tune of the encoder is the recipe used by the retrieval encoder work; original formulation was deferred per the 2026-05-12 pivot. |
 | [#99](https://github.com/yusufizzetmurat/fed-pulse/issues/99) | Pydantic strict mode on response models | [#302](https://github.com/yusufizzetmurat/fed-pulse/issues/302) deployability hygiene | Strict response schemas are a deployability prerequisite — fold into the container-readiness work. |
 

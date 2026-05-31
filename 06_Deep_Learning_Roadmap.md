@@ -3542,7 +3542,7 @@ Run in the Wave-2 batch alongside the canonical sweep via `scripts/run_confounde
 | **doc_length** (`log(1 + token_count)`) | **0.4293 ± 0.082** | **+0.052** |
 | all_three (year + meeting_type + doc_length concatenated) | 0.4039 ± 0.072 | +0.027 |
 
-**Year-confounder threat is empirically defused.** A laptop-side diagnostic showed strong Cramér's V (0.462) between year and regime label on the canonical events, raising the question of whether the encoder is era-shortcutting. The ablation answers no: the `year_fe` cell adds explicit one-hot year indicators alongside the canonical feature set and lifts F1 by only +0.0023 — well inside the ±0.086 fold-seed std. The encoder is not learning to map FOMC writing style → era → regime distribution. The canonical headline F1 of 0.3773 is honest text signal and does not need a "controlled for year" caveat.
+**Year-confounder threat is empirically defused.** A diagnostic on the canonical events showed strong Cramér's V (0.462) between year and regime label, raising the question of whether the encoder is era-shortcutting. The ablation answers no: the `year_fe` cell adds explicit one-hot year indicators alongside the canonical feature set and lifts F1 by only +0.0023 — well inside the ±0.086 fold-seed std. The encoder is not learning to map FOMC writing style → era → regime distribution. The canonical headline F1 of 0.3773 is honest text signal and does not need a "controlled for year" caveat.
 
 **doc_length carries the largest single lift this round.** `log(1 + token_count)` as a single scalar adds +0.052 macro-F1 — materially larger than the focal-loss kernel lift (+0.011) and the largest single-cell lift across both wave-3 and the confounder ablation. The corpus-level Spearman between token_count and regime ordinal is 0.007 (laptop diagnostic), so the lift is not a globally-monotonic effect; the model is using doc_length to fix per-fold prediction errors that the rest of the feature surface gets wrong. The `all_three` cell at +0.027 shows doc_length is partially absorbed when year + meeting_type co-control, consistent with doc_length being a mild real effect rather than a year proxy.
 
@@ -3626,7 +3626,7 @@ Both arms land inside the baseline CI and neither approaches the ~0.50 decision 
 
 ## 6.41 Composition matrix + post-#546 bake-off salvage (2026-05-31)
 
-After the wave-4 retraction (§6.39) and the laptop-side text-channel wiring fix (PR #546), the bake-off was re-run with the embedding cache populated for every encoder. Alongside, the cross-axis 2³ composition matrix (`mp_surprise × doc_length × focal_loss`) ran to test whether the three confirmed positive levers (mp_off −0.072 → +0.072 dual lift, doc_length +0.052 ablation, focal γ=2.0 +0.011 cls) compose additively. The matrix landed first; the salvaged bake-off followed once the embedding caches finished rebuilding on the GPU.
+After the wave-4 retraction (§6.39) and the text-channel wiring fix (PR #546), the bake-off was re-run with the embedding cache populated for every encoder. Alongside, the cross-axis 2³ composition matrix (`mp_surprise × doc_length × focal_loss`) ran to test whether the three confirmed positive levers (mp_off −0.072 → +0.072 dual lift, doc_length +0.052 ablation, focal γ=2.0 +0.011 cls) compose additively. The matrix landed first; the salvaged bake-off followed once the embedding caches finished rebuilding on the GPU.
 
 ### Composition matrix (2³ cells, 5 seeds × 5 folds × 40 epochs, dual + cls)
 
@@ -3659,23 +3659,42 @@ The wave-4 bake-off was invalidated by the §6.39 wiring gap (`_run_one_cell` co
 | **bge_large_en_v15** | **0.4347** | 0.3949 | **+0.057** | +0.002 | valid (cache present from original wave-4) |
 | **finbert_fed_adjacent** | **0.4201** | **0.4160** | +0.043 | **+0.023** | valid (post-#546 cache rebuild on pod GPU) — lifts BOTH surfaces |
 | finbert_fed_adjacent_xbank (`cross_bank_revisited`) | 0.3872 | 0.3716 | +0.010 | −0.022 | valid (post-#546 cache rebuild) — supersedes the §6.39 retracted cell; cross-bank encoder confirms the #231 null with a real number |
-| voyage_finance_2 | 0.3641 | 0.3702 | −0.013 | −0.023 | valid (laptop-side rebuild + run after PR #558 added `api_only` opt-in). **Hurts both surfaces** — the finance-specialised commercial encoder underperforms the project's own finbert and the open-source bge. Mechanism candidates: voyage's "finance" corpus may skew toward retail/equity (not central-bank text), or its sentence-embedding objective produces pooled vectors that don't fit the loader's mean-pool consumption shape as well as the BERT [CLS] vectors do. Real negative finding for the §6 narrative. |
+| voyage_finance_2 | 0.3641 | 0.3702 | −0.013 | −0.023 | valid (rebuild + run after PR #558 added `api_only` opt-in). **Hurts both surfaces** — the finance-specialised commercial encoder underperforms the project's own finbert and the open-source bge. Mechanism candidates: voyage's "finance" corpus may skew toward retail/equity (not central-bank text), or its sentence-embedding objective produces pooled vectors that don't fit the loader's mean-pool consumption shape as well as the BERT [CLS] vectors do. Real negative finding for the §6 narrative. |
 | nomic_embed_text_v1.5 | 0.3998 | 0.4097 | +0.022 | +0.016 | valid (post-#557 trust_remote_code, post-#553 GPU cache rebuild). Modest positive on both surfaces — smaller than finbert on cls and smaller than bge on dual, but the only open-source generalist that lifts both. |
 
-### Vol-baseline attribution caveat (2026-05-31)
+### Vol-baseline attribution caveat (2026-05-31, revised post-VIX control)
 
-> **Working claim:** FOMC text adds marginal value only when the market baseline lacks volatility features; against a standard vol baseline (VIX / realized-vol persistence) its contribution vanishes.
+> **Working claim (revised after the event-framework VIX-on control):** FOMC text is largely a vol proxy. Against a strong vol baseline that encodes VIX persistence, the classification-surface lift collapses to zero or slightly negative, and the dual-surface lift attenuates by roughly half but leaves a small residual (~+0.02). The earlier framing "contribution vanishes" was too strong — the cls collapse holds, the dual collapse is partial.
 
 The +0.057 dual lift below is **text-as-vol-proxy**, not text-as-incremental-information-over-vol. The canonical baseline used for the bake-off has `FEATURE_SIZE=6` (one rolling-5d vol scalar + its delta), `use_vix_features=False` by default, and no HAR-style realized-vol lags as inputs (HAR horizons exist only as forward TARGETS, never as features). Cross-checked in `backend/app/models/config.py:25-26`, `config.py:361`, `app/training/loaders.py:1558`, and `app/data/event_dataset_builder.py`.
 
-A parallel dense-daily setup ran the same encoder-lift toggle on its own splits and observed:
+A dense-daily reference setup running the same encoder-lift toggle on independent splits observed:
+
 - Strip all vol features → market-only F1 collapses to 0.273 → finbert text lift = +0.094 [+0.03, +0.16] (reproduces the event-framework +0.057)
 - Add VIX + HAR realized-vol lags → market-only F1 climbs to 0.47–0.51 → finbert text Δ = **−0.07** (clears 0 negative)
 - Toggling the vol-feature group flips the text Δ from +0.09 to −0.07
 
-So the +0.057 measures *how much vol persistence the bge embeddings can recover when the baseline does not encode it directly*, not a novel signal channel over a competent vol baseline. The numbers in the table below remain correct under the canonical baseline as defined — the caveat is about lift attribution, not the per-cell numbers.
+The event-framework confirmatory control (VIX-on encoder bake-off on `training_package_vix` revision `347d3e30`, 5 seeds × fold 3, n=25; artefacts at `backend/artifacts/experiments/job3_vixon_20260531T144934Z/`) reproduces the mechanism but with a softer collapse than the dense-daily setup:
 
-**Confirmatory control queued:** flip `use_vix_features=True` and re-run the encoder bake-off on the same fold / seeds. Optional HAR-lag column add to `event_dataset_builder.py` only if VIX-only leaves a residual text lift. Low priority — the dense-daily toggle already establishes the mechanism; the event-framework re-run is confirmation, not a blocker. Runs after F2 / #499 / #217 on the pod.
+| arm | dual F1 | cls F1 | text Δ vs VIX-on baseline (dual) | text Δ vs VIX-on baseline (cls) |
+|--|--:|--:|--:|--:|
+| no-VIX baseline (reference) | 0.3773 | 0.3934 | — | — |
+| VIX-on baseline (no text) | **0.4235** | **0.4522** | (baseline) | (baseline) |
+| VIX-on + bge | 0.4470 | 0.4457 | +0.024 | **−0.007** |
+| VIX-on + finbert | 0.4472 | 0.4505 | +0.024 | −0.002 |
+| VIX-on + xbank | 0.4305 | 0.4324 | +0.007 | −0.020 |
+
+VIX alone lifts +0.046 dual / +0.059 cls over the no-VIX reference, confirming vol persistence is informative on its own. Adding text on top of VIX:
+
+- **On the classification surface** the text lift collapses to zero or slightly negative — bge −0.007, finbert −0.002, xbank −0.020. The +0.023 finbert / +0.002 bge cls lifts in the weak-baseline table below were vol-proxy artefacts; once VIX is in the baseline they vanish.
+- **On the dual surface** a small residual survives — bge and finbert both lift +0.024 (roughly half of bge's +0.057 weak-baseline lift; finbert's halves from +0.043 → +0.024). xbank stays null. The residual is below the +0.03 ensemble lift threshold from #217 and has no bootstrap CI (5-seed std only at n=5), so honest framing is "small residual, not yet pinned with a real CI."
+
+Two carry-over notes from the control run:
+
+- **nomic + voyage were not re-run** under the VIX-on baseline. nomic's `trust_remote_code` path and voyage's `from_pretrained` on an API encoder both need small loader fixes before either is re-evaluable. The xbank / bge / finbert pattern strongly suggests both would show the same collapse on cls and a similar (or smaller) dual residual.
+- **The numbers in the weak-baseline table below remain correct as published** under the canonical baseline as defined. The caveat is about lift *attribution*, not the per-cell numbers.
+
+The dense-daily evidence and the event-framework control agree on the cls verdict (text → null under VIX-on) and disagree on the dual surface (dense-daily flips to −0.07; event-framework attenuates to +0.024 but does not invert). The two frameworks are not directly comparable on the same n / sampling, so the cls verdict is firm and the dual verdict is "small residual that may or may not survive a moving-block bootstrap at adequate n."
 
 ### bge headline + finbert two-surface lift (under weak-vol baseline)
 
@@ -3706,3 +3725,105 @@ Best cell from the composition matrix (`mp-off + dl-on + focal`, 0.4359 dual / 0
 - The composition matrix's non-additivity is a defensible methodology highlight: stacking confirmed positive levers does not monotonically lift dual F1. Future composition work needs to be empirical rather than assumed.
 - Three infrastructure findings — text-channel wiring gap (#546), CPU-only embedding cache (#553, addressed by PR #555), and missing HF caches for 4 of 5 registry encoders (#554, pod-local rebuild covers tonight; HF push is a follow-up) — were all surfaced by the bake-off re-run, not the original test surface. The wave-4 retraction was the prompt; every fix lay outside the existing CI surface.
 - The §6.39 retraction is **partially un-retracted**: cross_bank's null finding now has a real number behind it, replacing the wiring-bug no-op. bge stands as a genuinely new positive result. finbert's two-surface lift is the most balanced encoder finding and is the natural pairing with the composition matrix's mp-off + dl + focal cell.
+
+
+## 6.42 Stage-2 hyperparameter sweep + bge stretch (2026-05-31)
+
+Pod-run on H100. F = 40-sample random search across 5 HP dimensions (`hidden_size ∈ {32, 64, 128}`, `regression_alpha ∈ {0.3, 0.5, 0.7}`, `focal_gamma ∈ {1.0, 1.5, 2.0}`, `dropout ∈ {0.1, 0.2, 0.3}`, `lr ∈ {1e-4, 3e-4, 1e-3}`) on top of the locked composition matrix winner (`--no-mp-surprise --use-doc-length --regime-loss focal`). F2 = top-5 F cells re-run with `--text-encoder bge_large_en_v15 --use-text-embeddings`. Five seeds {11, 29, 47, 71, 97} per cell, walk-forward fold 3, 40 epochs. 45 cells total (40 + 5). Artefacts: `backend/artifacts/experiments/stage2_20260531T141717Z/`.
+
+### F results — top 10 by geomean(dual, cls)
+
+| rank | dual | cls | geomean | Δdual | hidden | ralpha | gamma | dropout | lr |
+|--|--|--|--|--|--|--|--|--|--|
+| 1 | 0.4513 | **0.4307** | **0.4409** | +0.015 | 64 | 0.7 | 1.0 | 0.3 | 1e-3 |
+| 2 | 0.4535 | 0.4239 | 0.4384 | +0.018 | 32 | 0.7 | 1.0 | 0.3 | 1e-3 |
+| 3 | 0.4516 | 0.4239 | 0.4375 | +0.016 | 32 | 0.3 | 1.0 | 0.3 | 1e-3 |
+| 4 | **0.4559** | 0.4173 | 0.4362 | +0.020 | 32 | 0.3 | 2.0 | 0.3 | 1e-3 |
+| 5 | 0.4467 | 0.4239 | 0.4351 | +0.011 | 32 | 0.5 | 1.0 | 0.3 | 1e-3 |
+
+**F winner:** `h64 / α0.7 / γ1.0 / dropout 0.3 / lr 1e-3` — dual 0.4513, cls 0.4307, geomean 0.4409. Beats the matrix-best balanced cell (gm 0.4300) on both surfaces simultaneously.
+
+### F2 results — top-5 F cells × bge encoder
+
+| config | dual | cls | geomean |
+|--|--|--|--|
+| **h64_a0.7_g1.0_d0.3_l1e-3** | **0.4698** | 0.4154 | **0.4418** |
+| h32_a0.5_g1.0_d0.3_l1e-3 | 0.4575 | 0.4066 | 0.4313 |
+| h32_a0.3_g1.0_d0.3_l1e-3 | 0.4446 | 0.4066 | 0.4252 |
+| h32_a0.3_g2.0_d0.3_l1e-3 | 0.4403 | 0.4253 | 0.4327 |
+| h32_a0.7_g1.0_d0.3_l1e-3 | 0.4368 | 0.4066 | 0.4215 |
+
+**F2 best:** the F winner cell + bge → **dual 0.4698 (highest dual overall, +0.094 vs the 0.3773 no-text baseline)** / cls 0.4154 / geomean 0.4418. The 0.50 dual threshold is the closest unbroken gate (0.4698 vs 0.50); cls 0.45 was not crossed either (0.4468 best on cls under F alone).
+
+### Reads
+
+- **HP regime:** small-to-mid hidden (32–64), high dropout (0.3), faster learning rate (1e-3) dominates the top 5 — opposite of the matrix-default (h128 / d0.1 / lr 1e-4). HP refinement on top of the locked composition layer adds another +0.011 to +0.020 dual over the matrix baseline.
+- **bge × HP composition is super-additive on dual:** F winner alone is 0.4513 dual; bge alone (matrix-default HP, §6.41) is 0.4347; F2 best is 0.4698. The stretch run picks up +0.0185 over F-only and +0.0351 over bge-only, more than either lever alone added.
+- **cls surface plateaus:** F top-10 max cls is 0.4377; F2's bge stretch trades cls (~0.42) for dual (0.4698). bge does not lift cls under the F-locked HP regime, confirming the §6.41 reading that bge's lift is concentrated on dual.
+- **No threshold crossed** (0.50 dual / 0.45 cls). The closest gate is dual at 0.4698 — within 0.030 of the published bar but not over.
+
+### Attribution — inherits the §6.41 vol-baseline caveat
+
+The +0.094 dual gain from F2-best to the no-text baseline is a stack of (HP refinement + bge encoder) on top of the same canonical weak-vol baseline §6.41 reframed. Per the vol-baseline caveat there: this lift quantifies text-as-vol-proxy recovery against a baseline that does not encode VIX / HAR realized-vol persistence — it is **not** evidence of incremental information over a standard vol baseline. The event-framework VIX-on control (re-run with `use_vix_features=True` against `training_package_vix` revision `347d3e30`, n=25 per arm) has since landed and is reported in §6.41: text's cls lift collapses to zero or slightly negative under the VIX-on baseline; the dual lift attenuates by roughly half but leaves a small residual (~+0.024 for bge and finbert). The Stage-2 headline below is therefore the upper bound on what text + HP can extract against the weak-vol baseline; the VIX-on baseline plus the F-winner HP regime would land closer to dual 0.45 with text contributing only a small residual on top.
+
+
+## 6.43 Horizon sensitivity sweep — #499 (2026-05-31)
+
+Pod-run on H100. Three single-target arms varying `--target-horizon` on the canonical setup; identical encoder, seeds {11, 29, 47, 71, 97}, fold 3, 40 epochs each. n = 25 per cell. Artefacts: `backend/artifacts/experiments/job1_horizon_20260531T141630Z/`.
+
+| horizon | dual F1 | cls F1 | log-RV regression RMSE |
+|--|--:|--:|--:|
+| 5d  | **0.3937** | **0.3945** | 0.7923 |
+| 10d | 0.3773 | 0.3934 | **0.7659** |
+| 20d | 0.3863 | 0.3812 | 0.7706 |
+
+10d reproduces the canonical baseline (0.3773 dual / 0.3934 cls) exactly — sanity check that `--target-horizon 10` is byte-equivalent to the canonical `forward_realized_vol_10d` target.
+
+### Read — flat curve, no horizon peak
+
+- **dual range across horizons: 0.016** (5d top, 10d bottom). Non-monotone.
+- **cls range across horizons: 0.013** (5d top, 20d bottom). Monotone decline 5d → 10d → 20d but range is within noise.
+- **regression RMSE range: 0.026** (10d best, 5d worst). U-shaped with the minimum at the canonical horizon.
+
+No coherent monotonic curve. The differences are within ~1–2 percentage points across a 5-seed mean, putting them in noise territory rather than signal. Per the #499 decision rules: this lands in the "flat curve" → honest negative bucket, narrowing the claim. The text-vol signal does **not** have horizon specificity at the 5d–20d range on the event-framework setup.
+
+This complements the §6.41 / §6.42 vol-baseline caveat: not only is text proxy-recoverable only against weak-vol baselines, the recovery is also roughly horizon-flat over the 5d–20d window. The model has no particular sweet spot in horizon space.
+
+The architecture ensemble sweep (#217) and the VIX-on confirmatory bake-off both completed shortly after this section landed; see §6.44 for the architecture sweep + transformer headline (pooled cls 0.5147) and the revised §6.41 caveat for the VIX-on numbers (text cls lift → null, text dual lift → small residual +0.024).
+
+
+## 6.44 D2 architecture ensemble + transformer headline — #217 (2026-05-31)
+
+Pod-run on H100. Five architectures (`gru`, `lstm`, `lstm_attn`, `tcn`, `transformer`) × 5 random-search HP samples × 5 seeds {11,29,47,71,97} × 4 walk-forward folds = 100 trials per arch, 500 trials total. Direct script path (docker bypassed). Aggregation via `ensemble_aggregator.py` over the 2205 test rows pooled from the best-HP cell per (seed, fold). Artefacts: `backend/artifacts/experiments/job2_arch_20260531T160054Z/`.
+
+### Per-arch pooled classification macro-F1 (n=2205)
+
+| arch | pooled F1 | 95% CI |
+|--|--:|--|
+| **transformer** | **0.5147** | [0.4950, 0.5376] |
+| ensemble (mean_logit) | 0.4922 | [0.4595, 0.5235] |
+| ensemble (mean_softmax) | 0.4832 | [0.4490, 0.5158] |
+| ensemble (plurality) | 0.4724 | [0.4405, 0.5032] |
+| lstm | 0.4604 | [0.4412, 0.4806] |
+| lstm_attn | 0.4518 | [0.4320, 0.4729] |
+| gru | 0.4494 | [0.4285, 0.4722] |
+| tcn | 0.4376 | [0.4168, 0.4577] |
+
+### #217 decision
+
+Per the issue's threshold rule (ensemble lift > +0.03 over best single arch with overlapping bootstrap CI → ensemble headline): **the ensemble fails the test.** Best single arch (transformer at 0.5147) beats best ensemble (mean_logit at 0.4922) by **+0.022 in the wrong direction** — averaging logits across architectures dilutes the transformer's signal. The ensemble lands as a "modest control" row in §6, not as the published headline.
+
+### Transformer headline
+
+`transformer` at **pooled cls F1 = 0.5147 [0.4950, 0.5376]** is the new single-arch high on the classification surface. It exceeds:
+
+- The §6.41 best-cls encoder (`finbert_fed_adjacent` at 0.4160) by **+0.099**
+- The §6.42 Stage-2 F winner cls (0.4307) by **+0.084**
+- The §6.42 Stage-2 F max cls (0.4468) by **+0.068**
+- The §6 0.45 cls gate by **+0.065**, the first cell to clear it cleanly with CI
+
+The result is on the classification surface only; the arch sweep does not run the dual-head regression branch, so there is no comparable dual F1 number from this sweep. The §6.41 / §6.42 dual headline (bge + F-winner HP at dual 0.4698) stays standing for the dual surface.
+
+### Vol-baseline caveat (carries from §6.41)
+
+Per the §6.41 caveat, the canonical baseline used here lacks VIX + HAR realized-vol persistence features. The 0.5147 transformer cls is on the weak-vol baseline; the VIX-on confirmatory bake-off (now landed, see §6.41) showed text's cls lift collapses to zero or slightly negative against the strong baseline. The transformer's 0.5147 has **not** been re-run with VIX on + text stripped, so we cannot isolate text's contribution within the transformer — the lift over Tier 4 (0.434) or the encoder bake-off (0.4160 finbert cls) may be partly architecture expressivity and partly text-as-vol-proxy. Pending a transformer + VIX-on + text-off cell, the honest reading is "transformer is the new single-arch high; how much of the +0.063 cls lift over the VIX-on baseline is text vs architecture is unresolved."

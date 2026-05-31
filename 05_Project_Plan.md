@@ -2,7 +2,7 @@
 
 Anchor date: 2026-06-05 (final submission, extended from 2026-05-17 on 2026-05-05). Progress report: 2026-04-19. Today when this document is current: 2026-05-05. All dates are UTC.
 
-This plan replaces three older files (`SWE599 PLAN.md`, `Internal Plan.md`, `Revised Internal PLan.md`). It keeps the research framing from the revised plan and discards the week-1-to-8 granularity that has already lapsed.
+This document replaces three older files (`SWE599 PLAN.md`, `Internal Plan.md`, `Revised Internal PLan.md`). It keeps the research framing from the revised version and drops the week-1-to-8 granularity that is now stale.
 
 ---
 
