@@ -27,6 +27,7 @@
 - [Data Integrity Report](15_Data_Integrity_Report)
 - [Intraday Pivot — Negative Result](17_Intraday_Pivot_Negative_Result)
 - [Dense Forecasting & FOMC-Text Verdict](18_Dense_Forecasting_and_FOMC_Text_Verdict)
+- [Related Work: Text+Market Fusion](19_Related_Work_Text_Market_Fusion)
 
 **References**
 - [Bibliography](10_References_and_Citations)
