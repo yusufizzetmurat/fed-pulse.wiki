@@ -3348,6 +3348,15 @@ Wiring landed:
 
 Ready to fire once the canonical training package rebuilds: existing TPs predate the six new columns, so on a current TP the loader's `_compute_vix_features_for_event` returns `None` for every row and the missing flag fires uniformly. The arm needs a TP rebuild against `event_dataset_builder` post-#478 before the comparison cell exercises real values.
 
+> **§6.32–§6.41 navigation (the wave-3 → wave-4 → bake-off arc).** The sections below were written across 2026-05-30 / 2026-05-31 as the canonical sweep + ablation work surfaced two methodology bugs (the mp_surprise data-presence phantom, the bake-off wiring no-op), one negative-skill finding (absolute regime cutoffs), and four real positive lifts (mp_off, doc_length, focal-γ, bge encoder). Read in order:
+>
+> 1. **§6.32** — mp_surprise bisect: the wave-1 0.4498 dual baseline was a phantom from a missing parquet; honest baseline is 0.3773. mp_off (`--no-mp-surprise`) restores the lift cleanly.
+> 2. **§6.33–§6.37** — methodology plumbing landed across PRs #534 (calibration), #538 (absolute regime), #539 (multi-horizon aux), #531/#532/#541 (loss kernels), #535 + adjacent (sequence-length).
+> 3. **§6.38** — wave-3 results: only positive lift is focal-γ=2.0 on cls (+0.011); absolute regime is dead under chance baselines.
+> 4. **§6.39** — encoder bake-off no-op + cross_bank retraction (later partially un-retracted in §6.41 with real numbers).
+> 5. **§6.40** — wave-4 focal-γ inverted-U + B2 cheap test confirmation.
+> 6. **§6.41 (finale)** — composition matrix (mp × dl × focal) + bake-off salvage. Headlines: best dual = mp_off alone (0.4498); best balanced = mp-off + dl + focal (0.4359 / 0.4241), Stage-2 candidate; best encoder lift = bge +0.057 dual; finbert lifts both surfaces +0.043 / +0.023; cross_bank null confirmed with a real number.
+
 ## 6.32 mp_surprise feature retraction — Wave-1 0.4498 dual baseline was a phantom (2026-05-30)
 
 The §6.29 headline cell — canonical dual at 0.4498 ± 0.1113 — turned out to be an artefact of a missing data file rather than a real model property. Direct bisect against five candidate commits returned five byte-identical 0.3773 numbers, so no code change is responsible. The only thing that moved between Wave-1 (0.4498) and every subsequent run (0.3773) was the on-disk presence of `data/external/fred/mp_surprises.parquet`, which landed at 12:48Z on 2026-05-25 after Wave-1's canonical sweep finished at 12:05Z. The §6.29 cell trained with the mp_surprise rich-feature block empty; every Wave-2 cell trained with it populated.
@@ -3390,7 +3399,7 @@ Distinguishing the two is the job of the mp_off follow-up arm (PR #540 exposes `
 
 The honest canonical-with-all-deps dual baseline at this commit is **0.3773 ± 0.0657**, not 0.4498. The 0.4498 cell stands as a data point — what the model does with the mp_surprise slot empty — but it is not a fair "best dual configuration" claim. The §6.29 verdict "the canonical dual cell at 0.4498 is the strongest configuration" should be read as "the canonical dual cell with mp_surprise absent is the strongest configuration"; with the block populated, every Wave-2 arm needs to be scored against 0.3773 rather than 0.4498 to make the lift attribution clean.
 
-Wave-3 arms (focal_loss, class_balanced, multi_horizon_aux, absolute_regime, vix_features, seq_len_60, cross_bank_revisited) are all trained with mp_surprise on by default and are therefore scored against the 0.3773 baseline. The mp_off arm is the controlled isolate of the −0.072 dual-vs-cls divergence and reports against the same protocol.
+Wave-3 arms (focal_loss, class_balanced, multi_horizon_aux, absolute_regime, vix_features, seq_len_60, cross_bank_revisited) are all trained with mp_surprise on by default and are therefore scored against the 0.3773 baseline. The mp_off arm is the controlled isolate of the −0.072 dual-vs-cls divergence and reports against the same protocol. The §6.41 composition matrix re-confirms mp_off as the single best dual lever (0.4498 reproduced from the matrix's reference cell) and surfaces the non-additivity when doc_length is layered on top — see §6.41 for the full 2³ table.
 
 ### Audit trail
 
@@ -3543,6 +3552,8 @@ Run in the Wave-2 batch alongside the canonical sweep via `scripts/run_confounde
 
 ## 6.39 Encoder bake-off no-op + cross_bank_revisited retraction (2026-05-31)
 
+> **Update (later 2026-05-31, see §6.41):** the retraction below stands, but the salvaged re-run lands real numbers for bge / finbert / cross_bank — bge +0.057 dual, finbert +0.043 dual / +0.023 cls, cross_bank null at 0.3872 / 0.3716. The cross_bank null is now confirmed with a real number (the §6 finding survives the wiring-bug invalidation); bge is the new strongest single positive lift across both waves. Read this section for the methodology bug + the fix, then §6.41 for the actual numbers.
+
 The wave-4 encoder bake-off ran four text encoders (nomic-embed-text-v1.5, bge-large-en-v1.5, finbert_fed_adjacent, voyage-finance-2) through the dual-head sweep against the canonical TP. All four cells returned dual_f1 = **0.3773** and cls_f1 = **0.3934** byte-identical to the no-text canonical baseline. Four disparate encoders (768-dim and 1024-dim natives) cannot produce identical-to-four-decimal-places output unless the embeddings never enter the model. They did not.
 
 ### Root cause
@@ -3571,7 +3582,7 @@ Two new parser tests pin the regression both directions: default invocation keep
 
 ### Why this matters for the §6 narrative
 
-The "encoder-pretraining lever is exhausted" conclusion from §6.38 was supported by two data points: the cross_bank_revisited Wave-3 cell and the B2 encoder-swap cheap test (Bundle A.2 arms A and B against the B2 baseline). The cross_bank cell is now retracted. The B2 cheap test stands — it ran the encoder swap inside the B2 fine-tune harness, which doesn't use the `_run_one_cell` text-channel path, so the bug doesn't apply. Both arms still landed inside the B2 baseline CI (arm A −0.006, arm B −0.002), so the conclusion that the encoder-pretraining lever is exhausted survives at the B2 layer; the dual-head version is now genuinely untested.
+The "encoder-pretraining lever is exhausted" conclusion from §6.38 was supported by two data points: the cross_bank_revisited Wave-3 cell and the B2 encoder-swap cheap test (Bundle A.2 arms A and B against the B2 baseline). The cross_bank cell was retracted in §6.39 as a wiring-bug no-op, then re-tested under the post-#546 path in §6.41 — the salvaged cell lands at dual 0.3872 / cls 0.3716 (−0.022 cls, +0.010 dual) so the original #231 null is confirmed with a real number. The B2 cheap test stands — it ran the encoder swap inside the B2 fine-tune harness, which doesn't use the `_run_one_cell` text-channel path, so the bug doesn't apply. Both arms still landed inside the B2 baseline CI (arm A −0.006, arm B −0.002), so **the encoder-pretraining lever is genuinely exhausted at both the B2 and the dual-head layer for the cross-bank substrate.** §6.41 nuances the broader "encoder lever exhausted" claim: bge_large_en_v15 (+0.057 dual) and finbert_fed_adjacent (+0.043 dual / +0.023 cls) both lift, so encoder _choice_ matters even though cross-bank _pretraining_ does not.
 
 ## 6.40 Wave-4 results — focal-γ sweep + B2 cheap test confirmation (2026-05-30 / 2026-05-31)
 
