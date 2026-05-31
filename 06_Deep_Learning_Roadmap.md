@@ -3746,3 +3746,28 @@ Pod-run on H100. F = 40-sample random search across 5 HP dimensions (`hidden_siz
 ### Attribution — inherits the §6.41 vol-baseline caveat
 
 The +0.094 dual gain from F2-best to the no-text baseline is a stack of (HP refinement + bge encoder) on top of the same canonical weak-vol baseline §6.41 reframed. Per the joint-claim caveat there: this lift quantifies text-as-vol-proxy recovery against a baseline that does not encode VIX / HAR realized-vol persistence — it is **not** evidence of incremental information over a standard vol baseline. A dense-daily parallel setup observed text Δ = −0.07 once VIX + HAR lags enter the baseline; the event-framework confirmatory control (re-run with `use_vix_features=True` against the bumped `training_package_vix` revision `347d3e30`, PR #565) is queued for the pod after the remaining JOB 1 / JOB 2 work. The Stage-2 headline number stands as the upper bound on what text + HP can extract against the weak-vol baseline; it is the falsifiable starting point for the JOB 3 control, not the final word.
+
+
+## 6.43 Horizon sensitivity sweep — #499 (2026-05-31)
+
+Pod-run on H100. Three single-target arms varying `--target-horizon` on the canonical setup; identical encoder, seeds {11, 29, 47, 71, 97}, fold 3, 40 epochs each. n = 25 per cell. Artefacts: `backend/artifacts/experiments/job1_horizon_20260531T141630Z/`.
+
+| horizon | dual F1 | cls F1 | log-RV regression RMSE |
+|--|--:|--:|--:|
+| 5d  | **0.3937** | **0.3945** | 0.7923 |
+| 10d | 0.3773 | 0.3934 | **0.7659** |
+| 20d | 0.3863 | 0.3812 | 0.7706 |
+
+10d reproduces the canonical baseline (0.3773 dual / 0.3934 cls) exactly — sanity check that `--target-horizon 10` is byte-equivalent to the canonical `forward_realized_vol_10d` target.
+
+### Read — flat curve, no horizon peak
+
+- **dual range across horizons: 0.016** (5d top, 10d bottom). Non-monotone.
+- **cls range across horizons: 0.013** (5d top, 20d bottom). Monotone decline 5d → 10d → 20d but range is within noise.
+- **regression RMSE range: 0.026** (10d best, 5d worst). U-shaped with the minimum at the canonical horizon.
+
+No coherent monotonic curve. The differences are within ~1–2 percentage points across a 5-seed mean, putting them in noise territory rather than signal. Per the #499 decision rules: this lands in the "flat curve" → honest negative bucket, narrowing the claim. The text-vol signal does **not** have horizon specificity at the 5d–20d range on the event-framework setup.
+
+This complements the §6.41 / §6.42 vol-baseline caveat: not only is text proxy-recoverable only against weak-vol baselines, the recovery is also roughly horizon-flat over the 5d–20d window. The model has no particular sweet spot in horizon space.
+
+JOB 2 (D2 ensemble) is running; JOB 3 (VIX-on bake-off) is armed pending the `canonical_vix/events.parquet` path fix on the pod side.
