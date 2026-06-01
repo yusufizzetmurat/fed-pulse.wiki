@@ -99,5 +99,27 @@ literature is strongest (yields), we tested it head-on and found null. The one h
 gap — *continuous news sentiment for equity direction* — is a different data programme, not a
 refutation of the FOMC-text null established here.
 
+## Corners C & D — the two follow-up shots (calibration, and the original FX target)
+
+After A & B, two genuinely-untested angles remained; both were pre-registered and run.
+
+**Corner C — does textual uncertainty predict *when* the RV forecast is unreliable (calibration)?**
+A different, second-order question: not the vol level, but the magnitude of the forecast's own
+error. Add `u = P(unc) − P(cert)` to a baseline predicting `|residual|` of the fixed QLIKE-DLq
+forecast, paired walk-forward, DM, Bonferroni over 3 horizons, plus a conditional-coverage check.
+**Result: a technical hit at h1 only** (DM p=0.003, ΔMSE +0.26%, constant band under-covers
+slightly more on high-`u` days) — the project's *first* formally-passing pre-registered text
+result. But it is **tiny and horizon-fragile**: h5 is flat with its coverage gap running backwards,
+h22 is null, and the h1 effect is economically negligible. A 1-day calibration flicker, not an edge.
+
+**Corner D — does FOMC text help dollar-index (FX) volatility?** Closes the project's *original*
+(but never-tested) target. DXY daily `r²` RV proxy, n≈12.9k days, text (stance + certainty) added
+to the QLIKE-DLq HAR ensemble. **Result: NULL** — text worsens the forecast at all three horizons
+(Bonferroni CIs at/below zero). FX, the most Fed-sensitive asset, behaves exactly like SPX.
+
+**Final tally.** Across direction, magnitude, volume, volatility (SPX & FX), and rates, FOMC text
+is null for forecasting. The single exception is a negligible 1-day calibration flicker (Corner C).
+Text is descriptive, not predictive; the QLIKE-DLq RV ensemble (no text) remains the one edge.
+
 See also: [[19_Related_Work_Text_Market_Fusion]], [[24_LateFusion_Rebuild_Null_Confirmation]],
 [[22_QLIKE_Beats_HAR_Production_Forecaster]], [[25_Volume_Head_and_Stance_Resolution]].
