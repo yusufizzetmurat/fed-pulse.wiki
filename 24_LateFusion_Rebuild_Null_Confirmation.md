@@ -28,9 +28,11 @@ The investigation surfaced four genuine defects that had compromised the prior p
 | Per-doc-type (speeches, n=1087) | p = 0.066 | borderline, not significant |
 | **LoRA fine-tune — decisive, no PCA bottleneck** | full 0.545 vs market 0.544, **McNemar p = 0.92** | **flat null** |
 | Magnitude (both frames) | text lift CI straddles 0 | null |
-| Event/intraday frame (n=73 OOS) | p = 0.29 | underpowered, unsettled |
+| Event/intraday frame, extended to n=167 | full ≤ market-only at every k (k=8/12/24); McNemar against text | **null — settled** |
 
-The daily direction "signal" was significant at exactly one PCA dimension (k=12) and vanished at k=8 and k=24 — one of three configurations landing under 0.05 is a multiple-comparisons artifact, not a robust effect. The decisive test — LoRA fine-tuning the full encoder end-to-end, which has no PCA bottleneck and so cannot be fooled by that — came back flat null (p=0.92). Magnitude is null on both frames (market volatility-clustering dominates reaction size). The intraday event frame is genuinely underpowered: it points null but cannot be called either way at n=73.
+The daily direction "signal" was significant at exactly one PCA dimension (k=12) and vanished at k=8 and k=24 — one of three configurations landing under 0.05 is a multiple-comparisons artifact, not a robust effect. The decisive test — LoRA fine-tuning the full encoder end-to-end, which has no PCA bottleneck and so cannot be fooled by that — came back flat null (p=0.92). Magnitude is null on both frames (market volatility-clustering dominates reaction size).
+
+The intraday event frame was initially underpowered (n=73 OOS, p=0.29). It was then extended back to 2006 by backfilling the pre-2013 FOMC statement days (intraday SPY, wide window; the announcement is anchored at the known release time per era — 2:00pm from 2013, 2:15pm before, with a tight 12:30 volume-spike override for the 2011-12 press-conference meetings), roughly doubling it to **n=167**. At that power the fused (text+market) model is no better than market-only at any PCA dimension — and at k=12 significantly worse (McNemar p=0.008) — so text adds nothing to the intraday reaction either. The previously-open question is now settled null, consistent with the daily frame and the fine-tune decider.
 
 ## Conclusion
 
