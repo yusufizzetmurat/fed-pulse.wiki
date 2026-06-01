@@ -117,9 +117,17 @@ h22 is null, and the h1 effect is economically negligible. A 1-day calibration f
 to the QLIKE-DLq HAR ensemble. **Result: NULL** — text worsens the forecast at all three horizons
 (Bonferroni CIs at/below zero). FX, the most Fed-sensitive asset, behaves exactly like SPX.
 
+**Corner E — confirmatory replication of the C-h1 calibration flicker on DXY.** Because C-h1 was
+the one cell that hit, it was treated as a *discovery* and tested — not tuned — on an independent
+asset (DXY residuals, which C never saw), a single fixed pre-registered test. **It did not
+replicate: the effect reverses sign** on both the error-magnitude MSE (+0.0004 on SPX → −0.0079
+on DXY) and the conditional coverage (high-`u` under-covered on SPX → over-covered on DXY). A sign
+reversal — not mere non-significance — confirms C-h1 was a sample-specific multiplicity artifact.
+
 **Final tally.** Across direction, magnitude, volume, volatility (SPX & FX), and rates, FOMC text
-is null for forecasting. The single exception is a negligible 1-day calibration flicker (Corner C).
-Text is descriptive, not predictive; the QLIKE-DLq RV ensemble (no text) remains the one edge.
+is null for forecasting — level *and* calibration. The one cell that passed (Corner C h1) failed to
+replicate out-of-sample (Corner E), so it was a noise artifact, not an exception. Text is
+descriptive, not predictive; the QLIKE-DLq RV ensemble (no text) remains the project's one edge.
 
 See also: [[19_Related_Work_Text_Market_Fusion]], [[24_LateFusion_Rebuild_Null_Confirmation]],
 [[22_QLIKE_Beats_HAR_Production_Forecaster]], [[25_Volume_Head_and_Stance_Resolution]].
