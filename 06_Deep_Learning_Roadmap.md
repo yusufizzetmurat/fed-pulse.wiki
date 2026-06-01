@@ -4,17 +4,49 @@ Focused technical backlog for the ML-heavy work that is not yet in the code. Eac
 
 ---
 
-## 0. Headline finding (post-#334): rich market features dominate; text is a small, substitutable lift
+## 0. Headline finding (post-#590, comprehensive null): text does NOT predict; HAR + market are the forecasters
 
-The §6.3 tier table is the empirical anchor and it tells a specific story that the §6 narrative below must lead with, not bury under the chronological history of every probe that came before it.
+The earlier "rich market features dominate; text is a small substitutable lift" reading was withdrawn after the
+comprehensive-null re-confirmation. Wiki §24 (clean-room late-fusion rebuild) and §20 Result 2 are the
+empirical anchors; the §6 narrative below must lead with them.
 
-- **Rich market features dominate.** Tier 1 (market only, legacy 6-feature) lands at pooled macro-F1 = 0.2647 [0.208, 0.319] — below the 3-class macro-F1 chance line and unable to break the single-class collapse on its own. Tier 2 (+ rich 35-dim feature block: credibility / linguistic / MP-surprise / multi-axis / realised-vol horizons / cross-asset levels) lifts to 0.4178 [0.376, 0.457]. That ~15pp lift on a single Tier 1 → Tier 2 step is the largest single contribution in the entire tier table, and the rich market block accounts for the bulk of it (the per-family ablation in §6.19 isolates which families inside the block carry the weight).
-- **Text contribution is small.** Tier 2 → Tier 3 (+ NLP, `finbert_fed_adjacent`) lifts +0.038 to 0.4553 [0.413, 0.487]. Tier 2 → Tier 5 (+ LLM, no NLP) lifts +0.025 to 0.4427 [0.407, 0.474]. Both lifts are roughly the size of the bootstrap CI half-width, sit at ~25% of the Tier 1 → Tier 2 jump, and arrive through paths whose CIs overlap each other. The two channels are doing roughly the same job at roughly the same magnitude.
-- **NLP and LLM features substitute, not stack.** Tier 4 (+ NLP + LLM) lands at 0.4257 [0.387, 0.466], which is +0.008 above Tier 2 but **-0.030 below Tier 3** (NLP only). Stacking the two text channels gives a negative interaction relative to either channel alone — the two encodings carry overlapping information about the same hawkish/dovish axis, and feeding both at once trades off representation budget without adding new signal. The "fed-watcher catalogue extracted by an LLM is a fundamentally new channel" hypothesis is **disconfirmed** at the headline target.
+- **HAR-tercile is the strongest classifier.** Three-class forward-RV regime (Low / Medium / High) from HAR's
+  continuous forecast bucketed into terciles. Pooled walk-forward macro-F1 (n=1999):
+  - 1-day: **0.687** (vs market-only 0.608, fused text+market 0.592)
+  - 1-week: **0.685** (vs market-only 0.684, fused 0.675)
+  - 1-month: **0.654** (vs market-only 0.620, fused 0.582)
+  Random floor 0.333, majority floor 0.18. HAR-tercile beats both market-only AND text-plus-market fusion at
+  every horizon.
+- **Text robustly hurts the fusion at the headline horizon.** Block-bootstrap 95% CI on the text-vs-market
+  incremental contribution at 1-day, across four independent encoders:
+  - finbert_fed_adjacent: `[−0.020, −0.007]`
+  - bge-large: `[−0.026, −0.012]`
+  - e5-large: `[−0.021, −0.009]`
+  - gte-large: `[−0.023, −0.010]`
+  Every encoder-CI excludes zero on the negative side. Text is a measured drag on the model's accuracy.
+- **No encoder-invariant rescue at longer horizons.** A small positive flicker exists for finbert_fed_adjacent
+  at h=22 (`[+0.009, +0.050]`) but it fails encoder-invariance: barely positive on two encoders, straddling
+  zero on the other two, and dissolves entirely under the calendar-fair baseline. A genuine signal would
+  strengthen with a better encoder, not vanish.
+- **Three independent confirmations.** The null holds across (a) the daily n=1999 corpus, (b) the LoRA
+  end-to-end fine-tune on FOMC text (McNemar p = 0.92 vs market baseline — failure to reject equivalence,
+  detail in §23), and (c) the powered intraday frame at n=167 where text actually hurts (settled in §24).
+- **The forecasting edge is the QLIKE-DLq ensemble + HAR.** The QLIKE-loss numbers beat HAR ~10% on each
+  horizon; conformal 80% / 90% bands; empirical 90% coverage 85–92%. Methodology in §22. The volume head
+  ships in the same shape (HAR baseline + market features). Text features are not in either model's input.
 
-Framed as methodology, not as failure: the model surface this project ships is a real but small text-derived lift on top of a market-derived foundation. The text path is a defensible methodological contribution at the magnitude the data supports (~4pp). The architectural assumption that NLP and LLM features compose additively is empirically wrong at this sample size and on this target, and the report has to say so plainly.
+Framed as methodology, not as failure: the model surface this project ships is two market-data forecasters
+(HAR-tercile classifier, QLIKE-DLq RV ensemble, and the new HAR-based volume head) plus a description layer
+built from FOMC text (multi-axis stance, semantic diff, per-sentence XAI, historical analogs). The product
+discipline keeps the two cleanly separated on the dashboard: forecast cards carry measured macro-F1 / QLIKE /
+R² chips; text panels carry none and never imply they feed the price or vol forecast. The earlier "fed-watcher
+catalogue extracted by an LLM is a fundamentally new channel" hypothesis is conclusively disconfirmed at this
+target; the LLM-extracted features were not added back to the production lineup post-#590.
 
-The per-family ablation that decomposes the Tier 2 rich block by family lands in §6.19 below; the cumulative chain in that section quantifies how much of the 15pp Tier 1 → Tier 2 lift survives when each rich-feature family is removed in turn. The wording in §16 (finalization roadmap framing) is aligned with this empirical reading rather than the earlier "fed-watcher product" framing.
+The per-family ablation that decomposes the Tier 2 rich block by family stays in §6.19 below as historical
+record. The §6.3 tier table (Tier 1 / Tier 2 / Tier 3 with the +0.038 NLP lift) is from an earlier evaluation
+window and the +0.038 figure was retracted under the wider block-CI eval in §20; do not cite it as the
+headline.
 
 ---
 

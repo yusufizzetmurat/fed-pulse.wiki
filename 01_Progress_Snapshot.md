@@ -1,3 +1,130 @@
+# Progress Snapshot: 2026-06-01
+
+Reference commit: `207a1d3` on `dev`. The dashboard now ships the honest model lineup mandated by the
+comprehensive-null re-confirmation in wiki §24: HAR-tercile is the forecasting headline, QLIKE-DLq RV
+ensemble is the volatility edge, the new HAR-based volume head powers an "Expected Volume" card, and the
+late-fusion text+market classifier is rendered as a demoted "second opinion" with the measured
+weaker-baseline gap made explicit in the UI. Text panels (stance, sentiment breakdown, semantic diff,
+XAI, historical analogs) stay on the dashboard as the descriptive layer; the UI discipline keeps them
+visually distinct from the forecast cards so they cannot read as inputs to the price/vol prediction.
+
+## What the model predicts (with measured numbers)
+
+- **Short-horizon realized volatility.** Three-class forward-RV regime (Low / Medium / High) from HAR's
+  continuous forecast bucketed into terciles. Pooled walk-forward macro-F1 from §20 Result 2:
+  **0.687 at 1-day, 0.685 at 1-week, 0.654 at 1-month** (random floor 0.333, majority floor 0.18). HAR-tercile
+  is the best classifier on this surface and beats both market-only (0.608 / 0.684 / 0.620) and the
+  text+market fusion (0.592 / 0.675 / 0.582).
+- **Realized vol point + conformal band.** QLIKE-DLq ensemble (5 seeds × 3 horizons = 15 .pt weights on
+  `yusufizzetmurat/fomc-rv-qlike-forecaster`). Beats HAR by ~10% in QLIKE loss at every horizon. Conformal
+  80% / 90% bands; empirical 90% coverage 85–92% across horizons. Methodology in §22.
+- **Forward trading volume.** HAR-style baseline on log-volume residuals after weekly-seasonality and
+  FOMC-calendar effects. Wired through the new `/forecast/abnormal-volume` endpoint and the Workspace
+  "Expected Volume" card. Market-only R² ≈ 0.85–0.88 at 1-day from §20 Result 3.
+- **Multi-axis stance label.** Hawkish / Dovish / Neutral on the pasted FOMC text. The classifier (the
+  TDW-labelled FOMC-RoBERTa derivative, repointed in PR #591 to a reachable HF repo with the correct
+  label map) is descriptive. The dashboard surfaces it on the sentiment card and the per-sentence XAI
+  panel; it does NOT feed the regime or RV cards.
+
+## What the model does NOT predict
+
+- **Price direction or magnitude from FOMC text.** Re-confirmed three independent ways:
+  - **Daily n=1999.** Across four encoders (finbert_fed_adjacent, bge-large, e5-large, gte-large) the
+    text-vs-market block-bootstrap 95% CI on next-day vol is `[-0.022, -0.009]` — text robustly hurts.
+    The 22-day flicker fails encoder-invariance: barely positive on two encoders, straddling zero on the
+    other two, dissolved entirely under the calendar-fair baseline. Detail in §20 Result 2.
+  - **LoRA fine-tune.** End-to-end LoRA on FOMC text against post-meeting drift returned a McNemar test
+    p-value of 0.92 against the market-only baseline. No evidence that text-derived predictors beat the
+    null hypothesis of equivalence. Detail in §23.
+  - **Powered intraday n=167.** Text actively hurts the late-fusion model on the powered intraday frame
+    where text would have its strongest prior. Settled in §24 — the clean-room rebuild matches the daily
+    result on the harder, higher-power intraday surface.
+- **Volatility regime from text alone.** The late-fusion text+market classifier underperforms HAR-tercile
+  by 0.095 macro-F1 at 1-day (0.592 vs 0.687). It still renders on the Workspace under the "Second opinion"
+  header with an outline-variant macro-F1 chip and the disclosure paragraph quoting the text-vs-market CI.
+- **Surprise → drift channel.** Tested in two cuts (text-surprise extracted from FOMC text vs market-derived
+  MP surprise from FRED Fed-funds futures). The market-derived MP surprise stays on the dashboard as a
+  realized chip; the text-derived path does not. Detail in §23.
+
+## What works end-to-end on the dashboard
+
+Live on `dev` after PRs #575–#592:
+
+- HAR-tercile regime card as the workspace headline. Per-horizon macro-F1 chip + predicted RV % +
+  three-class probability bars + the explanation that it beats both market-only and fused text+market.
+  Lives at `GET /forecast/regime/baselines` and renders on a cold page (no analyze submit required).
+- QLIKE-DLq Volatility Outlook card with 1-day / 1-week / 1-month forecasts, 80% and 90% conformal bands,
+  beats-HAR percentage chip, empirical-coverage chip, last-60d realized-vol sparkline. HF cold-start
+  loader keeps a fresh deploy hydratable.
+- Event-study chart on the per-run history detail: forward 10-trading-day close path plus a regime-band
+  reference area, with the "predicted X, realized Y" headline.
+- Past runs vs realized strip on the workspace + the history list, batched through one
+  `/history-realized` round trip.
+- /performance page with per-class precision/recall/F1/ROC-AUC, confusion matrix, per-asset breakdown,
+  honest "(chance baseline 33.3%)" framing on the top-pick accuracy chip.
+- /research page with the "What it predicts" tab as default — the plain-language scoping page that lists
+  every prediction the dashboard makes and every one it explicitly does NOT, each anchored to a measured
+  macro-F1 / CI / R² and a wiki citation. Sibling tabs: Bake-off, Transfer, Decisions, Downloads.
+- /history list paginates (50-default + Show more) with the "Shown N · resolved M · hit-rate X%" aggregate
+  strip. Persistence is wired so every /analyze landing on the workspace surfaces on /history.
+- /calendar past-meeting rows link straight to the workspace pre-filled with the date + symbol.
+- /compare auto-populates with the two most recent runs and exposes inline previews + a stance/date filter
+  on each picker.
+- /settings groups model files by service (Forecaster / Sentiment) with an active-state dot per group.
+- /decisions next-FOMC rate-decision forecast endpoint shipped; empty-state copy is now finance-product
+  framing instead of dev-internal make-targets.
+- Honest defaults across the board: friendlyEncoderName helper applied wherever an encoder alias renders;
+  zero `data/artifacts/...` path leaks in user-visible copy; CardTitle promoted to `<h2>` for semantic
+  navigation; small-text contrast tones meet WCAG AA after two passes; status bar gates the
+  analyze-state chip to host pages (Workspace) instead of reading "awaiting analysis" forever on browse
+  pages.
+
+## Corpus state (post-#589)
+
+| corpus | count | range | notes |
+| --- | ---: | --- | --- |
+| FOMC statements | 144 | 2011 → 2026 | 8–13/year. Statement-URL probe + historical-archive page-walk. |
+| FOMC minutes | 148 | 2007 → 2026 | Walked by URL pattern; full modern coverage. |
+| Press conferences | 90 | 2011 → 2026 | Bernanke-era forward (2011 is when post-meeting press confs began). |
+| Chair speeches | 173 | 2011 → 2026 | |
+| Governor speeches | 553 | 2011 → 2026 | |
+| Congressional testimonies | 64 | 2017 → 2026 | |
+| Beige Book | 74 | 2017 → 2026 | |
+| Regional research | 17 | 2020 → 2026 | Sparse by design; one source per regional Fed. |
+| SEP projections | 58 rows | FRED-derived | `data/external/fred/sep_projections.parquet`; FRED 429 retry baked in. |
+
+Pre-2011 FOMC statements remain unreachable from the modern URL surfaces; the historical-archive pages
+for those years link to internal Greenbook / Bluebook PDFs instead of the press releases. Pre-2007
+minutes are partially reachable for the same reason. Out of scope for the current corpus PR; a separate
+older-URL-pattern probe would close the gap.
+
+## Half-done
+
+- 1994–2010 FOMC statement archive (older URL formats).
+- Pre-meeting consensus from FRED Fed-funds futures — endpoint scaffolding pending; the realized
+  market-derived MP-surprise chip already lives on the analyze response.
+- Semantic-diff against previous statement is descriptive-only by design; the panel itself is not yet
+  shipped.
+- A dark-mode contrast audit. The light-theme round-2 darkening landed; dark theme is the third pass.
+
+## Missing vs the project vision (post-#590)
+
+- Press-conference Q&A tone is deferred per the locked spine: text is the description layer, not a
+  forecast layer, and the press-conf channel adds research surface without product value at the
+  current null. Build only if a transcript-grounded research case appears.
+- Reverse-XAI on the stance classifier is fine as a descriptive tool but low priority. The XAI on the
+  workspace explains the stance label, never the price; that discipline is already enforced.
+
+## Previously: Phase-3 / v2 progression
+
+The pre-#590 history of phase-3 fine-tune pilots, attention-decay ablations, dual-head sweeps, and the
+v2 architecture build sits below. Treat the section as the chronological record of how the project
+got to the headline numbers above. The headline framing itself is locked at "HAR-tercile is the
+forecaster, text is the descriptor" — anything that contradicts that anywhere downstream in this
+document is older copy that has not yet been re-anchored.
+
+---
+
 # Progress Snapshot: 2026-05-14
 
 Reference commit: `b1c7996` on `dev` (post v2-foundation merge batches #67–#71 and #106–#110). The frontend cutover, history persistence, FOMC calendar, embedding adapter, conformal bands, structlog + middleware, document ingestion, credibility feature module, keyword-salience XAI, and CI hygiene scaffolding all land in this window. The headline v1 numbers (Variant A fold-3 holdout) are unchanged; v2 architecture is now foundation-complete and ready for the Phase 5 evaluation runs.
