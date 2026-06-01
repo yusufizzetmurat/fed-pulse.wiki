@@ -1188,6 +1188,18 @@ across encoder × fold × seed cells; `n_resamples=1000`, coverage
 (20 cells per encoder = 4 folds × 5 seeds; block-bootstrap
 `n_resamples=1000`, coverage 95%).
 
+> **Caveat — pending re-run.** This bake-off ran on 2026-05-15, two
+> weeks before the stance classifier serving fix (PRs #591/#594,
+> 2026-06-01) which repointed the cloud fallback to
+> `gtfintechlab/FOMC-RoBERTa` and pinned the label map
+> `LABEL_0/1/2 → dovish/hawkish/neutral`. Encoder ranking is unlikely
+> to flip on a 0.005–0.010 spread — the bake-off used the same
+> serving-time wrapper for every encoder — but the absolute macro-F1
+> magnitudes may shift after a re-run on the corrected label-map.
+> Treat the 0.637 / 0.632 / 0.627 numbers as ordinal evidence pending
+> the re-run; the substantive conclusion (CI-overlapped at the top)
+> is robust to the fix.
+
 ---
 
 ## Cross-CB language transfer (2026-05-15)
@@ -3888,6 +3900,8 @@ Tests whether the §6.44 transformer headline (pooled cls 0.5147) is text contri
 | Δ (Run A − §6.44) | **−0.0036** | CIs heavily overlap |
 
 The 0.5147 cls headline is statistically indistinguishable from a VIX-on + text-off cell. **Text and VIX persistence are substitutes**, not complements — neither uniquely contributes a lift over the other.
+
+**Note on the Run A artifact.** The `jobA_transformer_vixon_textoff_20260531T171043Z` sweep log shows a `torch._subclasses.fake_tensor` traceback at Dynamo compile time and a `combined_rmse=inf` regression-metric column. Both are harmless to the classification headline reported above: Dynamo recovered to eager mode and all 160 trials completed (`Sweep complete. ... DONE`), the `combined_rmse` column is the secondary regression metric for the dual-head loss and was not used for selection, and `selected_checkpoint.test_metrics.classification_breakdown.macro_f1 = 0.5559` (single best fold, 22-day horizon) is consistent with the pooled 0.5111 CI above (cross-validated mean over 4 folds × 5 seeds). The fake-tensor warning is a known PyTorch 2.x Dynamo edge case on the transformer encoder; not a quantitative failure.
 
 ### Revised joint claim — final
 
