@@ -34,6 +34,7 @@
 - [Follow-up Ablations — Surprise-Drift & Architecture](23_Followup_Ablations_Surprise_Drift_and_Architecture)
 - [Late-Fusion Rebuild — Null Re-Confirmed](24_LateFusion_Rebuild_Null_Confirmation)
 - [Volume Head + Stance-Classifier Resolution](25_Volume_Head_and_Stance_Resolution)
+- [Text-Alpha Search — Corners A & B (RV, Rates) Null](26_Text_Alpha_Search_Corners_A_B)
 
 **References**
 - [Bibliography](10_References_and_Citations)
