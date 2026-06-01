@@ -32,6 +32,7 @@
 - [Gated Fusion + InfoNCE — Comprehensive Null](21_Gated_Fusion_InfoNCE_Comprehensive_Null)
 - [QLIKE Beats HAR + Production Forecaster](22_QLIKE_Beats_HAR_Production_Forecaster)
 - [Follow-up Ablations — Surprise-Drift & Architecture](23_Followup_Ablations_Surprise_Drift_and_Architecture)
+- [Late-Fusion Rebuild — Null Re-Confirmed](24_LateFusion_Rebuild_Null_Confirmation)
 
 **References**
 - [Bibliography](10_References_and_Citations)
