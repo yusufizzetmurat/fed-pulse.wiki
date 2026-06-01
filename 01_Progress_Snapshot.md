@@ -21,10 +21,14 @@ visually distinct from the forecast cards so they cannot read as inputs to the p
 - **Forward trading volume.** HAR-style baseline on log-volume residuals after weekly-seasonality and
   FOMC-calendar effects. Wired through the new `/forecast/abnormal-volume` endpoint and the Workspace
   "Expected Volume" card. Market-only R² ≈ 0.85–0.88 at 1-day from §20 Result 3.
-- **Multi-axis stance label.** Hawkish / Dovish / Neutral on the pasted FOMC text. The classifier (the
-  TDW-labelled FOMC-RoBERTa derivative, repointed in PR #591 to a reachable HF repo with the correct
-  label map) is descriptive. The dashboard surfaces it on the sentiment card and the per-sentence XAI
-  panel; it does NOT feed the regime or RV cards.
+- **Multi-axis text labels (stance / certainty / forward-looking).** The served classifier is the
+  project's own multi-axis model (`text_multi_axis_best.pt`, pulled from
+  `yusufizzetmurat/fed-pulse-multi-axis-text-classifier` via the HF fallback wired in PR #594, so it
+  serves in every environment; FOMC-RoBERTa from PR #591 is now only a baseline). As of PR #597 it emits
+  three axes — **stance** (hawkish/dovish/neutral), **certainty** (certain/uncertain/neutral), and
+  **forward-looking** (time) — the dead factor axis (GSS market target, ~0% coverage) was retired and the
+  forward-looking axis wired in its place, and the new-head checkpoint was republished to HF. These labels
+  are **descriptive**; they surface on the sentiment / XAI panels and do NOT feed the regime or RV cards.
 
 ## What the model does NOT predict
 
@@ -45,6 +49,15 @@ visually distinct from the forecast cards so they cannot read as inputs to the p
 - **Surprise → drift channel.** Tested in two cuts (text-surprise extracted from FOMC text vs market-derived
   MP surprise from FRED Fed-funds futures). The market-derived MP surprise stays on the dashboard as a
   realized chip; the text-derived path does not. Detail in §23.
+- **Realized volatility from textual uncertainty (Corner A).** Adding the certainty axis as a leak-safe
+  feature to the QLIKE-DLq RV ensemble (the model that already beats HAR) gives ΔQLIKE ≈ 0 — 0/6 cells hit,
+  every Bonferroni CI straddles zero. Textual uncertainty is collinear with the high-vol regime HAR already
+  reads from its lags. Pre-registered; detail in §26.
+- **Short-end rates from FOMC stance (Corner B).** Event study on the 2Y/1Y yield reaction (n=150 / 110 OOS):
+  adding the stance signal *worsens* MSE in all four cells (DM p 0.19–0.68, wrong sign; direction ~50%).
+  The front of the curve — text's strongest prior, and where the literature is strongest — is null too.
+  Pre-registered; detail in §26. **This closes the text-alpha question: FOMC text is null for forecasting
+  across direction, magnitude, volume, volatility, and rates. Text is descriptive, not predictive.**
 
 ## What works end-to-end on the dashboard
 
