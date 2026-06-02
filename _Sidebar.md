@@ -35,6 +35,7 @@
 - [Late-Fusion Rebuild — Null Re-Confirmed](24_LateFusion_Rebuild_Null_Confirmation)
 - [Volume Head + Stance-Classifier Resolution](25_Volume_Head_and_Stance_Resolution)
 - [Text-Alpha Search — Corners A & B (RV, Rates) Null](26_Text_Alpha_Search_Corners_A_B)
+- [Edge Pushes, Reverse Direction & Stance Validity](27_Edge_Pushes_Reverse_Direction_and_Stance_Validity)
 
 **References**
 - [Bibliography](10_References_and_Citations)
