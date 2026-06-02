@@ -21,7 +21,7 @@ PR #193 (target pivot ADR 0007), #195–#199 (data diagnostic), #208–#211 (tie
 | 1 | Market-only LSTM | 0.2647 [0.208, 0.319] |
 | 2 | + rich 35-dim block | 0.4178 [0.376, 0.457] |
 | 3 | + finbert_fed_adjacent NLP | 0.4553 |
-| 4 | + LLM Claude embeddings | 0.4257 (**−0.030 vs Tier 3 — negative interaction**) |
+| 4 | + frontier-LLM embeddings | 0.4257 (**−0.030 vs Tier 3 — negative interaction**) |
 | 5 | LLM only (no NLP) | 0.4427 |
 
 The Tier 2→3 NLP lift (+0.038) is inside CI half-width on this sample size.
@@ -45,7 +45,7 @@ Selected experiments in chronological order. Status: `live` = current published,
 | 2026-05-05 | Phase-4 fold-3 holdout | 6 variants × 5 seeds, combined RMSE | A: 8% RMSE reduction on Fed-pivot slice; B/C data-starved | superseded | `phase4_attention/holdout_summary_20260505T193158Z.json`, §1.0.1 |
 | 2026-05-04 | Phase-3 fine-tune batch | 3 encoders × 5 seeds × 3 epochs | FinBERT-FOMC 0.6192 best | live | `phase3/finetune_batch_20260504T101548Z/`, Progress |
 | 2026-05-04 | LLM zero-shot baseline (Qwen-3B) | Deterministic 3-class, fold-2 test | macro-F1 0.229; below floor 0.318 | superseded | `phase4_llm_zero_shot/` |
-| 2026-05-05 | Variant C (Claude Sonnet text embeddings) | 5-epoch smoke + 8-cell ablation | High variance; data-starved at 2.1k corpus | deferred | §1.7 |
+| 2026-05-05 | Variant C (frontier-LLM text embeddings) | 5-epoch smoke + 8-cell ablation | High variance; data-starved at 2.1k corpus | deferred | §1.7 |
 | 2026-05-05 | Architecture alternatives (GRU / TCN / Transformer) | Code landed; factory dispatch | Param counts: LSTM 14.7k, GRU 11.4k, TCN 5.1k, Transformer 18.5k | live | §1.8–§1.9 |
 | 2026-05-15 | Bake-off v3 (5 encoders, 100 cells) | 5 × 4 × 5 with head-reset + val early-stop | FinBERT 0.637, FOMC-RoBERTa 0.632, FinBERT-FedAdjacent 0.627 (CI-overlapped) | superseded; re-run pending against PR #591/#594 stance label-map fix | `phase3/bakeoff_summary/20260515T200104Z` |
 | 2026-05-15 | Cross-bank transfer matrix | FinBERT-FOMC zero-shot to 5 central banks | BoE +0.057, BoJ −0.078 (English-translation register mismatch) | live | §Cross-CB transfer |

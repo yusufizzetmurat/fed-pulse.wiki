@@ -18,7 +18,7 @@ Forecast **every trading day** (not events) on the existing daily market history
 | rv_10 | **0.559** [0.547, 0.570] | 0.527 |
 | abnormal volume | 0.301 [0.280, 0.321] | 0.270 |
 
-Residual-stacking on HAR/AR floors the model at the baseline and lifts it on 4/5 targets. Out-of-sample R² up to ~0.56 on vol, ~0.30 on volume — strong, tight, and a different universe from the event-based nulls. **Density healed the regression.**
+Residual-stacking on HAR/AR floors the model at the baseline and lifts it on 4/5 targets. Out-of-sample R² up to ~0.56 on vol, ~0.30 on volume — strong, tight, and a different universe from the event-based nulls. **Density resolved the regression.**
 
 ## Result 2 — FOMC text carries no forecasting signal
 

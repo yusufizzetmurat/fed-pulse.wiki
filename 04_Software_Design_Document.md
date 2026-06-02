@@ -29,7 +29,7 @@ Three-tier layout: a single-page Next.js frontend, a FastAPI backend composed of
 
 - **LSTM over Transformer for the time-series head.** The labelled corpus is small (thousands of rows, not millions). An LSTM with a six-feature input, 64 hidden units and two layers trains quickly and overfits predictably on an RTX 4080. Transformers are kept as a `[Stretch]` comparison.
 - **Three runtime modes rather than one.** The project question is whether runtime adaptation pays for itself. The three modes are the experimental arms: static inference (`fast`), cheap in-request adaptation (`quick_train`), and heavier scheduled adaptation (`real_train`).
-- **Elapsed time as a feature, not a gate.** The MVP treats days since the document as an ordinary numeric input. Folding it into an exponential-decay coefficient on the text representation is the next upgrade; see `06_Deep_Learning_Roadmap.md §1`.
+- **Elapsed time as a feature, not a gate.** The MVP treats days since the document as an ordinary numeric input. Folding it into an exponential-decay coefficient on the text representation is a planned enhancement; see `06_Deep_Learning_Roadmap.md §1`.
 - **Separate offline pipeline.** Online reproducibility does not depend on ingestion being fast. The pipeline writes immutable training packages; the online service consumes a checkpoint and a small dataset cache.
 - **Single data volume.** Both the backend and the frontend mount `./data` → `/data`. The frontend uses it to read document metadata for listing; the backend uses it to read training packages and scraped text.
 
@@ -56,7 +56,7 @@ Three-tier layout: a single-page Next.js frontend, a FastAPI backend composed of
 
 **Aggregation.** Each chunk receives a three-way (or two-way, for the fallback) score distribution. Distributions are summed by label, divided by the chunk count, and the argmax is returned as the prediction. Raw per-label means are returned alongside for UI display. Source: `sentiment.py:106-130`.
 
-**Design choice: summing distributions, not voting on chunk argmaxes.** Averaging preserves calibration when a long passage contains one strongly hawkish paragraph among several neutral ones; voting would over-weight the strongest chunk. Confidence interpretation downstream depends on the averaged value.
+**Summing distributions, not voting on chunk argmaxes.** Averaging preserves calibration when a long passage contains one strongly hawkish paragraph among several neutral ones. Voting would over-weight the strongest chunk. Confidence interpretation downstream depends on the averaged value.
 
 ### 3.2 Forecaster service
 
@@ -88,9 +88,9 @@ Defined at `forecaster.py:145-193`. Built for a record list by `build_feature_ve
 | `quick_train` | `train_model` inside `forecast_quantitative_series` | 18 | 32 | 5e-4 | 4 | no |
 | `real_train` | `bootstrap_checkpoint` from `main.py:156` | 120 | 64 | 3e-4 | 12 | yes |
 
-**Multi-step inference.** `forecast_quantitative_series` (`forecaster.py:950-1054`) predicts next-point close/volatility from the last 5-row window, then rolls the window forward by synthesising a new `FeatureVector` with the predicted close/volatility and the original sentiment score; repeats for `horizon_steps` (1, 3, 5, or 10). Design choice: keep the sentiment score constant across the forecast window because the trigger is a single document with no follow-up signal. Planned refinement under FR-23 applies elapsed-decay to each synthesised step.
+**Multi-step inference.** `forecast_quantitative_series` (`forecaster.py:950-1054`) predicts next-point close/volatility from the last 5-row window, then rolls the window forward by synthesising a new `FeatureVector` with the predicted close/volatility and the original sentiment score; repeats for `horizon_steps` (1, 3, 5, or 10). The sentiment score stays constant across the forecast window because the trigger is a single document with no follow-up signal. Planned refinement under FR-23 applies elapsed-decay to each synthesised step.
 
-**Confidence bands.** 80% bands with `z = 1.2816`. Close band width is `max(pred_close, 1.0) * sample_std(returns) * z * √step_index`. Volatility band width is `max(sample_std(vol_changes), latest_vol * 0.08, 0.00015) * z * √step_index`. Source: `forecaster.py:869-906`. Design choice: the minimum floor prevents degenerate zero-width bands when the history window is unusually flat.
+**Confidence bands.** 80% bands with `z = 1.2816`. Close band width is `max(pred_close, 1.0) * sample_std(returns) * z * √step_index`. Volatility band width is `max(sample_std(vol_changes), latest_vol * 0.08, 0.00015) * z * √step_index`. Source: `forecaster.py:869-906`. The minimum floor prevents degenerate zero-width bands when the history window is unusually flat.
 
 **Checkpoint contract.** `.pt` file with `{model_state_dict, best_loss, metrics, model_config, training_summary, input_size, sequence_length, close_scale}`. Reloading preserves the `model_config` so that historical checkpoints trained with different `hidden_size` can still be consumed. Source: `forecaster.py:316-345`.
 
@@ -116,7 +116,7 @@ Pooled output (dim 768 = FOMC-RoBERTa hidden size) is passed through `chunk_proj
 
 **yfinance client.** `yfinance.Ticker(symbol).history(start, end, auto_adjust=True)`, robust to `MultiIndex` columns (`_close_series_from_frame:9-16`).
 
-**Holiday fallback.** Any date-resolution request pulls `start = target - (lookback_days + extra_days)` and `end = target + 1`. The latest trading day at or before the target is selected. If the nearest trading day is more than `lookback_days` before target, a `RuntimeError` is raised. `fetch_market_snapshot:48-90`. Design choice: predictable failure mode rather than silently skipping days.
+**Holiday fallback.** Any date-resolution request pulls `start = target - (lookback_days + extra_days)` and `end = target + 1`. The latest trading day at or before the target is selected. If the nearest trading day is more than `lookback_days` before target, a `RuntimeError` is raised. `fetch_market_snapshot:48-90`. This gives a predictable failure mode rather than silently skipping days.
 
 **Rolling volatility.** `close.pct_change().rolling(5).std()`. Shared across `fetch_market_snapshot`, `fetch_market_sequence`, and `fetch_realized_forward` so the history window and the forward realised window are consistent.
 
@@ -134,7 +134,7 @@ Pooled output (dim 768 = FOMC-RoBERTa hidden size) is passed through `chunk_proj
 
 **Output.** Two pairs of artefacts per run: `fomc_statements.json/.csv` and `fomc_minutes.json/.csv`. CSV is produced from the same payload for tooling that cannot consume JSON. Fields: `{date, meeting_type, title, url, source_page, document_type, text, scraped_at_utc}`.
 
-**Design choice. Stateless, idempotent.** Each call overwrites both artefacts. Versioning is done at the training-package layer, not at scraper output, so that re-running the scraper for a minor CSS update does not require a new package id.
+**Stateless, idempotent.** Each call overwrites both artefacts. Versioning is done at the training-package layer, not at scraper output, so that re-running the scraper for a minor CSS update does not require a new package id.
 
 ### 3.5 Data pipeline
 
@@ -305,6 +305,6 @@ Visible sections from top to bottom:
 
 ## 8. Open design questions
 
-- Where does the elapsed decay apply. To the sentiment scalar, the full sentence embedding, or the attention values? The prototype will run both single-scalar (fastest to implement) and full-vector (closer to the proposal's original phrasing) and pick the one that wins on the reporting holdout.
+- Where does the elapsed decay apply. To the sentiment scalar, the full sentence embedding, or the attention values? The prototype will run both single-scalar and full-vector (closer to the proposal's original phrasing) and pick the one that wins on the reporting holdout.
 - Should `real_train` also persist the training summary under `artifacts/experiments/`? Currently only the checkpoint is written; the summary lives only inside the job state. Persisting it would let the project cite real-train runs by id.
 - Should the frontend support multi-symbol forecasts in one request? Out of scope for the project; tracked as `[Stretch]`.

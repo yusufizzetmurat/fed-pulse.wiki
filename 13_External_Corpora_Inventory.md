@@ -99,7 +99,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **URL:** https://huggingface.co/datasets/takala/financial_phrasebank
 - **Citation:** Malo et al. (2014). 4,846 finance news sentences labelled positive / negative / neutral across four annotator-agreement thresholds (50/66/75/100%).
 - **Axes covered:** sentiment on **company news**, NOT monetary-policy stance.
-- **Notes:** Downloaded as `data/external/financial_phrasebank/FinancialPhraseBank-v1.0/` from the HF resolve endpoint (SHA-256 of all four .txt files recorded in `SOURCES.lock`). **Deliberately NOT routed to the source registry**: the positive/negative/neutral labels are about company commercial news, mostly Finnish corporates ("GAAP earnings rose 5%", "Company X laid off employees"). Mapping positive → dovish or positive → hawkish has no academic basis. The corpus is reserved for **continued-pretraining of the FinBERT-FedAdjacent checkpoint** (Araci recipe, §2 Lever 3 in `06_Deep_Learning_Roadmap.md`).
+- **Notes:** Downloaded as `data/external/financial_phrasebank/FinancialPhraseBank-v1.0/` from the HF resolve endpoint (SHA-256 of all four .txt files recorded in `SOURCES.lock`). Not routed to the source registry: the positive/negative/neutral labels are about company commercial news, mostly Finnish corporates ("GAAP earnings rose 5%", "Company X laid off employees"). Mapping positive → dovish or positive → hawkish has no academic basis. The corpus is reserved for **continued-pretraining of the FinBERT-FedAdjacent checkpoint** (Araci recipe, §2 Lever 3 in `06_Deep_Learning_Roadmap.md`).
 - **Last-modified:** 2025-12-15T05:51:57.000Z
 
 ### Gürkaynak–Sack–Swanson factor decomposition (IJCB 2005)
@@ -110,12 +110,12 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Citation:** Gürkaynak, R. S., Sack, B., Swanson, E. T. (2005). 'Do Actions Speak Louder Than Words? The Response of Asset Prices to Monetary Policy Actions and Statements.' IJCB 1(1), 55–93.
 - **Axes covered:** factor (target-rate vs forward-guidance shocks per FOMC meeting). Stance-unlabelled — the factor decomposition is continuous, not categorical, so rows populate `multi_axis_extras` only and do NOT enter the hawkish/dovish/neutral training pool.
 - **Pipeline:** `scripts/extract_gss_factors.py` parses the IJCB PDF's Table 2 (pages 4-6) and Table 3 (page 7) into the two CSVs. `_iter_gss_factors_records` in `backend/app/data/ingest_sources.py` loads both, joins the surprise window onto each meeting, and emits one registry row per FOMC date with `{gss_target_factor, gss_path_factor, gss_fomc_statement, surprise_30min_bp, surprise_1hour_bp, surprise_1day_bp, diff_wide_minus_tight, diff_daily_minus_tight}` on `multi_axis_extras`. Ingested via `python -m app.data.ingest_sources --include-gss-factors`.
-- **Caveats:** coverage stops at 2004-12-14 (the cutoff of the IJCB 2005 appendix). The 17-Sep-01 surprise row is marked `omitted` per the paper (intraday futures quotes were unavailable that morning); the loader maps it to `None` so downstream consumers can skip cleanly. A modern continuation of the factor series (Swanson 2021 JME) would extend through 2020+ but the JME supplement is methodology-only, so the modern extension stays out of reach until the author publishes data.
+- **Caveats:** coverage stops at 2004-12-14 (the cutoff of the IJCB 2005 appendix). The 17-Sep-01 surprise row is marked `omitted` per the paper (intraday futures quotes were unavailable that morning); the loader maps it to `None` so downstream consumers skip it without error. A modern continuation of the factor series (Swanson 2021 JME) would extend through 2020+ but the JME supplement is methodology-only, so the modern extension stays out of reach until the author publishes data.
 
 ### Swanson three-factor update — ABANDONED 2026-05-14
 
 - **Kind:** paper_replication
-- **Status:** abandoned. The Journal of Monetary Economics 2021 supplement turned out to be a 3-page formula PDF with no per-meeting time series. The author's homepage xlsx link is dead and the web archive has no snapshot. Without a CSV the source is unusable.
+- **Status:** abandoned. The Journal of Monetary Economics 2021 supplement is a 3-page formula PDF with no per-meeting time series. The author's homepage xlsx link is dead and the web archive has no snapshot. Without a CSV the source is unusable.
 - **URLs probed:**
   - https://www.federalreserve.gov/econresdata/notes/feds-notes/2015/effects-fomc-text-on-market-expectations-20151113.html (Fed Note, 404)
   - https://www.ericswanson.org/papers/pre-and-post-ZLB-factors-extended.xlsx (404)
@@ -123,7 +123,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
   - https://www.ericswanson.org/data/three-monetary-policy-factors.xlsx (404)
   - https://www.newyorkfed.org/medialibrary/media/research/economists/sack/GSSShocks.xls (302 → 404)
   - https://web.archive.org/web/2021–2024/... (no archived copy of the xlsx)
-  - JME 2021 online supplement (downloaded 2026-05-14 by the user): methodology only, no data series.
+  - JME 2021 online supplement (downloaded 2026-05-14): methodology only, no data series.
 - **Citation:** Gürkaynak, Sack, Swanson (IJCB 2005); modern continuation Swanson (J. Mon. Econ. 2021).
 - **Axes covered:** factor (target-rate / forward-guidance / asset-purchase shocks per FOMC meeting since 1991).
 - **Notes:** Adapter code was never added (PR #120 carried the inventory entry only). If a CSV materialises through direct contact with Eric Swanson later, follow the Op-Fed adapter pattern in `backend/app/data/ingest_sources.py::_iter_op_fed_records` to wire it in.
@@ -135,7 +135,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Citation:** Aruoba & Drechsel (NBER w29307). Narrative identification of monetary policy shocks from FOMC text.
 - **Axes covered:** factor
 - **Notes:** Posted on Aruoba's UMD page. Per-meeting shock series, csv format last time it was published.
-- **Last-modified:** <urlopen error [Errno -2] Name or service not known>
+- **Last-modified:** DNS resolution failed; source not yet retrieved.
 
 ### Cieslak–Schrimpf monetary-vs-growth news
 
@@ -157,7 +157,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
   - https://spiral.imperial.ac.uk/bitstream/10044/1/30715/2/Hansen_McMahon_JIE_2016_revised_version.pdf (404)
 - **Citation:** Hansen & McMahon (J. Int. Econ. 2016). 'Shocking Language' — LDA topic shares over FOMC statements (15-topic distribution per meeting since 1998, ~150 rows).
 - **Axes covered:** topic
-- **Notes:** Path forward: (a) email Stephen Hansen for the LDA topic-share CSV, or (b) pull from the JIE 2016 online supplement (subscription required). Until then this source stays missing.
+- **Notes:** Two recovery routes exist: (a) the LDA topic-share CSV via direct contact with Stephen Hansen, or (b) the JIE 2016 online supplement (subscription required). The source remains missing pending either.
 - **Last-modified:** all URLs blocked when probed 2026-05-14T08:25:00Z.
 
 ### Lucca–Trebbi communication index — ABANDONED 2026-05-14
