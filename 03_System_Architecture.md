@@ -80,11 +80,10 @@ flowchart TB
     end
 
     subgraph Services
-        enc[services/text_encoder.py<br/>chunked embeddings + scores]
-        sent[services/sentiment.py<br/>thin delegate to text_encoder]
+        enc[services/text_encoder.py<br/>chunked embeddings + scores + sentiment]
         fcst[services/forecaster.py<br/>LSTM + TimeDecayAttention + ChunkAttentionPooler]
         mkt[services/market_data.py<br/>yfinance client]
-        scr[services/scraper.py<br/>FOMC page parser]
+        scr[services/scraper_*.py<br/>statements, minutes, speeches, testimonies,<br/>press_conferences, beige_book, regional_research]
     end
 
     subgraph Data Pipeline

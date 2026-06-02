@@ -28,7 +28,7 @@ Three-tier layout: a single-page Next.js frontend, a FastAPI backend composed of
 ### 2.2 Key design choices and their rationale
 
 - **LSTM over Transformer for the time-series head.** The labelled corpus is small (thousands of rows, not millions). An LSTM with a six-feature input, 64 hidden units and two layers trains quickly and overfits predictably on an RTX 4080. Transformers are kept as a `[Stretch]` comparison.
-- **Three runtime modes rather than one.** The project question is whether runtime adaptation pays for itself. The three modes are the experimental arms: static inference (`fast`), cheap in-request adaptation (`quick_train`), and heavier scheduled adaptation (`real_train`).
+- **Single `fast` runtime mode (post-#265).** Earlier drafts of the project carried three modes (`fast`, `quick_train`, `real_train`) as experimental arms for runtime adaptation; PR #265 retired the async `/train-jobs` queue and moved encoder fine-tuning offline. `forecast_mode` survives only as a defaulted arg and a history-DB column for backwards compatibility. Cold start does a one-shot bootstrap guarded by an in-process lock plus a cross-process file lock; subsequent requests serve from the checkpoint.
 - **Elapsed time as a feature, not a gate.** The MVP treats days since the document as an ordinary numeric input. Folding it into an exponential-decay coefficient on the text representation is a planned enhancement; see `06_Deep_Learning_Roadmap.md §1`.
 - **Separate offline pipeline.** Online reproducibility does not depend on ingestion being fast. The pipeline writes immutable training packages; the online service consumes a checkpoint and a small dataset cache.
 - **Single data volume.** Both the backend and the frontend mount `./data` → `/data`. The frontend uses it to read document metadata for listing; the backend uses it to read training packages and scraped text.
@@ -83,10 +83,10 @@ Defined at `forecaster.py:145-193`. Built for a record list by `build_feature_ve
 
 | Mode | Entry point | Epochs | Batch | LR | Patience | Persists? |
 |---|---|---|---|---|---|---|
-| `fast` cold start | `bootstrap_checkpoint` from `main.py:225` | 60 | 64 | 4e-4 | 8 | yes |
+| `fast` cold start | `bootstrap_checkpoint` from `main.py` (seed=11 since #paper-critical) | 60 | 64 | 4e-4 | 8 | yes |
 | `fast` warm | none (pure inference) | - | - | - | - | - |
-| `quick_train` | `train_model` inside `forecast_quantitative_series` | 18 | 32 | 5e-4 | 4 | no |
-| `real_train` | `bootstrap_checkpoint` from `main.py:156` | 120 | 64 | 3e-4 | 12 | yes |
+
+`quick_train` and `real_train` were retired in PR #265; the asynchronous `/train-jobs` queue and its polling endpoint were removed along with them. `forecast_mode` survives as a defaulted arg and a history-DB column for back-compat only.
 
 **Multi-step inference.** `forecast_quantitative_series` (`forecaster.py:950-1054`) predicts next-point close/volatility from the last 5-row window, then rolls the window forward by synthesising a new `FeatureVector` with the predicted close/volatility and the original sentiment score; repeats for `horizon_steps` (1, 3, 5, or 10). The sentiment score stays constant across the forecast window because the trigger is a single document with no follow-up signal. Planned refinement under FR-23 applies elapsed-decay to each synthesised step.
 
