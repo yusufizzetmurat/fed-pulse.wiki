@@ -132,7 +132,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 
 - **Kind:** paper_replication
 - **URL:** https://www.aruoba.econ.umd.edu/research/
-- **Citation:** Aruoba & Drechsel (NBER w29307). Narrative identification of monetary policy shocks from FOMC text.
+- **Citation:** Aruoba & Drechsel (NBER w32417). Narrative identification of monetary policy shocks from FOMC text.
 - **Axes covered:** factor
 - **Notes:** Posted on Aruoba's UMD page. Per-meeting shock series, csv format last time it was published.
 - **Last-modified:** DNS resolution failed; source not yet retrieved.

@@ -80,13 +80,13 @@ Pre-trained on financial text; fine-tuned for sentence-level sentiment. Used in 
 ```bibtex
 @misc{gtfintechlab_fomc_roberta,
   author       = {{Georgia Tech FinTech Lab}},
-  title        = {{FOMC-RoBERTa: any-experiment checkpoint}},
+  title        = {{FOMC-RoBERTa} model card},
   year         = {2023},
-  howpublished = {\url{https://huggingface.co/gtfintechlab/fomc-roberta-any-exp}}
+  howpublished = {\url{https://huggingface.co/gtfintechlab/FOMC-RoBERTa}}
 }
 ```
 
-Gated checkpoint paired with Shah et al. 2023. Fed Pulse uses it as an optional fallback behind the pinned primary `ZiweiChen/FinBERT-FOMC`, loaded when `HF_TOKEN` is set and access is granted.
+Paired with Shah et al. 2023. The earlier `fomc-roberta-any-exp` mirror is dead on HF Hub; the working canonical id is `gtfintechlab/FOMC-RoBERTa`. Fed Pulse pins the canonical id in the registry; the encoder is excluded from the primary NLP table under R-13 (contamination against the TDW corpus this project ingests).
 
 ### ZiweiChen. FinBERT-FOMC (model card)
 
@@ -150,12 +150,12 @@ Adds a discourse-simplification preprocessing step before aspect-based sentiment
 ### ICAIF 2024, "Is Small Really Beautiful for Central Bank Communication?"
 
 ```bibtex
-@inproceedings{icaif2024smallbeautiful,
+@inproceedings{kim2024smallbeautiful,
+  author    = {Kim, Wonseong and Sp\"orer, Jan and Lee, Choong Lyol and Handschuh, Siegfried},
   title     = {Is Small Really Beautiful for Central Bank Communication? Evaluating Language Models for Finance: Llama-3-70B, GPT-4, FinBERT-FOMC, FinBERT, and VADER},
   booktitle = {Proceedings of the Fifth ACM International Conference on AI in Finance (ICAIF '24)},
   year      = {2024},
-  doi       = {10.1145/3677052.3698675},
-  note      = {Full author list to be copied from the ACM DL page on download; likely overlaps with the St. Gallen group (Kim, Lee, Niklaus, Handschuh) based on repository hosting.}
+  doi       = {10.1145/3677052.3698675}
 }
 ```
 

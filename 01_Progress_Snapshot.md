@@ -339,7 +339,7 @@ Two PR batches of five PRs each landed on `dev` since the 2026-05-05 entry: the 
 | 4.9 Conformal bands | hardcoded z=1.2816 | split-conformal with Lei–Wasserman correction, manifest persisted next to checkpoint |
 | 4.10 Permanent ablation rows | not started | `configs/ablation_*.yaml` + loader + `--ablation-config` flag |
 | 5.6 Block-bootstrap CIs | not started | `evaluation/bootstrap.py` + `ci_lo`/`ci_hi` columns in regime aggregator |
-| 6.1–6.2 App Router foundation | shadcn shell only | full shell + dialog/tooltip/progress/tabs primitives |
+| 6.1–6.2 Pages-Router foundation | shadcn shell only | full shell + dialog/tooltip/progress/tabs primitives |
 | 6.3 Document ingestion | not started | paste / PDF / DOCX / URL all live |
 | 6.4 / 6.5 / 6.7 Multi-axis + XAI + credibility panels | not started | fixture-driven scaffolds auto-promote to live data |
 | 6.8 Conformal-bands chart | not started | backend ships `forecast_band_source`; frontend label switch is a one-liner follow-up |
