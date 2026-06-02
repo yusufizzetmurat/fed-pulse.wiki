@@ -39,3 +39,21 @@ The intraday event frame was initially underpowered (n=73 OOS, p=0.29). It was t
 **The clean-room rebuild confirms the FOMC-text null for forecasting, more rigorously than before.** The prior null was reached through a pipeline with four real defects; the corrected pipeline reaches the *same* null — which strengthens, not weakens, confidence in it. Text adds no robust direction or magnitude signal, on the event frame or the broad daily corpus, with frozen or fine-tuned encoders. The project's one positive result — a QLIKE-trained deep model beating HAR on intraday realized volatility (page 22) — is unaffected and remains the only edge.
 
 **Methodological note (kept deliberately).** An intermediate result looked significant (daily direction, p≈0.02) and was briefly promising. It did not survive the robustness sweep or the fine-tune decider. It is recorded here as a cautionary example: a single hyperparameter setting clearing p<0.05, taken in isolation, is exactly the irreproducible finding that rigorous checks exist to catch. The honest deliverable of this round is a re-confirmed null plus a set of upstream bug fixes — not a new model.
+
+## Epilogue (2026-06-02) — the regime fusion was text-*negative*; fixed to text-*neutral*
+
+The served vol-**regime** classifier (the dashboard "second opinion", a gated text+market fusion on the dense daily panel) wasn't merely null — it was text-*negative*: fused macro-F1 **0.592 < its gate-off market path 0.608** at 1-day, with the fused−market block-bootstrap CI strictly below zero. A null model should be *neutral* (a good model can choose to ignore unhelpful text); a negative one is a bug.
+
+The cause was the **gate**, not the data (the panel is already dense — 5385 bars — with a floored scalar gate). The supervised-contrastive (SupCon) term trained the text representation to look label-useful on the train fold, and nothing penalised an open gate, so it opened and overfit text noise out-of-sample.
+
+The fix is structural and is now the **canonical** config in `fed_comms_regime` / `gated_fusion`:
+
+- **output-level residual fusion** — `pred = market_logits + gate·text_head(zt)`, with the market head **directly supervised**, so as gate→0 the fused output collapses to the market head *exactly*;
+- **gate regularisation** — L1 penalty on the gate + closed gate init (`supcon_weight=0`, `gate_l1_weight=0.1`, `gate_init_bias=−3`).
+
+| arm | 1-day fused | gate-off market | gate | read |
+| --- | ---: | ---: | ---: | --- |
+| anchor (old SupCon fusion) | 0.592 | 0.608 | 0.48–0.66 | text-negative (CI < 0) |
+| **neutral residual (canonical)** | **0.629** | **0.631** | **≈0.01** | **text-neutral (CI includes 0)** |
+
+The gate collapses to ≈0.01 and the drag shrinks ~20× (−0.040 → −0.002, CI now includes 0): the model is free to use FOMC text and **learns to ignore it**. HAR-tercile (0.687) remains the headline predictor; the fusion is ~0.06 below it but no longer drags below its own market path. This does not overturn the null — text still adds no forecasting signal — it makes the demonstration honest: *a correctly-built fusion discounts uninformative text rather than being hurt by it.* Full detail in `docs/research/late-fusion-gated-neutral-result.md`.

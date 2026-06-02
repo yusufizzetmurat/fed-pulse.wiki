@@ -1,10 +1,11 @@
-# Progress Snapshot: 2026-06-01
+# Progress Snapshot: 2026-06-02
 
-Reference commit: `207a1d3` on `dev`. The dashboard now ships the honest model lineup mandated by the
+Reference commit: `be1d247` on `dev`. The dashboard now ships the honest model lineup mandated by the
 comprehensive-null re-confirmation in wiki §24: HAR-tercile is the forecasting headline, QLIKE-DLq RV
 ensemble is the volatility edge, the new HAR-based volume head powers an "Expected Volume" card, and the
-late-fusion text+market classifier is rendered as a demoted "second opinion" with the measured
-weaker-baseline gap made explicit in the UI. Text panels (stance, sentiment breakdown, semantic diff,
+late-fusion text+market classifier is rendered as a demoted "second opinion" — now reported as
+**text-neutral** (the §24 gate fix collapses the learned gate to ≈0, so the fusion matches its own
+market-only path instead of dragging below it). Text panels (stance, sentiment breakdown, semantic diff,
 XAI, historical analogs) stay on the dashboard as the descriptive layer; the UI discipline keeps them
 visually distinct from the forecast cards so they cannot read as inputs to the price/vol prediction.
 
@@ -13,8 +14,10 @@ visually distinct from the forecast cards so they cannot read as inputs to the p
 - **Short-horizon realized volatility.** Three-class forward-RV regime (Low / Medium / High) from HAR's
   continuous forecast bucketed into terciles. Pooled walk-forward macro-F1 from §20 Result 2:
   **0.687 at 1-day, 0.685 at 1-week, 0.654 at 1-month** (random floor 0.333, majority floor 0.18). HAR-tercile
-  is the best classifier on this surface and beats both market-only (0.608 / 0.684 / 0.620) and the
-  text+market fusion (0.592 / 0.675 / 0.582).
+  is the best classifier on this surface and stays ahead of both the market-only baseline (0.608 / 0.684 / 0.620)
+  and the text+market fusion. After the §24 gate fix the fusion is **text-neutral**: with output-level residual
+  fusion its 1-day macro-F1 is **0.629**, matching its own gate-off market path (0.631, gate ≈ 0.01) rather than
+  the old text-negative 0.592 — the model is free to use FOMC text and learns to ignore it.
 - **Realized vol point + conformal band.** QLIKE-DLq ensemble (5 seeds × 3 horizons = 15 .pt weights on
   `yusufizzetmurat/fomc-rv-qlike-forecaster`). Beats HAR by ~10% in QLIKE loss at every horizon. Conformal
   80% / 90% bands; empirical 90% coverage 85–92% across horizons. Methodology in §22.
