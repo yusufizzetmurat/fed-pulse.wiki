@@ -62,27 +62,52 @@ No encoder, in any mode (full PCA-16 / delta-only / standalone), beats the mean 
 ## Bootstrap CIs + Diebold-Mariano on the text-vs-HAR contribution
 
 The dense-fomc-text result above is a delta of R² point estimates. A formal
-uncertainty bound on the same arms — bootstrap CIs on R² and on the (text −
-HAR) delta, plus a Diebold-Mariano test on the per-day squared-error losses —
-makes the null defensible against the "you only reported a point estimate"
-critique. n=262 FOMC test days pooled across 5 walk-forward folds; 10,000 iid
-bootstrap iterations; DM is one-sided H1 *text loss < HAR loss* with a
-Newey-West HAC lag of `h−1` and the Harvey-Leybourne-Newbold small-sample
-correction.
+uncertainty bound on the same arms — block-bootstrap CIs on the (text − HAR)
+delta plus a Diebold-Mariano test on the per-day squared-error losses — makes
+the null defensible against the "you only reported a point estimate" critique.
+n=262 FOMC test days pooled across 5 walk-forward folds; 10,000 moving-block
+bootstrap iterations with block length equal to the forecast horizon, blocks
+sampled within fold so the resampling never synthesises a cross-fold seam;
+DM is one-sided H1 *text loss < HAR loss* with a Newey-West HAC lag of `h−1`
+and the Harvey-Leybourne-Newbold small-sample correction.
 
-| horizon | R² HAR-only | R² HAR+text | Δ R² (text − HAR) | 95% CI on Δ | DM p (one-sided) |
-| --- | ---: | ---: | ---: | --- | ---: |
-| rv_1 | +0.224 [+0.150, +0.303] | +0.209 [+0.104, +0.314] | −0.015 | [−0.072, +0.035] | 0.71 |
-| rv_3 | +0.425 [+0.326, +0.518] | +0.433 [+0.332, +0.526] | +0.007 | [−0.007, +0.021] | 0.073 |
-| rv_5 | +0.553 [+0.468, +0.622] | +0.530 [+0.433, +0.609] | −0.023 | [−0.072, +0.011] | 0.87 |
+| horizon | R² HAR-only | R² HAR+text | Δ R² (text − HAR) | 95% CI on Δ (block) | 95% CI on Δ (iid) | DM p |
+| --- | ---: | ---: | ---: | --- | --- | ---: |
+| rv_1 | +0.224 | +0.209 | −0.015 | [−0.071, +0.035] | [−0.072, +0.035] | 0.71 |
+| rv_3 | +0.425 | +0.433 | +0.007 | [−0.004, +0.021] | [−0.007, +0.021] | 0.073 |
+| rv_5 | +0.553 | +0.530 | −0.023 | [−0.072, +0.010] | [−0.072, +0.011] | 0.87 |
 
-All three Δ CIs include zero and the Diebold-Mariano test is nowhere near
-significant in either direction. The HAR-only baseline at rv_5 sits at
-0.553 [0.468, 0.622] — the **0.56 headline R² on the dense daily panel
-belongs to HAR**, not to the text-augmented model. Caveat: the bootstrap
-is iid rather than block-resampled at block=h; the existing project precedent
-in `backend/app/eval/paired_comparisons.py` uses the same convention, and
-block resampling would shift CIs ~10–20% but not move the null.
+All three Δ CIs straddle zero under both resampling schemes and the DM test
+is nowhere near significant in either direction. The block correction
+tightens the rv_3 interval by about 10% (the right direction for a
+within-block dependence correction) and is a no-op at rv_1 and rv_5. The
+HAR-only baseline at rv_5 sits at 0.553 [+0.468, +0.622] — the **0.56
+headline R² on the dense daily panel belongs to HAR**, not to the
+text-augmented model.
+
+### Documented power on the null
+
+A null result is only meaningful if the test could have detected a
+non-trivial effect at the same sample size. We back the null with a power
+analysis. Standard error of Δ(R²) is derived two ways (the bootstrap
+distribution above, and a Newey-West HAC SE with lag `h−1` and a Bartlett
+kernel on the per-day loss differences); the two methods agree within 1%
+across all three horizons. Minimum detectable effect (MDE) at 80% power and
+α=0.05 one-sided uses MDE = (z_α + z_β) × SE = 2.487 × SE.
+
+| horizon | SE on Δ(R²) | MDE @ 80% power |
+| --- | ---: | ---: |
+| rv_1 | 0.027 | 0.068 |
+| rv_3 | 0.007 | 0.018 |
+| rv_5 | 0.021 | 0.052 |
+
+At n=262 the text-vs-HAR comparison is powered to detect a marginal R² of
+**0.018** at the cleanest horizon (rv_3) and **0.052** at rv_5; the observed
+deltas at every horizon sit well inside their respective null bands. We
+report a null with documented power: marginal R² gains above ~0.05 at the
+5-day horizon are ruled out at 80% power; smaller true effects are by
+construction undetectable at this sample size, which itself is the binding
+constraint set by ~8 FOMC meetings per year over the eval window.
 
 ## Synthesis — what FOMC text is actually good for
 
