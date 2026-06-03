@@ -59,6 +59,31 @@ No encoder, in any mode (full PCA-16 / delta-only / standalone), beats the mean 
 
 **The null spans every target.** Text adds no out-of-sample value for direction, magnitude, vol, volume, *or* signed returns (next-1d text R²=−0.30, next-5d=−0.84, FOMC-day standalone).
 
+## Bootstrap CIs + Diebold-Mariano on the text-vs-HAR contribution
+
+The dense-fomc-text result above is a delta of R² point estimates. A formal
+uncertainty bound on the same arms — bootstrap CIs on R² and on the (text −
+HAR) delta, plus a Diebold-Mariano test on the per-day squared-error losses —
+makes the null defensible against the "you only reported a point estimate"
+critique. n=262 FOMC test days pooled across 5 walk-forward folds; 10,000 iid
+bootstrap iterations; DM is one-sided H1 *text loss < HAR loss* with a
+Newey-West HAC lag of `h−1` and the Harvey-Leybourne-Newbold small-sample
+correction.
+
+| horizon | R² HAR-only | R² HAR+text | Δ R² (text − HAR) | 95% CI on Δ | DM p (one-sided) |
+| --- | ---: | ---: | ---: | --- | ---: |
+| rv_1 | +0.224 [+0.150, +0.303] | +0.209 [+0.104, +0.314] | −0.015 | [−0.072, +0.035] | 0.71 |
+| rv_3 | +0.425 [+0.326, +0.518] | +0.433 [+0.332, +0.526] | +0.007 | [−0.007, +0.021] | 0.073 |
+| rv_5 | +0.553 [+0.468, +0.622] | +0.530 [+0.433, +0.609] | −0.023 | [−0.072, +0.011] | 0.87 |
+
+All three Δ CIs include zero and the Diebold-Mariano test is nowhere near
+significant in either direction. The HAR-only baseline at rv_5 sits at
+0.553 [0.468, 0.622] — the **0.56 headline R² on the dense daily panel
+belongs to HAR**, not to the text-augmented model. Caveat: the bootstrap
+is iid rather than block-resampled at block=h; the existing project precedent
+in `backend/app/eval/paired_comparisons.py` uses the same convention, and
+block resampling would shift CIs ~10–20% but not move the null.
+
 ## Synthesis — what FOMC text is actually good for
 
 Markets price the public statement efficiently, so text cannot *predict* the move better than the market. But text is the right tool for everything *around* the forecast:

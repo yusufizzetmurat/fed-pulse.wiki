@@ -1188,17 +1188,21 @@ across encoder × fold × seed cells; `n_resamples=1000`, coverage
 (20 cells per encoder = 4 folds × 5 seeds; block-bootstrap
 `n_resamples=1000`, coverage 95%).
 
-> **Caveat — pending re-run.** This bake-off ran on 2026-05-15, two
-> weeks before the stance classifier serving fix (PRs #591/#594,
+> **Caveat — superseded by 2026-06-02 re-run.** This bake-off ran on
+> 2026-05-15, before the stance classifier serving fix (PRs #591/#594,
 > 2026-06-01) which repointed the cloud fallback to
 > `gtfintechlab/FOMC-RoBERTa` and pinned the label map
-> `LABEL_0/1/2 → dovish/hawkish/neutral`. Encoder ranking is unlikely
-> to flip on a 0.005–0.010 spread — the bake-off used the same
-> serving-time wrapper for every encoder — but the absolute macro-F1
-> magnitudes may shift after a re-run on the corrected label-map.
-> Treat the 0.637 / 0.632 / 0.627 numbers as ordinal evidence pending
-> the re-run; the substantive conclusion (CI-overlapped at the top)
-> is robust to the fix.
+> `LABEL_0/1/2 → dovish/hawkish/neutral`. The post-fix re-run on
+> 2026-06-02 is the current canonical reference and lands the
+> macro-F1 headline at **ZiweiChen FinBERT-FOMC 0.5082 ± 0.0069** and
+> **ProsusAI FinBERT 0.4967 ± 0.0069** across the official seed set
+> (5-fold expanding walk-forward, run id
+> `execution_20260602T091722Z`). The full re-run write-up sits in
+> [`docs/research/nlp-baseline-bakeoff-2026-06-02-rerun.md`](https://github.com/yusufizzetmurat/fed-pulse/blob/main/docs/research/nlp-baseline-bakeoff-2026-06-02-rerun.md);
+> the 0.637 / 0.632 / 0.627 numbers in the v3 table above are the
+> pre-fix snapshot retained as historical record. The substantive
+> conclusion (encoders CI-overlapped at the top) is robust across
+> both runs.
 
 ---
 

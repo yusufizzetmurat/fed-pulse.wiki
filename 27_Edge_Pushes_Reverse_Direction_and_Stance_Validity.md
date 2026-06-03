@@ -65,24 +65,50 @@ independent slice caught the false positive, mirroring Corner C→E.
 Text-as-prediction is closed; text-as-*description* is not. We validated the
 stance score `s = P(hawk) − P(dove)` against the **objective** funds-rate move
 (FRED `DFEDTARU` step per meeting — never in training, sidestepping the
-clean-label impasse). n=130 (101 hold / 20 hike / 9 cut).
+clean-label impasse). n=122 (93 hold / 20 hike / 9 cut), 2011-01-26 to
+2026-04-29, production xbank-DAPT multi-axis classifier.
 
 | test | value | read |
 |---|---|---|
-| **Spearman ρ(s, Δff)** | **+0.283**, perm-p 0.0006, CI [0.08, 0.46] | **valid**, but weak |
-| AUC hike-vs-cut | **0.80** [0.62, 0.94] | strong at the extremes |
-| mean s: cut / hold / hike | **−0.84 / −0.82 / +0.03** | the tell |
-| within-holds forward lead | +0.05 | no signalling inside holds |
+| **Spearman ρ(s, Δff)** | **+0.357**, perm-p 0.0002, CI [0.142, 0.534] | **valid**, low-moderate |
+| AUC hike-vs-cut | **0.794** [0.606, 0.933] | strong at the extremes |
+| mean s: cut / hold / hike | **−0.287 / −0.655 / +0.385** | the tell |
+| within-holds forward lead | +0.151 | weak signalling inside holds |
 
-**The stance instrument is VALID but weak and asymmetric — essentially a hike
-detector.** It separates hikes from cuts well but **cannot distinguish a hold
-from a cut** (mean s −0.82 vs −0.84) and is dovish-skewed (even hikes barely
-clear neutral). The first validated *positive* for the descriptive text layer,
-with honest limits. **Sharpening leads:** (1) the dovish end (hold-vs-cut) is
-where the head is blind — a class-balanced re-label/retrain there adds the most;
-(2) the absolute scale is mis-centred — recalibrate, or display stance as a
-rolling relative percentile (which is the part that carries signal).
+**The stance instrument is VALID but asymmetric — essentially a hike
+detector.** It separates hikes from cuts well and the hike end now clears
+neutral cleanly (mean s +0.385). The dovish-end ordering is **inverted**:
+cuts read more hawkish than holds (mean s −0.287 vs −0.655), so the
+instrument cannot be used as a fine-grained cut-vs-hold discriminator. The
+first validated *positive* for the descriptive text layer, with honest
+limits. **Sharpening leads:** (1) the dovish end (cut-vs-hold) is where the
+head is blind — a class-balanced re-label/retrain there adds the most;
+(2) the inverted cut/hold ordering suggests cut-associated statements carry
+hawkish framing that the classifier picks up, so re-labelling around
+concrete policy-direction cues would help.
 (`stance-instrument-validity-preregistration.md`)
+
+### Per-meeting confusion (cut / hold / hike)
+
+The mean-by-action separates hike from the dovish strata in the expected
+direction. The per-meeting confusion shows where the threshold-based
+classification still collapses on the dovish side. Thresholds picked from
+the base-rate quantiles of `s` over the 122 meetings:
+
+| true ↓ / pred → | cut | hold | hike | support |
+| --- | ---: | ---: | ---: | ---: |
+| cut | 0 | 7 | 2 | 9 |
+| hold | 9 | 80 | 4 | 93 |
+| hike | 0 | 6 | 14 | 20 |
+
+Per-class F1: cut **0.000** (every cut is mis-routed, almost always to
+hold), hold **0.860**, hike **0.700**. Macro-F1 **0.520**. The cut row is
+the binding constraint with support 9 — even when the mean is in the
+correct direction within the cut/hold pair, no single threshold puts an
+individual cut on the cut side. The validated descriptive scope is
+*hike-vs-not-hike* (the hike row is 14/20 clean), not a hawk-dove
+thermometer on the dovish side. Artifact:
+`data/artifacts/stance_instrument_validity/result.json`.
 
 ## Synthesis
 
