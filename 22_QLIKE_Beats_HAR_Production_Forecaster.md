@@ -26,6 +26,28 @@ Daily realized-variance forecast at h ∈ {1, 5, 22}, residual-stacked on HAR (H
 ### Architecture invariance of the win
 A QLIKE-trained leverage-effect LSTM (gated downside/upside realized-semivariance) beats HAR on QLIKE by the **same** margin as the MLP (h1 [+0.016, +0.026], h5 [+0.012, +0.028]), confirming the win is **loss-driven, not architecture-driven**. A causal TCN trained poorly in a single configuration (not a fair comparison; an exp-loss residual blow-up, bounded by a residual clamp but never converging well) — a training-config issue, not a finding.
 
+### Loss-isolation control — 5-seed Huber-vs-QLIKE on the same DL
+
+A direct isolation of the loss as the lever: the **same DL on the same features (HAR lags + RV / RS± / BV / RQ / skew / kurtosis / Parkinson / volume), no text**, trained twice — once on Huber, once on QLIKE — across the full official seed set {11, 29, 47, 71, 97}, 5-fold expanding walk-forward, embargo `h+1`, 300 epochs per fold per seed (CPU-only; ~70 s wall-clock for the whole batch). Artifact: `data/processed/intraday_rv_loss_ablation/seed_*/intraday_rv_bakeoff.json`.
+
+**QLIKE (lower better, mean ± std across seeds):**
+
+| horizon | HAR | DL-Huber | DL-QLIKE | DL-QLIKE vs HAR gain CI90 |
+| --- | ---: | ---: | ---: | --- |
+| h=1  | 0.2229 ± 0.0000 | 0.2200 ± 0.0025 | **0.1989 ± 0.0009** | [+0.017, +0.032] |
+| h=5  | 0.2194 ± 0.0000 | 0.2223 ± 0.0033 | **0.1988 ± 0.0024** | [+0.013, +0.029] |
+| h=22 | 0.3597 ± 0.0000 | 0.3837 ± 0.0160 | **0.3318 ± 0.0040** | [+0.003, +0.058] |
+
+**R² (higher better, mean ± std):**
+
+| horizon | HAR | DL-Huber | DL-QLIKE |
+| --- | ---: | ---: | ---: |
+| h=1  | 0.7464 ± 0.0000 | 0.7503 ± 0.0017 | 0.7355 ± 0.0014 |
+| h=5  | 0.7338 ± 0.0000 | 0.7318 ± 0.0021 | 0.7282 ± 0.0011 |
+| h=22 | 0.6044 ± 0.0000 | 0.5898 ± 0.0145 | 0.5863 ± 0.0030 |
+
+Read: **DL-Huber ties HAR on QLIKE** (h=1 nearly identical, h=5 marginally worse, h=22 actively worse). Same DL with the loss switched to QLIKE **strictly beats HAR on QLIKE at every horizon with CI strictly above zero** under the block bootstrap. On symmetric R², DL-QLIKE trades a sliver of accuracy for the asymmetric objective it was trained on, exactly as predicted. With architecture, features, training data, walk-forward folds, embargo, and seeds all held constant, **the loss is the entire lever behind the beat-HAR result**. Text is not in the picture; this is the cleanest possible loss-vs-no-loss attribution.
+
 ## Rate volatility — text is null even on the Fed's home turf
 
 The sharpest remaining prior for text was interest-rate volatility (the Fed directly controls the curve, so text-to-rate-vol should have the highest signal-to-noise). Targets: trailing-22-day realized vol of daily 2-year (FRED DGS2) and 10-year (TNX) yield changes, forecast forward at h ∈ {1, 5, 22}.
