@@ -28,5 +28,6 @@
 **Research findings**
 - [Text-as-Forecast: the Comprehensive Null](16_Text_Forecasting_Null)
 - [Production Forecaster: What Works](17_Production_Forecaster)
+- [Architecture and Encoder Bake-offs](20_Architecture_and_Encoder_Bakeoff)
 - [Related Work: Text + Market Fusion](18_Related_Work_Text_Market_Fusion)
 - [Project History — Trial Catalog](19_Project_History)
