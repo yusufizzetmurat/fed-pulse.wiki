@@ -69,7 +69,7 @@ Adjacent contract guards: `test_analyze_contract.py` pins the `/analyze` respons
 
 ### 2.6 Replay-mode pinned checkpoints + conformal bands
 
-Per-fold replay-mode checkpoints are pinned alongside conformal bands. The replay path is covered by `tests/unit/test_replay_mode.py` and `test_loop_persists_conformal_manifest.py`. Conformal coverage on the reporting holdout sits within ±5 percentage points of nominal (`test_conformal.py`, `test_conformal_classification.py`, `test_conformal_multi_head.py`, `test_conformal_class_conditional.py`).
+Per-fold replay-mode checkpoints are pinned alongside conformal bands. The replay path is covered by `tests/unit/test_replay_mode.py` and `test_loop_persists_conformal_manifest.py`. Conformal coverage on the reporting holdout is within ±5 percentage points of nominal (`test_conformal.py`, `test_conformal_classification.py`, `test_conformal_multi_head.py`, `test_conformal_class_conditional.py`).
 
 ## 3. How CI gates
 

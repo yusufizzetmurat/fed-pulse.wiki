@@ -1,6 +1,6 @@
 # Intraday-window reaction pivot — negative result
 
-**Status: closed, documented negative result.** In an adequately-powered design, FOMC statement text predicts neither the direction nor the magnitude of the intraday announcement-window reaction beyond a market-only baseline. This page records the hypothesis, method, and result.
+**Status: closed, documented negative result.** In an adequately-powered design, FOMC statement text predicts neither the direction nor the magnitude of the intraday announcement-window reaction beyond a market-only baseline.
 
 ## Hypothesis (Round 6 / Path 2)
 
@@ -34,9 +34,9 @@ An n=41 de-risk on the immediate direction window had looked promising (0.656) b
 
 ## Reading
 
-- **FOMC text does not predict the intraday reaction** in either direction or magnitude beyond a market-only baseline. On the immediate magnitude window, adding text degrades the forecast (market-only R²=+0.080 → full −0.062).
-- **The one positive figure is not about text.** Market-only immediate-magnitude R²=+0.080 (Spearman 0.256) reflects volatility clustering. Pre-announcement price action weakly predicts reaction size, a known ARCH-type market effect independent of FOMC communication.
-- **Cause is structural, not just "no signal."** The event design squeezes the problem into ~110 examples of a noisy target. FOMC statement text is near-templated meeting-to-meeting, so whole-document mean-pooled embeddings carry little discriminative variance. The reaction responds to the *surprise* (text minus expectation), which raw text level does not encode. These are limits of the construction, not proof that intraday text is uninformative.
+- FOMC text does not predict the intraday reaction in either direction or magnitude beyond a market-only baseline. On the immediate magnitude window, adding text degrades the forecast (market-only R²=+0.080 → full −0.062).
+- The one positive figure is not about text. Market-only immediate-magnitude R²=+0.080 (Spearman 0.256) reflects volatility clustering. Pre-announcement price action weakly predicts reaction size, a known ARCH-type market effect independent of FOMC communication.
+- Cause is structural, not just "no signal." The event design squeezes the problem into ~110 examples of a noisy target. FOMC statement text is near-templated meeting-to-meeting, so whole-document mean-pooled embeddings carry little discriminative variance. The reaction responds to the *surprise* (text minus expectation), which raw text level does not encode. These are limits of the construction, not proof that intraday text is uninformative.
 
 ## Decision
 

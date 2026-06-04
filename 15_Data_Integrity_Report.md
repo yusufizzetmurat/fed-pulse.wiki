@@ -82,9 +82,7 @@ Per-fold per-partition class membership (class 0 = calm, class 1 = normal, class
 
 The walk-forward window for `wf_fold_4` covers 2022, the start of the Fed's hike cycle. Realised forward 10-day volatility in that period sat above the quantile cutoffs the model was trained against on prior, lower-volatility data. Every event got labelled normal or high by the boundary fit, and the calm class vanished from the held-out slice.
 
-This is a defensible finding for the report:
-
-- It is a real macroeconomic regime shift, not a code defect.
+- The wf_fold_4 collapse is a real macroeconomic regime shift, not a code defect.
 - It explains why structural features (Tier 2 / Tier 3 in §6.3) hold non-zero accuracy on the same fold. The rich-feature block carries enough signal to distinguish classes 1 and 2 even without the class-0 anchor.
 - It motivates the per-fold quantile fit. A global quantile fit on the pooled distribution would not have shown this regime collapse.
 

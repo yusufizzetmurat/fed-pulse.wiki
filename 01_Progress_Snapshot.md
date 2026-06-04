@@ -43,7 +43,7 @@ market-only baseline (§23). The powered intraday n=167 rebuild reaches the same
 | --- | --- | --- |
 | Realised volatility from textual uncertainty (Corner A) | ΔQLIKE ≈ 0, 0/6 cells hit, Bonferroni CIs straddle zero | §26 |
 | Short-end rates from FOMC stance (Corner B), 2Y / 1Y | Adding stance worsens MSE in all four cells; DM p 0.19 – 0.68 | §26 |
-| MP-surprise (text-derived) → drift channel | Null. Market-derived MP surprise from FRED Fed-funds futures is the chip that ships | §23 |
+| MP-surprise (text-derived) → drift channel | Null. Market-derived MP surprise from FRED Fed-funds futures is the operational signal | §23 |
 
 Across direction, magnitude, volume, volatility, and rates, the FOMC-text signal does not improve
 forecasts at the available data scale. Text feeds the descriptive layer of the dashboard. The
@@ -102,7 +102,7 @@ or vol prediction.
 ## What ships in code but is not yet deployed
 
 - Pre-meeting consensus from FRED Fed-funds futures: endpoint scaffolding pending. The realised
-  market-derived MP-surprise chip lives on the `/analyze` response already.
+  market-derived MP-surprise is served in the `/analyze` response already.
 - 1994 – 2010 FOMC statement archive: older URL formats remain unreachable from the modern surfaces.
   Out of scope for the current corpus PR.
 - Dark-mode contrast audit: the light-theme round-2 darkening landed. Dark theme is a third pass.

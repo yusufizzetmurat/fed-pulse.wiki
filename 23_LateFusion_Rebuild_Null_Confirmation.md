@@ -8,7 +8,7 @@
 - **Event frame (n=109).** FOMC statement announcement-window reaction rebuilt from raw 1-minute SPY bars + the typed corpus, fully audited (no cross-day contamination, complete anchors). Immediate (14:00→14:30) and delayed (14:30→15:00) windows; pre-announcement features.
 - **Daily companion frame (n=1999).** One leak-safe row per typed Fed communication (statements, minutes, speeches, press conferences, testimony), 2006–2026, with a next-day reaction target (text public by close(t0); predict t0→t1). High-power frame to settle the question where n=109 cannot.
 - **Asserting embedder.** FinBERT-fed embeddings with a hard gate that refuses any non-expected model (repo name + `model_type` + dimension), so a silent fallback cannot contaminate the vectors. Whole-document encoding (chunk + pool), not first-512-token truncation.
-- **Late-fusion model + honest experiment.** Separate text and market branches fused late, two heads (direction / magnitude). Walk-forward with embargo, seed-averaged, market-only / text-only / full configurations, moving-block bootstrap and a paired McNemar test on the text lift, plus a with/without leak-control (text-on-market residualization) ablation.
+- **Late-fusion model and experiment.** Separate text and market branches fused late, two heads (direction / magnitude). Walk-forward with embargo, seed-averaged, market-only / text-only / full configurations, moving-block bootstrap and a paired McNemar test on the text lift, plus a with/without leak-control (text-on-market residualization) ablation.
 
 ## Bugs the rebuild found and fixed
 
@@ -36,7 +36,7 @@ The intraday event frame was initially underpowered (n=73 OOS, p=0.29). It was e
 
 ## Conclusion
 
-The clean-room rebuild confirms the FOMC-text null for forecasting, more rigorously than before. The prior null was reached through a pipeline with four real defects; the corrected pipeline reaches the same null. Text adds no robust direction or magnitude signal, on the event frame or the broad daily corpus, with frozen or fine-tuned encoders. The QLIKE-trained deep model beating HAR on intraday realized volatility (page 22) is unaffected and remains the only edge.
+The clean-room rebuild confirms the FOMC-text null for forecasting. The prior null was reached through a pipeline with four real defects; the corrected pipeline reaches the same null. Text adds no direction or magnitude signal, on the event frame or the broad daily corpus, with frozen or fine-tuned encoders. The QLIKE-trained deep model beating HAR on intraday realized volatility (page 22) is unaffected and remains the only edge.
 
 **Methodological note.** An intermediate result looked significant (daily direction, p≈0.02). It did not survive the robustness sweep or the fine-tune decider. Recorded here as a cautionary example: a single hyperparameter setting clearing p<0.05, taken in isolation, is the irreproducible finding rigorous checks exist to catch. The deliverable of this round is a re-confirmed null plus a set of upstream bug fixes, not a new model.
 

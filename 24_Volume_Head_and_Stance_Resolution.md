@@ -1,6 +1,6 @@
 # Volume head + stance-classifier resolution
 
-**Status: research finding + serving fix, documented.** Two outcomes followed the late-fusion rebuild (page 24): a deployable **volume head** (a forecasting positive), and resolution of the stance classifier (a serving bug, plus a methodological finding about evaluating it).
+**Status: research finding + serving fix, documented.** Two outcomes followed the late-fusion rebuild (page 24): a **volume head** (a forecasting positive), and resolution of the stance classifier (a serving bug, plus a methodological finding about evaluating it).
 
 ## Volume head — a forecastable positive (HAR, not DL)
 
@@ -12,7 +12,7 @@ Unlike text, trading volume is predictive. Daily log-volume is highly persistent
 | Forward daily — DL on the same | 0.972 / 0.980 / 0.981. Worse than HAR at every horizon (gain CI strictly negative) |
 | **Event-window volume** (FOMC announcement reaction) | market-based R² **≈0.59** from pre-window features |
 
-The DL head was given a fair shot: calendar-seasonality features (day-of-week, month/quarter-end), a larger network, more epochs, and a matched rich-*linear* comparator. It still lost. The only gain was a microscopic linear calendar bump at the 1-day horizon (+0.0007). **HAR is the volume head**: cheap, deterministic, near its ceiling. Same lesson as the realized-vol bake-off (page 22 era): on a persistence-dominated series a simple autoregressive model is at the ceiling, and added complexity (DL, or a non-autoregressive seasonality model like Prophet) does not help. Prophet would do worse here, contesting the small seasonal slice while ignoring the dominant lag signal. The head is deployable as an "expected volume" card alongside the volatility outlook.
+The DL head was given a fair shot: calendar-seasonality features (day-of-week, month/quarter-end), a larger network, more epochs, and a matched rich-*linear* comparator. It still lost. The only gain was a microscopic linear calendar bump at the 1-day horizon (+0.0007). **HAR is the volume head**: cheap, deterministic, near its ceiling. Same lesson as the realized-vol bake-off (page 22 era): on a persistence-dominated series a simple autoregressive model is at the ceiling, and added complexity (DL, or a non-autoregressive seasonality model like Prophet) does not help. Prophet would do worse here, contesting the small seasonal slice while ignoring the dominant lag signal. The head serves as an "expected volume" card alongside the volatility outlook.
 
 ## Stance classifier — a serving bug, not a quality problem
 

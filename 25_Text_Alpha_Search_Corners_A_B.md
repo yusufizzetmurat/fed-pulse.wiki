@@ -26,28 +26,28 @@ baseline, metric, multiplicity correction, and hit/null rule fixed in advance) i
 
 ## Corner A — textual uncertainty → realized volatility: NULL
 
-- **Design.** Add one leak-safe column, `u = P(uncertain) − P(certain)` (multi-axis certainty
+- Design: add one leak-safe column, `u = P(uncertain) − P(certain)` (multi-axis certainty
   axis, as-of forward-filled), to the validated QLIKE-DLq RV ensemble. Paired walk-forward,
   300 epochs × 5 seeds × 5 folds, horizons 1/5/22, cells = {full, post-FOMC}, Bonferroni over 6.
-- **Harness validated.** The baseline reproduced the beat-HAR edge at every horizon
+- Harness validated: the baseline reproduced the beat-HAR edge at every horizon
   (h1 QLIKE 0.197 vs 0.223; h5 0.198 vs 0.219; h22 0.327 vs 0.360).
-- **Increment: null.** ΔQLIKE ∈ [−0.009, +0.001] across all 6 cells; 0/6 hits; every
+- Increment is null: ΔQLIKE ∈ [−0.009, +0.001] across all 6 cells; 0/6 hits; every
   Bonferroni CI straddles zero; deltas mostly slightly negative.
-- **Why.** Textual uncertainty is collinear with the high-vol regime HAR already reads through
+- Why: textual uncertainty is collinear with the high-vol regime HAR already reads through
   its own lags and realized measures (rs±, bv, rq, parkinson). Once the model knows realized
   vol is elevated, "the statement sounded uncertain" adds no incremental information.
 
 ## Corner B — FOMC stance → short-end yield reaction: NULL
 
-- **Design.** Event study, n=150 statements / 110 OOS. Predict the 1-day and 5-day reaction of
+- Design: event study, n=150 statements / 110 OOS. Predict the 1-day and 5-day reaction of
   the 2Y and 1Y Treasury yield from a pre-meeting OLS baseline (yield momentum, level, realized
   yield vol) with vs without stance `s = P(hawk) − P(dove)` (std 0.58, full dovish↔hawkish
   swing). Walk-forward by event; Diebold–Mariano on squared-error diff; Bonferroni over 4 cells.
-- **Increment: null.** Adding stance makes the forecast worse in all 4 cells (ΔMSE < 0);
+- Increment is null: adding stance makes the forecast worse in all 4 cells (ΔMSE < 0);
   DM p ∈ [0.19, 0.68], wrong sign; directional accuracy ~50% (coin flip) with and without text.
   The OLS baseline itself loses to "predict zero" in 3/4 cells. Short-end reactions are
   near-unforecastable, and stance adds nothing.
-- **Power.** Strong feature variation plus 110 OOS events make the null informative, not weak.
+- Power: strong feature variation plus 110 OOS events make the null informative, not weak.
 
 ## Result
 
@@ -65,31 +65,31 @@ significance (Kim–Noh–Choi 2026 hybrid transformer; Sakdibhornssup 2025 FinB
 an NLP CPI-nowcasting Ridge study 2025; Hilscher–Nabors–Raviv 2024 / Kostyra 2024 on yields).
 The null here is not in conflict with those results once five factors are controlled:
 
-1. **Baseline strength.** These tests measure the incremental lift over a strong baseline
+1. Baseline strength. These tests measure the incremental lift over a strong baseline
    (HAR + realized measures; the already-winning QLIKE ensemble; yield momentum; full market
    history). The cited papers beat weak baselines: Random Walk, AR(1), ARIMAX, "single
    data source / traditional time series." Against a weak baseline any informative
    feature helps, often because the text proxies market/macro state the weak baseline lacks.
    The baselines here already contain that state, so the text adds nothing on top.
 
-2. **Target.** The cleanest published wins are on macro nowcasting (CPI surprises) and
+2. Target. The cleanest published wins are on macro nowcasting (CPI surprises) and
    bond yields vs RW, not equity prices. The yields claim was tested directly (Corner B,
    the strongest-prior channel) with a strong design and came back null. The published yield
    gains are small RMSFE improvements over RW that a regime/level proxy can produce.
 
-3. **News ≠ FOMC text.** Two of the papers use continuous news sentiment (high-frequency,
+3. News ≠ FOMC text. Two of the papers use continuous news sentiment (high-frequency,
    broad, always-updating), not 8-meetings/year FOMC statements. That is a richer, different
    signal. The null established here is specifically about FOMC text. Continuous news
    sentiment on direction is a genuinely untested cell, a different project rather than
    a contradiction.
 
-4. **Multiplicity + publication bias.** A single DM `p<0.05` on one chosen horizon/period/config
+4. Multiplicity and publication bias. A single DM `p<0.05` on one chosen horizon/period/config
    is the artifact a Bonferroni-corrected, multi-cell, pre-registered design filters.
    The late-fusion rebuild (page 24) produced one such "significant" cell (daily direction at
    `pca_k=12`, p=0.0075) that vanished at k=8 (p=0.57) and k=24 (p=0.40). Published alone,
    that single cell would read as "FinBERT beats baseline, DM p<0.01." Multiplicity caught it.
 
-5. **Leak discipline.** Walk-forward + embargo + train-only fitting of every transform. Many
+5. Leak discipline. Walk-forward + embargo + train-only fitting of every transform. Many
    pipelines align sentiment to same-day returns or use encoders trained over the test period;
    subtle look-ahead inflates apparent skill.
 
@@ -103,28 +103,28 @@ refutation of the FOMC-text null established here.
 
 After A & B, two untested angles remained. Both were pre-registered and run.
 
-**Corner C — does textual uncertainty predict when the RV forecast is unreliable (calibration)?**
-A second-order question: not the vol level, but the magnitude of the forecast's own
+Corner C asks whether textual uncertainty predicts when the RV forecast is unreliable
+(calibration). A second-order question: not the vol level, but the magnitude of the forecast's own
 error. Add `u = P(unc) − P(cert)` to a baseline predicting `|residual|` of the fixed QLIKE-DLq
 forecast; paired walk-forward, DM, Bonferroni over 3 horizons, plus a conditional-coverage check.
-**Result: a technical hit at h1 only** (DM p=0.003, ΔMSE +0.26%, constant band under-covers
+One horizon passed, h1 only (DM p=0.003, ΔMSE +0.26%, constant band under-covers
 slightly more on high-`u` days), the first formally-passing pre-registered text result in the
 project. It is tiny and horizon-fragile: h5 is flat with its coverage gap running backwards,
 h22 is null, and the h1 effect is economically negligible. A 1-day calibration flicker, not an edge.
 
-**Corner D — does FOMC text help dollar-index (FX) volatility?** Closes the original
+Corner D asks whether FOMC text helps dollar-index (FX) volatility, closing the original
 (but never-tested) target. DXY daily `r²` RV proxy, n≈12.9k days, text (stance + certainty) added
-to the QLIKE-DLq HAR ensemble. **Result: NULL.** Text worsens the forecast at all three horizons
+to the QLIKE-DLq HAR ensemble. Null: text worsens the forecast at all three horizons
 (Bonferroni CIs at/below zero). FX, the most Fed-sensitive asset, behaves exactly like SPX.
 
-**Corner E — confirmatory replication of the C-h1 calibration flicker on DXY.** Because C-h1 was
+Corner E is a confirmatory replication of the C-h1 calibration flicker on DXY. Because C-h1 was
 the one cell that hit, it was treated as a discovery and tested (not tuned) on an independent
-asset (DXY residuals, which C never saw), as a single fixed pre-registered test. **It did not
-replicate: the effect reverses sign** on both the error-magnitude MSE (+0.0004 on SPX → −0.0079
+asset (DXY residuals, which C never saw), as a single fixed pre-registered test. It did not
+replicate; the effect reverses sign on both the error-magnitude MSE (+0.0004 on SPX → −0.0079
 on DXY) and the conditional coverage (high-`u` under-covered on SPX → over-covered on DXY). A sign
 reversal, not mere non-significance, confirms C-h1 was a sample-specific multiplicity artifact.
 
-**Final tally.** Across direction, magnitude, volume, volatility (SPX & FX), and rates, FOMC text
+Across direction, magnitude, volume, volatility (SPX & FX), and rates, FOMC text
 is null for forecasting at level and calibration. The one cell that passed (Corner C h1) failed to
 replicate out-of-sample (Corner E), so it was a noise artifact, not an exception. Text is
 descriptive, not predictive; the QLIKE-DLq RV ensemble (no text) remains the project's one edge.

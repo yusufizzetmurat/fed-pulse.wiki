@@ -82,7 +82,7 @@ Selected experiments in chronological order. Status: `live` = current published,
 
 | finding | original claim | retraction date | root cause | updated reading | reference |
 |---|---|---|---|---|---|
-| Wave-1 canonical dual baseline | 0.4498 ± 0.1113 macro-F1 | 2026-05-30 | mp_surprises.parquet missing during Wave-1; feature block silently empty | Honest baseline 0.3773 ± 0.0657 with file present; mp_surprise is net-harmful on dual (−0.0725 F1) | §6.32 |
+| Wave-1 canonical dual baseline | 0.4498 ± 0.1113 macro-F1 | 2026-05-30 | mp_surprises.parquet missing during Wave-1; feature block silently empty | Corrected baseline 0.3773 ± 0.0657 with file present; mp_surprise is net-harmful on dual (−0.0725 F1) | §6.32 |
 | Encoder bake-off (Wave-4) | finbert vs bge headline selection | 2026-05-31 | PR #546: text_embedding_dim=0 no-op via `_run_one_cell` | Re-run salvaged in §6.41: bge +0.057 dual / +0.002 cls, finbert +0.043 / +0.023 | §6.39 (retract), §6.41 (salvage) |
 | Cross-bank auxiliary supervision lift | Hypothesized +0.05 dual lift from xbank_aux arms | 2026-05-30 | B2 cheap test shows both arms null (CI-overlapped with baseline) | Cross-bank multi-task encoder lever exhausted; cross-bank value is in retrieval (#329) + trajectory, not headline classifier | §6.14, §6.40 |
 | Absolute regime cutoffs | Alternative target framing to per-fold quantile labels | 2026-05-30 | Below chance baselines on multiple folds | Per-fold q33/q67 is the right framing | §6.34, §6.38 |

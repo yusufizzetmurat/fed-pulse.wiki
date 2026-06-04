@@ -1,6 +1,6 @@
 # Related work: FOMC text + market fusion — what the literature really shows
 
-**Purpose.** Position the project's text-null (page 18) against the published literature, using verified methodology from the papers examined. The null reported here is consistent with a careful reading of the field. Published "successes" are either a different question (market-surprise identification) or a more favorable setting and weaker test than the one applied here.
+**Purpose.** Position the project's text-null (page 18) against the published literature, using verified methodology from the papers examined. The null reported here matches the field's findings. Published "successes" are either a different question (market-surprise identification) or a more favorable setting and weaker test than the one applied here.
 
 ## Two literatures, often conflated
 
@@ -14,7 +14,7 @@ This body of work extracts the policy *surprise* from fed-funds and STIR futures
 
 These results are market-data-driven and use contemporaneous identification, not out-of-sample forecasting. The surprise that moves markets is measured *from markets*; text and news serve to interpret which shock occurred. That matches the division of labour used here: forecast from market data, use text to explain.
 
-Where text shows predictive value in the careful literature, the claim is narrow. Lucca & Trebbi (2009) find statement semantic orientation correlates with future Treasury yields (rates, contested). Hansen & McMahon (2016) show communication moves macro and markets via FAVAR with a modest financial effect. Gorodnichenko, Pham & Talavera (2023, AER) find the Chair's tone of voice (audio) moves markets contemporaneously. None is a clean out-of-sample equity-vol or volume forecast over a strong market baseline.
+Where text shows predictive value in the literature, the claim is narrow. Lucca & Trebbi (2009) find statement semantic orientation correlates with future Treasury yields (rates, contested). Hansen & McMahon (2016) show communication moves macro and markets via FAVAR with a modest financial effect. Gorodnichenko, Pham & Talavera (2023, AER) find the Chair's tone of voice (audio) moves markets contemporaneously. None is a clean out-of-sample equity-vol or volume forecast over a strong market baseline.
 
 ### B. ML "text + market late-fusion" forecasting — claims gains; the bar varies
 
@@ -23,8 +23,8 @@ Two representative recent papers were examined and their methodology verified.
 **MANAGER — graph + LLM on monetary-policy conference calls ([arXiv 2403.16055](https://arxiv.org/abs/2403.16055)).**
 - Target: price-movement (binary) plus a volatility regression, 1/3/7/15-day, 6 assets, from multimodal (text/audio/video) policy calls.
 - Baselines: ARIMA, SVM, LSTM, MLP, prior multimodal MPCNet. No HAR, no GARCH. Single 7:1:2 split; batch size 1, ≤10 epochs.
-- Result: F1 0.694 vs MPCNet 0.590 (3-day direction), marked p<0.01, against a weak baseline rather than HAR.
-- Reading: a "beats a weak baseline" result. It does not establish text value over a strong market model, and the target (direction) is one this project finds null on.
+- Reports F1 0.694 vs MPCNet 0.590 (3-day direction), p<0.01, against a weak baseline rather than HAR.
+- This is a "beats a weak baseline" result. It does not establish text value over a strong market model, and the target (direction) is one this project finds null on.
 
 **M2VN — fusing narrative semantics for volatility ([arXiv 2510.20699](https://arxiv.org/abs/2510.20699), ICAIF 2025).**
 - Target: equity realized volatility from per-stock news + price.
@@ -43,4 +43,4 @@ This is not fabrication. It is weaker baselines, more favorable domains, missing
 
 ## Contribution
 
-A FOMC-specific test: dense daily forecasting (vol/volume predictable, R² up to ~0.56, beats HAR), and FOMC text's marginal value isolated over a strong baseline with walk-forward, bootstrap CIs, three encoders, and leakage controls (returns R²≈0 confirms no leakage). Result: FOMC text adds no out-of-sample forecasting value for vol, volume, direction, magnitude, or returns, consistent with markets pricing the public statement efficiently. Positioning: text is for measurement, explanation, and retrieval; market data is for the forecast.
+A FOMC-specific test: dense daily forecasting (vol/volume predictable, R² up to ~0.56, beats HAR), and FOMC text's marginal value isolated over a strong baseline with walk-forward, bootstrap CIs, three encoders, and leakage controls (returns R²≈0 confirms no leakage). FOMC text adds no out-of-sample forecasting value for vol, volume, direction, magnitude, or returns — consistent with efficient pricing of public announcements. Text serves measurement, explanation, and retrieval; market data drives the forecast.

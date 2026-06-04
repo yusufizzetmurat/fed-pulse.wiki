@@ -6,7 +6,7 @@ Models, encoders, and feature blocks that ship in the project, with the empirica
 
 ## 1. Result
 
-Text does **not** predict at forecast resolution. The §6.7-era "rich market features dominate; text is a small substitutable lift" reading is withdrawn under the comprehensive-null re-confirmation. HAR + market features drive the forecasters. FOMC text serves as a description layer (multi-axis stance, semantic diff, per-sentence XAI, historical analogs) and does not feed the price or vol forecast.
+Text does **not** predict at forecast resolution. The §6.7-era "rich market features dominate; text is a small substitutable lift" reading is withdrawn under the null re-confirmation across multiple independent tests. HAR + market features drive the forecasters. FOMC text serves as a description layer (multi-axis stance, semantic diff, per-sentence XAI, historical analogs) and does not feed the price or vol forecast.
 
 ### HAR-tercile is the strongest classifier
 
@@ -64,7 +64,7 @@ Eight backbones are dispatched through `app.models.factory.build_forecaster(conf
 | `informer` | ProbSparse self-attention + transformer-style FFN, 2 encoder layers | Zhou et al., AAAI 2021. `d_model=64`, `n_heads=4`, `factor=5`. |
 | `tft` | Per-timestep Variable-Selection Network over features + GRN gating + 4-head self-attention | Lim et al., 2021. Excluded from the canonical sweep per ADR 0020 (generic classifier head strips the native quantile-output + VSN inductive bias). |
 
-The `flat_mlp` variant (research-only, issue #327 Arm B) drops the sequence wrap and mean-pools the market window across the sequence axis. Honest comparator for the LSTM-on-broadcast baseline.
+The `flat_mlp` variant (research-only, issue #327 Arm B) drops the sequence wrap and mean-pools the market window across the sequence axis. Fair comparator for the LSTM-on-broadcast baseline.
 
 ### 2.2 Architecture sweep results
 
@@ -417,7 +417,7 @@ Feature columns in `linguistic_features.parquet`:
 | `log_token_count` | `log1p(whitespace_token_count)` |
 | `pivot_distance` | Token-set Jaccard distance between the current FOMC statement and the previous same-kind statement |
 
-The 8 topic shares sum to 1 per row; the densities are independent. Three topic slots (`inflation`, `growth`, `financial_stability`) map cleanly against their seed vocabularies. `balance_sheet` and `employment` are honest misses (overlap with general FOMC framing). The three misc topics carry coherent themes (Board admin / participant-voice / pandemic-era policy) and are kept in the output.
+The 8 topic shares sum to 1 per row; the densities are independent. Three topic slots (`inflation`, `growth`, `financial_stability`) map cleanly against their seed vocabularies. `balance_sheet` and `employment` are imperfect matches (overlap with general FOMC framing). The three misc topics carry coherent themes (Board admin / participant-voice / pandemic-era policy) and are kept in the output.
 
 Determinism: LDA fit with `random_state=11`, `max_iter=50`, batch learning, fixed `CountVectorizer` cutoffs. Same input corpus produces bit-identical `linguistic_features.parquet` bytes across re-runs.
 

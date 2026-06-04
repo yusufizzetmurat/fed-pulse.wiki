@@ -470,7 +470,7 @@ Each axis has its own imbalance profile (stance ≈ 92% neutral on FOMC-only row
 ### Alternatives considered
 
 - **PCGrad / GradNorm for adaptive lambda balancing.** Rejected for the first iteration; the four lambdas are few enough that a small grid sweep at the next training pass is cheaper than the GradNorm bookkeeping. If the fixed-lambda result is below Path B's headline, GradNorm enters as the next variant.
-- **Two-stage training (stance only, then joint).** Considered. Single-stage is simpler and the empirical evidence in the multi-task literature (Caruana 1997; Liu et al. 2019 MT-DNN) consistently supports single-stage joint training on related tasks. If joint training underperforms stance-only it points at task incompatibility, not stage scheduling.
+- **Two-stage training (stance only, then joint).** Considered. Single-stage is simpler; Caruana (1997) and Liu et al. (2019, MT-DNN) report single-stage joint training matching or beating staged schedules on related tasks. If joint training underperforms stance-only it points at task incompatibility, not stage scheduling.
 - **Uncertainty-weighted loss (Kendall, Gal, Cipolla 2018).** Rejected because the trainable noise scalars need consistent gradient signal across thousands of optimisation steps to stabilise; at ~600 steps per fold the scalars do not have time to converge. Fixed lambdas are the conservative choice at this corpus size.
 - **Skip the topic axis (35% coverage).** Considered. The masking handles low-coverage axes correctly (contributes informative gradient on the 35% of rows that have a label, zero on the rest), and the 0.3 lambda keeps the contribution from overwhelming. Dropping the axis is reversible if the joint-train run shows topic supervision hurts.
 

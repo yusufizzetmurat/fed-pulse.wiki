@@ -344,7 +344,7 @@ fed-pulse/
 
 ## 3a. Hugging Face Hub mirror (issue #302)
 
-The deployability lane mirrors every artefact the inference container needs onto the `yusufizzetmurat` namespace on HF Hub. Local paths under `data/processed/` and `data/artifacts/` stay primary for the dev stack. The HF URIs below are the fallback path the production droplet pulls via `huggingface_hub.snapshot_download` and `hf_hub_download`. Pinned commit shas live in `backend/app/models/registry.yaml` under the `artefacts:` block.
+The production pipeline mirrors every artefact the inference container needs onto the `yusufizzetmurat` namespace on HF Hub. Local paths under `data/processed/` and `data/artifacts/` stay primary for the dev stack. The HF URIs below are the fallback path the production droplet pulls via `huggingface_hub.snapshot_download` and `hf_hub_download`. Pinned commit shas live in `backend/app/models/registry.yaml` under the `artefacts:` block.
 
 | Artefact | HF URI | Type | License | Boot strategy |
 |---|---|---|---|---|
