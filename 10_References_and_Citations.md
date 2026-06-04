@@ -73,7 +73,7 @@ Reduced-form evidence that FOMC tone (especially forward-guidance language) move
 }
 ```
 
-Pre-trained on financial text, fine-tuned for sentence-level sentiment. Comparator in `phase3_training_execution.py::MODEL_SPECS`. Original venue is the arXiv preprint, not a peer-reviewed conference.
+Pre-trained on financial text, fine-tuned for sentence-level sentiment. Comparator in `backend/app/data/nlp_baseline_batch.py::MODEL_SPECS`. Original venue is the arXiv preprint, not a peer-reviewed conference.
 
 ### GT FinTech Lab. FOMC-RoBERTa (model card)
 
@@ -114,7 +114,7 @@ Public FinBERT checkpoint fine-tuned on FOMC minutes 2006–2023 with the Sentim
 }
 ```
 
-Control baseline in `phase3_training_execution.py` is `bert-base-uncased`.
+Control baseline in `backend/app/data/nlp_baseline_batch.py::MODEL_SPECS` is `bert-base-uncased`.
 
 ## 3. Directly adjacent methodology papers (FinBERT × FOMC × LSTM × LLM)
 
@@ -159,7 +159,7 @@ Adds a discourse-simplification preprocessing step before aspect-based sentiment
 }
 ```
 
-The LLM zero-shot benchmark (FR-26) reproduces this comparison: Llama-3-70B, GPT-4, FinBERT-FOMC, FinBERT, VADER on labelled FOMC passages. Published accuracies: Llama-3-70B 79.3% (F1 0.784), GPT-4 68.2% (F1 0.627), FinBERT-FOMC 63.8% (F1 0.639), FinBERT 59.7% (F1 0.600), VADER 44.3% (F1 0.440). Project results are reported alongside these numbers.
+Cited as literature context for the LLM zero-shot scope (FR-26). The paper reports the following accuracies on its FOMC test set: Llama-3-70B 79.3% (F1 0.784), GPT-4 68.2% (F1 0.627), FinBERT-FOMC 63.8% (F1 0.639), FinBERT 59.7% (F1 0.600), VADER 44.3% (F1 0.440). Those numbers are reproduced here as the paper's reported values for comparison; they were not re-run on this codebase. The on-disk LLM zero-shot artefact is a single Qwen/Qwen2.5-3B-Instruct run (`data/artifacts/phase4_llm_zero_shot/llm_zs_20260504T105312Z_s11/metrics.json`) at macro-F1 = 0.229, accuracy = 0.204 on `wf_fold_2` test (167 rows, seed 11). Llama-3-70B, GPT-4, FinBERT-FOMC, FinBERT, and VADER were not run as zero-shot comparators in this project; FinBERT and FinBERT-FOMC appear in the supervised NLP comparison (`06_Models_and_Methods.md`) under fine-tuning, not zero-shot.
 
 ### Kim & Lee 2024. Bounded Rationality in Central Bank Communication (arXiv)
 
@@ -283,7 +283,7 @@ Shows that deep NN + transfer learning on financial-disclosure text yields highe
 }
 ```
 
-Reference for the planned attention-over-chunks module (FR-24, `06_Models_and_Methods.md §1`).
+Reference for the planned attention-over-chunks module (FR-24, `06_Models_and_Methods.md §2` (Forecaster architectures)).
 
 ### Beltagy, Peters, Cohan 2020. Longformer (EMNLP)
 
@@ -344,7 +344,7 @@ Theoretical reference for the elapsed-time exponential-decay proposal. Cited in 
 }
 ```
 
-Basis for the Phase 6 pseudo-labelling pipeline in `06_Models_and_Methods.md §2`.
+Basis for the pseudo-labelling pipeline retired in the 2026-05-12 pivot (`06_Models_and_Methods.md §9` (Retired roads)).
 
 ### Hochreiter & Schmidhuber 1997. LSTM
 

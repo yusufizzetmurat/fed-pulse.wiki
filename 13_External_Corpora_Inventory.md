@@ -81,7 +81,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Size:** 463 rows / 12 MB. Whole-document plain text, no tokenizer dependency.
 - **Provenance:** scraped. Rows enter the unified source registry with `label=""`, `sample_weight=0`, and the rest of the schema fields populated. They do not contaminate the supervised training pool.
 - **Intended use:**
-  1. **Credibility module** (Phase 4.4): provides the per-meeting document time series for drift computation (cosine drift of one statement vs the mean of the prior 4). Closes the §4.4 corpus-richness blocker.
+  1. **Credibility module** (§7 in `06_Models_and_Methods.md`): provides the per-meeting document time series for drift computation (cosine drift of one statement vs the mean of the prior 4). Closes the §7 corpus-richness blocker.
   2. **Auxiliary continued-pretraining substrate**: full FOMC-statement text supplements the BIS speeches corpus and is more FOMC-specific.
 
 ### Op-Fed (Keith et al. 2025)
@@ -99,7 +99,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **URL:** https://huggingface.co/datasets/takala/financial_phrasebank
 - **Citation:** Malo et al. (2014). 4,846 finance news sentences labelled positive / negative / neutral across four annotator-agreement thresholds (50/66/75/100%).
 - **Axes covered:** sentiment on company news, NOT monetary-policy stance.
-- **Notes:** Downloaded as `data/external/financial_phrasebank/FinancialPhraseBank-v1.0/` from the HF resolve endpoint (SHA-256 of all four .txt files recorded in `SOURCES.lock`). Not routed to the source registry: the positive/negative/neutral labels are about company commercial news, mostly Finnish corporates ("GAAP earnings rose 5%", "Company X laid off employees"). Mapping positive → dovish or positive → hawkish has no academic basis. The corpus is reserved for continued-pretraining of the FinBERT-FedAdjacent checkpoint (Araci recipe, §2 Lever 3 in `06_Models_and_Methods.md`).
+- **Notes:** Downloaded as `data/external/financial_phrasebank/FinancialPhraseBank-v1.0/` from the HF resolve endpoint (SHA-256 of all four .txt files recorded in `SOURCES.lock`). Not routed to the source registry: the positive/negative/neutral labels are about company commercial news, mostly Finnish corporates ("GAAP earnings rose 5%", "Company X laid off employees"). Mapping positive → dovish or positive → hawkish has no academic basis. The corpus is reserved for continued-pretraining of the FinBERT-FedAdjacent checkpoint (Araci recipe, §3.3 in `06_Models_and_Methods.md`).
 - **Last-modified:** 2025-12-15T05:51:57.000Z
 
 ### Gürkaynak–Sack–Swanson factor decomposition (IJCB 2005)

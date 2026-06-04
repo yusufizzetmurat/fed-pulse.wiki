@@ -166,7 +166,7 @@ The decision reverses a previously approved design that consumed two PRs and ~2k
 
 ### Post-decision confirmation (2026-05-14)
 
-The original κ=0.00 verdict rested on a truncation-collapsed teacher. After PR #120 landed a chunk-aggregated teacher and PR #129/#130 made the LLM-judge pass resilient enough to run end-to-end, a follow-up audit re-ran the pipeline against the 92-row scraped corpus. The headline metrics (10-row human gold, May 5 labels) are in §2.5.8 of `06_Models_and_Methods.md`:
+The original κ=0.00 verdict rested on a truncation-collapsed teacher. After PR #120 landed a chunk-aggregated teacher and PR #129/#130 made the LLM-judge pass resilient enough to run end-to-end, a follow-up audit re-ran the pipeline against the 92-row scraped corpus. The headline metrics (10-row human gold, May 5 labels) are in §9 (Retired roads, LLM-as-judge bullet) of `06_Models_and_Methods.md`:
 
 | Metric | Value |
 | --- | --- |
@@ -189,7 +189,7 @@ The 91-row `audit_set.csv` and `policy_sweep.json` remain on disk under `data/ar
 
 ### Context
 
-An earlier forecaster shipped a dual-output regression head over the close-and-volatility surface at trading-day resolution. After the §1.9.6 single-fold and §1.9.6.1 alpha-ablation rows landed, the multi-fold rerun (25 random-search hyperparameter samples × 5 seeds × 4 expanding-window folds × 3 architectures × 2 rich-feature settings = 6 000 training runs) gave a decisive read: adding the 35-dim rich-feature block made every architecture two to two-and-a-half times worse on combined RMSE (tcn 0.334 → 0.836, tft 0.380 → 0.817, lstm 0.408 → 0.950).
+An earlier forecaster shipped a dual-output regression head over the close-and-volatility surface at trading-day resolution. After the v1 single-fold and alpha-ablation rows landed (now retired, see `06_Models_and_Methods.md` §9), the multi-fold rerun (25 random-search hyperparameter samples × 5 seeds × 4 expanding-window folds × 3 architectures × 2 rich-feature settings = 6 000 training runs) gave a decisive read: adding the 35-dim rich-feature block made every architecture two to two-and-a-half times worse on combined RMSE (tcn 0.334 → 0.836, tft 0.380 → 0.817, lstm 0.408 → 0.950).
 
 The continuous daily target was the wrong place to measure the structured features. The 6-feature market input already saturates what the model can extract at that resolution; the 29 additional input axes are spent on noise. The 2026-05-19 data diagnostic (PR #193) had shown the same target was statistically indistinguishable from generic market noise (Welch t p=0.63 + KS p=0.11 on `volatility_shift`).
 
@@ -216,7 +216,7 @@ The pivot reverses the previous architectural premise (one target, two regressio
 
 - PR #197 (`feat/phase9-v2-regime-classification`) — implementation
 - PR #202 (`feat/classification-breakdown-evaluator`) — per-class breakdown + AUC + confusion-matrix surface
-- `06_Models_and_Methods.md` §6.3 — multi-fold regression negative result + 3-tier classification leaderboard + Tier 3 capacity sweep
+- `06_Models_and_Methods.md` §2.2 (architecture sweep) + §9 (Retired roads) — multi-fold regression negative result + 3-tier classification leaderboard + Tier 3 capacity sweep
 - `15_Data_Integrity_Report.md` — wf_fold_4 finding + per-fold cutoff stability audit
 
 ---
@@ -227,7 +227,7 @@ The pivot reverses the previous architectural premise (one target, two regressio
 
 ### Context
 
-The 2026-05-14 ingestion added five gtfintechlab cross-bank corpora (ECB, BoJ, BoE, BoC, RBA) totalling roughly 15k labelled stance sentences. The supervised harness has carried them at `sample_weight=0.0` with `provenance=peer_reviewed_cross_bank` ever since, so they are visible to the registry and to the existing `cross_bank_transfer.py` zero-shot evaluation harness but excluded from training. The A1+A2+A3+A5+A6+B1 result-improvement programme on the FOMC-only supervised pool sat at macro-F1 ≈ 0.43 with a substitutable NLP-and-LLM channel finding (B1 result, `06_Models_and_Methods.md` §6.6). The 15k cross-bank rows were the largest unused signal source on-disk.
+The 2026-05-14 ingestion added five gtfintechlab cross-bank corpora (ECB, BoJ, BoE, BoC, RBA) totalling roughly 15k labelled stance sentences. The supervised harness has carried them at `sample_weight=0.0` with `provenance=peer_reviewed_cross_bank` ever since, so they are visible to the registry and to the existing `cross_bank_transfer.py` zero-shot evaluation harness but excluded from training. The A1+A2+A3+A5+A6+B1 result-improvement programme on the FOMC-only supervised pool sat at macro-F1 ≈ 0.43 with a substitutable NLP-and-LLM channel finding (B1 result, `06_Models_and_Methods.md` §9 Retired roads, LLM-as-features bullet). The 15k cross-bank rows were the largest unused signal source on-disk.
 
 ### Decision
 
@@ -247,7 +247,7 @@ Cross-bank rows were originally tagged `sample_weight=0` to keep the supervised 
 ### References
 
 - Issue #225 (umbrella) + #226 / #227 / #228 (children)
-- `06_Models_and_Methods.md` §6.6 — A/B/C result-improvement programme
+- `06_Models_and_Methods.md` §9 (Retired roads) — A/B/C result-improvement programme
 - `09_Risk_Register.md` R-18 — SNR ceiling mitigation strategy
 - `backend/app/data/normalize_labels.py:244` — `sample_weight_for(provenance)` is the inclusion gate the new flag toggles around
 - `backend/app/evaluation/cross_bank_transfer.py` + `transfer_matrix.py` — zero-shot evaluation surface; unchanged by this ADR
@@ -272,7 +272,7 @@ Both are heavily market-moving macro announcements with established release cale
 
 ### Result
 
-Documented in §6.7 of the deep-learning roadmap. The four-arch ensemble headline lifts from 0.4707 to 0.4876 (mean-logit); the apples-to-apples FOMC-only re-pool (n = 1 865 vs 1 240) confirms the lift survives the test-composition change (+0.010 to +0.036 per architecture, Transformer best at 0.5225). The intraday-pivot trigger fires at headline < 0.50. This result clears it on the canonical FOMC-only subset, so the intraday acquisition project is documented as future scope but not initiated.
+Documented in `06_Models_and_Methods.md` §1 (Result). The four-arch ensemble headline lifts from 0.4707 to 0.4876 (mean-logit); the apples-to-apples FOMC-only re-pool (n = 1 865 vs 1 240) confirms the lift survives the test-composition change (+0.010 to +0.036 per architecture, Transformer best at 0.5225). The intraday-pivot trigger fires at headline < 0.50. This result clears it on the canonical FOMC-only subset, so the intraday acquisition project is documented as future scope but not initiated.
 
 ### Alternatives considered
 
@@ -295,7 +295,7 @@ Documented in §6.7 of the deep-learning roadmap. The four-arch ensemble headlin
 - `scripts/build_macro_augmented_registry.py` — augmentation entry point
 - `backend/app/data/event_dataset_builder.py` — `_EVENT_KIND_MAP`, `_SOURCE_PREFERENCE`, `MACRO_AS_OF_TIME`
 - `backend/app/data/schemas.py` — `_ALLOWED_EVENT_KIND`
-- `06_Models_and_Methods.md` §6.7 — canonical headline table
+- `06_Models_and_Methods.md` §1 (Result) — canonical headline table
 - `01_Progress_Snapshot.md` — 2026-05-23 status block
 
 ---
@@ -322,7 +322,7 @@ Imputing a placeholder label (e.g., "neutral" on missing rows) would teach the o
 
 ### Checkpoint compatibility break
 
-The `state_dict` shape for classification-mode models is no longer compatible with pre-#78 checkpoints (single Sequential → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks. The §6.7 headline numbers measured against the single-head architecture stay in place as historical record. A flag-gated dual mode was rejected because it would double the forward / save / load surface and rot into dead code (the flag would default to multi-task and never be turned off).
+The `state_dict` shape for classification-mode models is no longer compatible with pre-#78 checkpoints (single Sequential → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks. The pre-pivot Path B headline numbers (now superseded by `06_Models_and_Methods.md` §1) measured against the single-head architecture stay in place as historical record. A flag-gated dual mode was rejected because it would double the forward / save / load surface and rot into dead code (the flag would default to multi-task and never be turned off).
 
 ### Alternatives considered
 
@@ -342,7 +342,7 @@ The `state_dict` shape for classification-mode models is no longer compatible wi
 - `backend/app/training/loss.py` — `MultiTaskLoss`
 - `backend/app/training/loaders.py:1040-1130, 2480-2560` — per-axis target extraction + tensor builder
 - `backend/app/schemas.py` — `MultiAxisBlock`
-- `06_Models_and_Methods.md` §6.8 — what landed / what is deferred
+- `06_Models_and_Methods.md` §4 (Multi-axis text classifier) — what landed / what is deferred
 
 ---
 
@@ -363,7 +363,7 @@ Ship `MultiModalForecasterModel` + `InfoNCELoss` + `GatedInfoNCEFusion` as opt-i
 Three conditions for contrastive multi-modal learning to pay off (large batch + corpus, modalities with independent signal, independent encoders with geometric room to align) all fail in the current setting:
 
 - B=64 over ~1 500 supervised rows per fold gives ~63 negatives per anchor; CLIP runs B=32 768 over 400 M pairs. The contrastive surface is flat at this scale.
-- Tier 3 (market + rich + NLP) sits inside Tier 2's standard deviation in §6.3. The market features already encode the FOMC text's effect at close-of-day, so InfoNCE has no independent text signal to align.
+- Tier 3 (market + rich + NLP) sits inside Tier 2's standard deviation in `06_Models_and_Methods.md` §2.2. The market features already encode the FOMC text's effect at close-of-day, so InfoNCE has no independent text signal to align.
 - The market projection comes from the same recurrent core that processes the text-adapter output upstream; the two "modality" representations share structural priors before the projection step.
 
 ### Alternatives considered
@@ -375,7 +375,7 @@ Three conditions for contrastive multi-modal learning to pay off (large batch + 
 
 ### Result
 
-`--fusion-mode gated_infonce` ships as a documented opt-in path. Wiki §6.10 row 10 stays at Path B 0.5225 (concat); §6.11 carries the lambda-sweep table and the rationale. The infrastructure (model class, loss module, fusion module, gate-summary diagnostic) is tested and is the right starting point for revisiting the Kong recipe under an intraday-reaction-target setting. The intraday pivot would change all three of the conditions above: modality independence appears under causal separation between pre-announcement market + announcement text + post-announcement reaction, the effective corpus grows by ~10× via multiple reaction windows per event, and the natural topology splits into an independent intraday market encoder + FinBERT text encoder.
+`--fusion-mode gated_infonce` ships as a documented opt-in path. `06_Models_and_Methods.md` §2.2 stays at Path B 0.5225 (concat) on the architecture sweep; §9 (Retired roads) carries the lambda-sweep rationale. The infrastructure (model class, loss module, fusion module, gate-summary diagnostic) is tested and is the right starting point for revisiting the Kong recipe under an intraday-reaction-target setting. The intraday pivot would change all three of the conditions above: modality independence appears under causal separation between pre-announcement market + announcement text + post-announcement reaction, the effective corpus grows by ~10× via multiple reaction windows per event, and the natural topology splits into an independent intraday market encoder + FinBERT text encoder.
 
 ### References
 
@@ -388,7 +388,7 @@ Three conditions for contrastive multi-modal learning to pay off (large batch + 
 - `backend/app/training/loop.py:_run_train_forward_and_align` — joint-loss training step
 - `backend/app/evaluation/metrics.py` — `gate_summary`
 - `scripts/run_infonce_lambda_sweep.sh` — lambda sweep runner
-- `06_Models_and_Methods.md` §6.11 — lambda-sweep table + intraday-pivot framing
+- `06_Models_and_Methods.md` §9 (Retired roads) — lambda-sweep table + intraday-pivot framing
 - `data/artifacts/infonce_lambda_sweep/<pkg>/transformer/` — strong-HP run
 - `data/artifacts/infonce_lambda_sweep/<pkg>/transformer_h128/` — weak-HP run (snapshotted)
 
@@ -400,7 +400,7 @@ Three conditions for contrastive multi-modal learning to pay off (large batch + 
 
 ### Context
 
-Macro-F1 on the 3-class vol-regime classifier caps around 0.40–0.50 (the §6.3 / R-19 SNR ceiling). Point prediction is bounded, but a calibrated prediction set ("the next 10 days will land in {normal, high} with 80% coverage") is decision-support output the model can produce with formal coverage guarantees under exchangeable data. The regression head already had split-conformal bands from PR #70 (`backend/app/evaluation/conformal.py`); the classification head was still surfacing uncalibrated max-softmax confidence on `/analyze`. Issue #216 wants the classification analog with the same per-fold calibration discipline.
+Macro-F1 on the 3-class vol-regime classifier caps around 0.40–0.50 (the `06_Models_and_Methods.md` §2.2 / R-19 SNR ceiling). Point prediction is bounded, but a calibrated prediction set ("the next 10 days will land in {normal, high} with 80% coverage") is decision-support output the model can produce with formal coverage guarantees under exchangeable data. The regression head already had split-conformal bands from PR #70 (`backend/app/evaluation/conformal.py`); the classification head was still surfacing uncalibrated max-softmax confidence on `/analyze`. Issue #216 wants the classification analog with the same per-fold calibration discipline.
 
 ### Decision
 
@@ -427,7 +427,7 @@ The existing `ConformalManifest` carries the regression head's residual quantile
 
 ### Result
 
-`/analyze.regime_classification` carries the new `RegimeClassificationCard` when the active checkpoint is classification mode AND the sibling manifest has a `softmax_quantile`. Regression-only checkpoints leave the field at `None` and the legacy gaussian-z bands on the close/vol series stay the only confidence surface. The frontend renders the card as a set of chips + per-class softmax bar + coverage badge; per-fold coverage + set-size tables land in §6.10 / §6.12 once the `tp_v3_macro_aug` arch sweep finishes tft.
+`/analyze.regime_classification` carries the new `RegimeClassificationCard` when the active checkpoint is classification mode AND the sibling manifest has a `softmax_quantile`. Regression-only checkpoints leave the field at `None` and the legacy gaussian-z bands on the close/vol series stay the only confidence surface. The frontend renders the card as a set of chips + per-class softmax bar + coverage badge; per-fold coverage + set-size tables land in `06_Models_and_Methods.md` §2.2 / §10 (Metrics conventions) once the `tp_v3_macro_aug` arch sweep finishes tft.
 
 ### References
 
@@ -438,7 +438,7 @@ The existing `ConformalManifest` carries the regression head's residual quantile
 - `backend/app/services/forecaster.py:build_regime_classification_card` — inference + set construction
 - `backend/app/schemas.py` — `RegimeClassificationCard`
 - `frontend/components/analyze/RegimeClassificationCard.tsx` — UI surface
-- `06_Models_and_Methods.md` §6.12 — what landed + per-fold rollout
+- `06_Models_and_Methods.md` §10 (Metrics conventions) — what landed + per-fold rollout
 - Romano, Y., Sesia, M., Candès, E. (2020). "Classification with Valid and Adaptive Coverage."
 
 ---
@@ -449,11 +449,11 @@ The existing `ConformalManifest` carries the regression head's residual quantile
 
 ### Context
 
-Path B closed the canonical vol-regime headline at macro-F1 = 0.5225 with stance as the only supervision signal on the text encoder. The gtfintechlab cross-bank corpus carries three more sentence-level axes per row (`factor`, `certainty`, `topic`) that were unused at training time. The §6.3 / R-19 SNR ceiling caps stance-only point prediction somewhere around 0.40–0.50; auxiliary supervision on related-but-distinct labels is one of the few moves that can lift the shared backbone without changing the primary target.
+Path B closed the canonical vol-regime headline at macro-F1 = 0.5225 with stance as the only supervision signal on the text encoder. The gtfintechlab cross-bank corpus carries three more sentence-level axes per row (`factor`, `certainty`, `topic`) that were unused at training time. The `06_Models_and_Methods.md` §2.2 / R-19 SNR ceiling caps stance-only point prediction somewhere around 0.40–0.50; auxiliary supervision on related-but-distinct labels is one of the few moves that can lift the shared backbone without changing the primary target.
 
 ### Decision
 
-Land a `MultiTaskLoss` module that takes four `(logits, targets, mask)` tuples and returns a weighted sum (`λ_stance · L_stance + λ_factor · L_factor + λ_certainty · L_certainty + λ_topic · L_topic`). Default lambdas are `(1.0, 0.3, 0.3, 0.3)`: stance keeps its full weight; auxiliary terms enter at 30% so they regularise rather than dominate. Per-axis class weights are fitted from the train partition's per-axis mask-aware inverse-frequency distribution (so a 92%-neutral stance axis and a 60%-balance factor axis are weighted independently, not by a single global weight). The text-only multi-axis classifier (§6.9) consumes this loss directly; the regime classifier's `train_model` consumes it once the model class grows the auxiliary heads (filed as the next step against #273).
+Land a `MultiTaskLoss` module that takes four `(logits, targets, mask)` tuples and returns a weighted sum (`λ_stance · L_stance + λ_factor · L_factor + λ_certainty · L_certainty + λ_topic · L_topic`). Default lambdas are `(1.0, 0.3, 0.3, 0.3)`: stance keeps its full weight; auxiliary terms enter at 30% so they regularise rather than dominate. Per-axis class weights are fitted from the train partition's per-axis mask-aware inverse-frequency distribution (so a 92%-neutral stance axis and a 60%-balance factor axis are weighted independently, not by a single global weight). The text-only multi-axis classifier (`06_Models_and_Methods.md` §4) consumes this loss directly; the regime classifier's `train_model` consumes it once the model class grows the auxiliary heads (filed as the next step against #273).
 
 ### Why four axes and these four
 
@@ -476,7 +476,7 @@ Each axis has its own imbalance profile (stance ≈ 92% neutral on FOMC-only row
 
 ### Result
 
-`backend/app/models/multi_task_loss.py` ships as the canonical auxiliary-loss surface. The text-only multi-axis classifier (§6.9) trains against it with the default lambdas. The regime classifier consumes it next once the auxiliary heads are wired on the model class, against the same Path B baseline cell + LLM-features-off variant, so the joint-vs-stance-only comparison is apples-to-apples on architecture, hyperparameters, fold protocol, and corpus.
+`backend/app/models/multi_task_loss.py` ships as the canonical auxiliary-loss surface. The text-only multi-axis classifier (`06_Models_and_Methods.md` §4) trains against it with the default lambdas. The regime classifier consumes it next once the auxiliary heads are wired on the model class, against the same Path B baseline cell + LLM-features-off variant, so the joint-vs-stance-only comparison is apples-to-apples on architecture, hyperparameters, fold protocol, and corpus.
 
 ### References
 
@@ -485,7 +485,7 @@ Each axis has its own imbalance profile (stance ≈ 92% neutral on FOMC-only row
 - `backend/app/models/multi_task_loss.py` — loss module
 - `backend/app/training/loop.py:_build_partition_multi_task_tensors` — fold-side target + mask builder
 - `backend/app/training/loop.py:_fit_axis_class_weights_from_mask` — per-axis inverse-frequency weights
-- `06_Models_and_Methods.md` §6.13 — what landed + axis-choice rationale
+- `06_Models_and_Methods.md` §4.2 (Loss + training) — what landed + axis-choice rationale
 - Caruana, R. (1997). "Multitask Learning."
 - Liu, X., He, P., Chen, W., Gao, J. (2019). "Multi-Task Deep Neural Networks for Natural Language Understanding."
 
@@ -497,7 +497,7 @@ Each axis has its own imbalance profile (stance ≈ 92% neutral on FOMC-only row
 
 ### Context
 
-A target-math audit on 2026-05-24 found that `_forward_realized_vol` (the canonical V2 classification target, #195) was computing log returns over the slice `close[t-1 .. t+window-1]` rather than the strict-forward slice `close[t .. t+window]`. Mechanically, this folded `log(close[t]/close[t-1])` (the announcement-day close-to-close move) into the target as the first of its 10 returns. `close[t]` is also a model **input feature** (`FeatureVector.market_close` at the as-of bar), so the target's first return was mechanically derivable from the input feature set. The leak is small (the target is the std across 10 returns, so day-`t`'s contribution is one of ten terms), but the contract is impure. Path B's canonical 0.5225 headline (§6.7), the §6.10 baselines table, and every "post-correction" number on classification mode were produced under this convention. The sibling helper `_volatility_shift` had the same off-by-one on its post-window; that helper builds the regression-mode event-day target via `_append_event_day_target`, so the leak path differs but the convention drift is the same.
+A target-math audit on 2026-05-24 found that `_forward_realized_vol` (the canonical V2 classification target, #195) was computing log returns over the slice `close[t-1 .. t+window-1]` rather than the strict-forward slice `close[t .. t+window]`. Mechanically, this folded `log(close[t]/close[t-1])` (the announcement-day close-to-close move) into the target as the first of its 10 returns. `close[t]` is also a model **input feature** (`FeatureVector.market_close` at the as-of bar), so the target's first return was mechanically derivable from the input feature set. The leak is small (the target is the std across 10 returns, so day-`t`'s contribution is one of ten terms), but the contract is impure. Path B's canonical 0.5225 headline (`06_Models_and_Methods.md` §1, superseded), the §2.2 baselines table, and every "post-correction" number on classification mode were produced under this convention. The sibling helper `_volatility_shift` had the same off-by-one on its post-window; that helper builds the regression-mode event-day target via `_append_event_day_target`, so the leak path differs but the convention drift is the same.
 
 ### Decision
 
@@ -523,14 +523,14 @@ Per `docs/benchmark-policy.md`, target-definition changes require a `training_pa
 
 ### Result
 
-`backend/app/data/event_dataset_builder.py:_forward_realized_vol` + `_volatility_shift` use the strict-forward window. Five new tests in `tests/unit/test_forward_realized_vol_strict_forward.py` pin the convention so a future refactor cannot regress silently. A new training package (`tp_v3_macro_aug_2026_05_24_fwd_strict_v1.0`) ships from the corrected pipeline; the Transformer best-HP cell and the §6.10 per-tier baselines re-run against it. Path B's 0.5225 stays on the wiki under §6.7 with an explicit "deprecated target convention" caveat as historical record; the new canonical headline lands once the Transformer re-run finishes.
+`backend/app/data/event_dataset_builder.py:_forward_realized_vol` + `_volatility_shift` use the strict-forward window. Five new tests in `tests/unit/test_forward_realized_vol_strict_forward.py` pin the convention so a future refactor cannot regress silently. A new training package (`tp_v3_macro_aug_2026_05_24_fwd_strict_v1.0`) ships from the corrected pipeline; the Transformer best-HP cell and the `06_Models_and_Methods.md` §2.2 per-tier baselines re-run against it. Path B's 0.5225 stays on the wiki under `06_Models_and_Methods.md` §1 with an explicit "deprecated target convention" caveat as historical record; the new canonical headline lands once the Transformer re-run finishes.
 
 ### References
 
 - `backend/app/data/event_dataset_builder.py:_forward_realized_vol` — strict-forward target builder
 - `backend/app/data/event_dataset_builder.py:_volatility_shift` — strict-forward post-window
 - `tests/unit/test_forward_realized_vol_strict_forward.py` — convention regression tests
-- `06_Models_and_Methods.md` §6.7 (Target convention correction subsection)
+- `06_Models_and_Methods.md` §1 (Result — target convention correction note)
 - `docs/benchmark-policy.md` — version-bump policy on target-definition changes
 
 ---
@@ -541,7 +541,7 @@ Per `docs/benchmark-policy.md`, target-definition changes require a `training_pa
 
 ### Context
 
-Bundle A.2 surfaced a structural ceiling on 3-class macro-F1: the per-fold tertile edges sit in the densest region of a continuous forward-vol distribution, so small estimation noise around those edges flips classes on a dense subset of rows and caps macro-F1 mechanically regardless of model capacity. PR #304 retrofitted a regression head onto the existing classification surface as a dual-head training run; the regression-side numbers held up while classification metrics stayed flat against the §6.7 row 10 baseline. Issue #322 makes the promotion explicit and locks the canonical objective.
+Bundle A.2 surfaced a structural ceiling on 3-class macro-F1: the per-fold tertile edges sit in the densest region of a continuous forward-vol distribution, so small estimation noise around those edges flips classes on a dense subset of rows and caps macro-F1 mechanically regardless of model capacity. PR #304 retrofitted a regression head onto the existing classification surface as a dual-head training run; the regression-side numbers held up while classification metrics stayed flat against the prior Path B baseline (`06_Models_and_Methods.md` §1). Issue #322 makes the promotion explicit and locks the canonical objective.
 
 ### Decision
 
@@ -549,14 +549,14 @@ Promote the regression head on `log(forward_realized_vol_10d)` to the canonical 
 
 ### Consequences
 
-§6.7 row 10 (`0.4538 macro-F1` Path B headline under the deprecated convention) is annotated **deprecated-as-canonical** and replaced as the headline by a new row 10b reporting RMSE on `log(forward_realized_vol_10d)`, R², and directional accuracy on the UI-derived bucket. R-18 (SNR ceiling on forward 10-day vol) reframes: the previously reported macro-F1 ceiling was target-construction, not signal, so the same input surface lifts cleanly under the regression objective. Follow-on issues #326 (class-conditional conformal coverage on the regression bands) and #338 (UI surface alignment with the regression-canonical headline) carry the downstream wiring.
+The prior Path B row (`0.4538 macro-F1` headline under the deprecated convention, `06_Models_and_Methods.md` §1) is annotated **deprecated-as-canonical** and replaced as the headline by a new entry reporting RMSE on `log(forward_realized_vol_10d)`, R², and directional accuracy on the UI-derived bucket. R-18 (SNR ceiling on forward 10-day vol) reframes: the previously reported macro-F1 ceiling was target-construction, not signal, so the same input surface lifts cleanly under the regression objective. Follow-on issues #326 (class-conditional conformal coverage on the regression bands) and #338 (UI surface alignment with the regression-canonical headline) carry the downstream wiring.
 
 ### References
 
 - Issue #322 (Promote regression head to canonical objective)
 - PR #304 (Dual-head retrofit — regression infrastructure)
 - `docs/adr/0015-regression-canonical-objective.md` — in-repo ADR
-- `06_Models_and_Methods.md` §6.10 row 10 + row 10b — deprecated-as-canonical annotation + regression headline
+- `06_Models_and_Methods.md` §1 (Result) + §2.2 (architecture sweep) — deprecated-as-canonical annotation + regression headline
 - `09_Risk_Register.md` R-18 — reframed mitigation
 
 ---

@@ -6,7 +6,7 @@ Models, encoders, and feature blocks that ship in the project, with the empirica
 
 ## 1. Result
 
-Text does **not** predict at forecast resolution. The §6.7-era "rich market features dominate; text is a small substitutable lift" reading is withdrawn under the null re-confirmation across multiple independent tests. HAR + market features drive the forecasters. FOMC text serves as a description layer (multi-axis stance, semantic diff, per-sentence XAI, historical analogs) and does not feed the price or vol forecast.
+Text does **not** predict at forecast resolution. The earlier "rich market features dominate; text is a small substitutable lift" reading (§8, Tier 3 row) is withdrawn under the null re-confirmation across multiple independent tests. HAR + market features drive the forecasters. FOMC text serves as a description layer (multi-axis stance, semantic diff, per-sentence XAI, historical analogs) and does not feed the price or vol forecast.
 
 ### HAR-tercile is the strongest classifier
 
@@ -105,7 +105,7 @@ Per-fold quantile cutoffs fitted on the train slice via `app.data.quantile_label
 
 Headline NLP table on the in-domain stance classifier surface (post-fix re-run on 2026-06-02, execution `execution_20260602T091722Z`, run write-up in `docs/research/nlp-baseline-bakeoff-2026-06-02-rerun.md`):
 
-- ZiweiChen FinBERT-FOMC: macro-F1 **0.5082 ± 0.0069**
+- ZiweiChen FinBERT-FOMC: macro-F1 **0.5082 ± 0.0062**
 - ProsusAI FinBERT: macro-F1 **0.4967 ± 0.0069**
 
 Earlier v3 numbers (pre-#591/#594 stance-classifier serving fix, 2026-05-15 bake-off, 5 encoders × 4 folds × 5 seeds with block-bootstrap CIs):
@@ -338,7 +338,7 @@ Each line is a pointer, not a retelling.
 
 - **LLM-as-judge pseudo-labelling.** Teacher (FinBERT-FOMC seed 71) failed the audit gate at precision 0.30 (gate = 0.90). Chunk-aggregated teacher (#120) + judge-only confirmation produced an unaudited 91-row pseudo set. Retired in the 2026-05-12 pivot. No pseudo-labelled rows entered any published training package. The judge-only `confidence_and_judge` gating policy stays available in `app.data.llm_judge` for future re-runs against an expanded human-gold pass.
 - **Variant C (LLM embeddings as forecaster text feature, #41).** 6-cell ablation (`A on/off × C on/off`, with `B+C` structurally excluded because they share the LSTM input slot). Smoke run produced a single Variant C cell at combined_rmse 0.0700; the multi-document text signal proved data-starved at corpus scale (same diagnosis as Variant B). The architectural plumbing landed in PR #69 (`embedding_adapter.py`, `text_channel: Literal["scalar", "embeddings"]`) and stayed in-tree as the foundation for the later text-channel work. The LLM-embedding-as-feature lever itself is retired in favour of the fine-tuned encoder bake-off (§3).
-- **Pseudo-labelling at scale.** Retired in the 2026-05-12 pivot. The §2 levers (Fed-adjacent sources, domain-adaptive continued pretraining) continued. Teacher-only pseudo-labelling of the unlabelled scraped pool did not.
+- **Pseudo-labelling at scale.** Retired in the 2026-05-12 pivot. The §3 levers (Fed-adjacent sources, domain-adaptive continued pretraining) continued. Teacher-only pseudo-labelling of the unlabelled scraped pool did not.
 - **Topic axis.** No upstream corpus had usable topic labels. The training pool's only `topic` value was `economic_indicator` (CPI / NFP from the macro-event augmentation), so the topic head trained as a constant predictor. Retired per ADR 0018; the inference gate omits the topic card under low coverage.
 - **Factor axis.** Text cannot predict the GSS regression target at this data scale. Coverage on the canonical training package is 0% (`gss_factor` source rows not joined into `events.parquet`); the factor branch trained on the masked-out path and emitted near-random tanh-bounded values at inference. Retired per ADR 0018; the inference service gates the factor card on `training_args.factor_coverage` (the singleton omits the card below 0.01).
 - **Multi-task joint training as a regime-headline lever.** Joint vs stance-only is a documented null (point estimate +0.0063, CI overlapping, std grew ~70%, three of four folds gained but `wf_fold_1` dropped 0.057). The wiring stays in the codebase because the per-axis `/analyze` cards consume it. Lambda-tuning and two-stage warm-up are descoped.
@@ -353,7 +353,7 @@ Each line is a pointer, not a retelling.
 - **Classification:** macro-F1, weighted-F1, accuracy, per-class P/R/F1. Class-conditional coverage + set-size distribution under APS (`backend/app/evaluation/conformal.py::compute_class_conditional_coverage`).
 - **Runtime:** p50, p95 latency; adaptation time; peak memory where available.
 - **Bootstrap:** block-bootstrap CIs via `backend/app/evaluation/bootstrap.py::block_bootstrap_ci`, `block_size = 20`, `n_resamples = 1000`, coverage 95%. Moving-block bootstrap with block size equal to the forward-target horizon (10 trading days) is the right convention for predictions whose targets overlap across consecutive events.
-- **Faceting:** each metric table is faceted by regime (pre-2020, 2020 shock, 2022 hikes) per `08_Test_and_Verification_Plan.md §3`.
+- **Faceting:** each metric table is faceted by regime (pre-2020, 2020 shock, 2022 hikes) per `08_Test_and_Verification_Plan.md §4.4`.
 
 ---
 

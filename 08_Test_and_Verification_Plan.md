@@ -48,7 +48,7 @@ The production RV forecaster is a QLIKE-DLq ensemble across multiple assets, eva
 
 ### 2.3 Feature-family ablation
 
-The 7-tier feature-family table (`06_Models_and_Methods.md §6.3 + §6.6`) zeroes one feature family per tier and reports the pooled-CI macro-F1 column. Coverage tests:
+The 7-tier feature-family table (`06_Models_and_Methods.md §8.1`) zeroes one feature family per tier and reports the pooled-CI macro-F1 column. Coverage tests:
 
 - `tests/unit/test_run_family_zeroout_smoke.py`. Every tier's zero-out path runs end-to-end.
 - `tests/unit/test_derived_features_ablation.py`, `test_derived_features_toggle.py`. Derived-text-feature toggle is honoured by the loader and the model.

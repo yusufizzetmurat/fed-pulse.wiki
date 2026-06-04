@@ -3,7 +3,7 @@
 Reference commit: `dev` after PRs #660 / #661 / #662 / #663 / #665. Live deployment:
 [https://fedpulse.yusufizzetmurat.com/](https://fedpulse.yusufizzetmurat.com/).
 
-Trial-by-trial history lives in wiki pages 17 – 27. This page is the present-state summary.
+Trial-by-trial history lives in wiki pages 16 – 19. This page is the present-state summary.
 
 ## Headline
 
@@ -17,33 +17,33 @@ the forecast cards.
 
 | Surface | Model | 1-day | 1-week | 1-month | Source |
 | --- | --- | ---: | ---: | ---: | --- |
-| Vol-regime macro-F1 (3-class) | HAR-tercile | 0.687 | 0.685 | 0.654 | §20 Result 2 |
-| Vol-regime macro-F1 (3-class) | Market-only | 0.608 | 0.684 | 0.620 | §20 Result 2 |
-| Vol-regime macro-F1 (3-class) | Text+market fusion (gate-fixed) | 0.629 | — | — | §24 |
-| Vol-regime macro-F1 (3-class) | Text+market fusion, gate-off path | 0.631 | — | — | §24 |
-| QLIKE loss vs HAR (RV point) | QLIKE-DLq ensemble | ≈ −10% | ≈ −10% | ≈ −10% | §22 |
-| Conformal 90% band coverage | QLIKE-DLq ensemble | 85 – 92% empirical | §22 |
-| Forward log-volume R² | HAR-style baseline | 0.85 – 0.88 | — | — | §20 Result 3 |
+| Vol-regime macro-F1 (3-class) | HAR-tercile | 0.687 | 0.685 | 0.654 | §19 |
+| Vol-regime macro-F1 (3-class) | Market-only | 0.608 | 0.684 | 0.620 | §19 |
+| Vol-regime macro-F1 (3-class) | Text+market fusion (gate-fixed) | 0.629 | — | — | §16 |
+| Vol-regime macro-F1 (3-class) | Text+market fusion, gate-off path | 0.631 | — | — | §16 |
+| QLIKE loss vs HAR (RV point) | QLIKE-DLq ensemble | ≈ −10% | ≈ −10% | ≈ −10% | §17 |
+| Conformal 90% band coverage | QLIKE-DLq ensemble | 85 – 92% empirical | §17 |
+| Forward log-volume R² | HAR-style baseline | 0.85 – 0.88 | — | — | §19 |
 
-Random floor on the 3-class regime task is 0.333. Majority floor is 0.18. After the §24 gate fix
+Random floor on the 3-class regime task is 0.333. Majority floor is 0.18. After the §16 gate fix
 the learned gate on the text+market fusion collapses to ≈0.01 and the fusion matches its own
 market-only path. Text is free to contribute but the trained model ignores it.
 
-### Text-vs-market block-bootstrap CIs (n = 1999 daily; §20 Result 2)
+### Text-vs-market block-bootstrap CIs (n = 1999 daily; §19)
 
 Four encoders tested: `finbert_fed_adjacent`, `bge-large`, `e5-large`, `gte-large`. 95% CI on the
 next-day vol gap is `[-0.022, -0.009]`. Daily fusion underperforms market-only on every encoder.
 The 22-day flicker fails encoder-invariance and dissolves under the calendar-fair baseline. The
 LoRA fine-tune on FOMC text against post-meeting drift returns a McNemar p-value of 0.92 vs the
-market-only baseline (§23). The powered intraday n=167 rebuild reaches the same verdict (§24).
+market-only baseline (§17). The powered intraday n=167 rebuild reaches the same verdict (§16).
 
 ### Text-derived auxiliary surfaces
 
 | Surface | Verdict | Source |
 | --- | --- | --- |
-| Realised volatility from textual uncertainty (Corner A) | ΔQLIKE ≈ 0, 0/6 cells hit, Bonferroni CIs straddle zero | §26 |
-| Short-end rates from FOMC stance (Corner B), 2Y / 1Y | Adding stance worsens MSE in all four cells; DM p 0.19 – 0.68 | §26 |
-| MP-surprise (text-derived) → drift channel | Null. Market-derived MP surprise from FRED Fed-funds futures is the operational signal | §23 |
+| Realised volatility from textual uncertainty (Corner A) | ΔQLIKE ≈ 0, 0/6 cells hit, Bonferroni CIs straddle zero | §16 |
+| Short-end rates from FOMC stance (Corner B), 2Y / 1Y | Adding stance worsens MSE in all four cells; DM p 0.19 – 0.68 | §16 |
+| MP-surprise (text-derived) → drift channel | Null. Market-derived MP surprise from FRED Fed-funds futures is the operational signal | §17 |
 
 Across direction, magnitude, volume, volatility, and rates, the FOMC-text signal does not improve
 forecasts at the available data scale. Text feeds the descriptive layer of the dashboard. The
@@ -146,18 +146,18 @@ Trial-by-trial history (Phase 3 fine-tune pilots, attention + decay ablation, ps
 audit, TDW label-swap fix, pivot from continuous regression to vol-regime classification,
 post-correction re-baseline under strict-forward target, ensemble + LoRA + macro augmentation
 rounds, multi-task head, gated InfoNCE null result, conformal-set wrapper, per-bank classifier
-eval, cross-bank substrate, QLIKE-DLq multi-asset roll-out) sits in pages 17 – 27 of this wiki.
+eval, cross-bank substrate, QLIKE-DLq multi-asset roll-out) sits in pages 16 – 19 of this wiki.
 Cross-references:
 
-- `06_Models_and_Methods.md` §6.3 – §6.13 — per-experiment writeups
+- `06_Models_and_Methods.md` §3, §8, §9 — per-experiment writeups
 - `12_Architecture_Decision_Records.md` ADR-0007 (regression → classification pivot), ADR-0010
   (multi-task head), ADR-0011 (gated InfoNCE as opt-in), ADR-0012 (APS conformal sets), ADR-0013
   (multi-task loss foundation), ADR-0014 (strict-forward target convention)
 - `09_Risk_Register.md` R-16 (TDW label swap), R-17 (wf_fold_4 regime-coverage artefact), R-18
   (SNR ceiling on macro-F1)
 - `15_Data_Integrity_Report.md` — per-fold, per-source, per-target diagnostics
-- `22_QLIKE_DLq_RV_Ensemble.md`, `24_Comprehensive_Null_Reconfirmation.md`,
-  `26_Corner_A_B_Pre_Registered_Tests.md` — canonical readings for the headline numbers above
+- `17_Production_Forecaster.md`, `16_Text_Forecasting_Null.md` — canonical readings for the
+  headline numbers above
 
 Numerical anchors for the audit trail:
 

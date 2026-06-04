@@ -233,7 +233,7 @@ flowchart TB
 
 Variant A (time-decay attention on scalar sentiment) is the only variant that converges at the current 2.4k-stance-row corpus. Variants B and C wire in but fail to learn. Their λ_chunk barely moves over 200 epochs. The pattern matches a data-starved negative result rather than an architectural failure, and cross-encoder + cross-fold evidence supports that reading.
 
-→ Architecture rationale: `04_Software_Design_Document.md`. Variant-by-variant ablation tables: `06_Models_and_Methods.md §1.0` and `§1.0.1`.
+→ Architecture rationale: `04_Software_Design_Document.md`. Variant-by-variant ablation tables: `06_Models_and_Methods.md §9` (Retired roads).
 
 ---
 

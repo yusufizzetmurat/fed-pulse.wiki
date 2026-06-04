@@ -6,7 +6,7 @@ The system fuses a 87-dimensional input vector (credibility scores, monetary-pol
 
 ## Result
 
-Across walk-forward splits and the corner ablations logged in pages 16–26, a HAR-tercile classifier on past realised volatility beats every text+market fusion model evaluated so far at the 10-day horizon. FOMC text is descriptive of policy stance and credibility but not predictive of short-horizon vol regimes under the current supervision regime. The repository ships the negative result with full reproducibility artefacts.
+Across walk-forward splits and the corner ablations logged in pages 16–17, a HAR-tercile classifier on past realised volatility beats every text+market fusion model evaluated so far at the 10-day horizon. FOMC text is descriptive of policy stance and credibility but not predictive of short-horizon vol regimes under the current supervision regime. The repository ships the negative result with full reproducibility artefacts.
 
 ## Live system
 

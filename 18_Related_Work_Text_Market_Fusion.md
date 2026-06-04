@@ -1,6 +1,6 @@
 # Related work: FOMC text + market fusion — what the literature really shows
 
-**Purpose.** Position the project's text-null (page 18) against the published literature, using verified methodology from the papers examined. The null reported here matches the field's findings. Published "successes" are either a different question (market-surprise identification) or a more favorable setting and weaker test than the one applied here.
+**Purpose.** Position the project's text-null (page 16) against the published literature, using verified methodology from the papers examined. The null reported here matches the field's findings. Published "successes" are either a different question (market-surprise identification) or a more favorable setting and weaker test than the one applied here.
 
 ## Two literatures, often conflated
 

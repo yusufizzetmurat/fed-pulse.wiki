@@ -66,7 +66,7 @@ Selected experiments in chronological order. Status: `live` = current published,
 | 2026-05-30 | Wave-3 HP sweep | 7-arm sweep with all Wave-2 levers | Only positive: focal-γ=2.0 +0.011 cls; rest null | live | §6.38 |
 | 2026-05-30 | Confounder ablation | Year, meeting-type, doc-length per-confounder | Model not learning pure calendar features | live | §6.36 |
 | 2026-05-30 | Encoder bake-off + cross_bank_revisited (Wave-3) | finbert + bge dual head | Wiring bug PR #546: text_embedding_dim=0 no-op; cross_bank null real | retracted (encoder), live (cross-bank null) | §6.39 |
-| 2026-05-30 | Intraday pivot (separate workstream) | 110 statement days, 1-min SPY, market-only vs text | Text degrades intraday R² (−0.062 vs market-only +0.080) | closed (negative) | §17 |
+| 2026-05-30 | Intraday pivot (separate workstream) | 110 statement days, 1-min SPY, market-only vs text | Text degrades intraday R² (−0.062 vs market-only +0.080) | closed (negative) | §16 (Equity direction intraday window) |
 | 2026-05-31 | Wave-4 focal-γ resolution | γ ∈ {0.5, 1.0, 2.0, 5.0}, dual + cls | Inverted-U; cls peaks γ=2.0 (+0.011), dual peaks γ=1.0 (+0.019) | live | §6.40 |
 | 2026-05-31 | Wave-4 B2 cheap test | finetune_pilot_b2 xbank_aux arms | Null; encoder-pretraining lever exhausted | live | §6.40 |
 | 2026-05-31 | Composition matrix 2³ (mp × doc_length × focal) | 8 cells × 5 seeds × 5 folds | Best dual: mp-off alone 0.4498; best balanced: mp-off + doc_length + focal (0.4359 dual / 0.4241 cls); non-additive | live | §6.41 |
