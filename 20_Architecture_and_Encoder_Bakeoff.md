@@ -36,16 +36,21 @@ target is MSE-trained on log-volume (QLIKE is a variance loss and is not reporte
 
 | Core | h1 | h5 | h22 |
 | --- | ---: | ---: | ---: |
-| HAR (baseline) | **0.833** | **0.872** | **0.845** |
-| MLP | 0.826 | 0.867 | 0.837 |
-| LSTM / GRU / TCN / σLSTM | 0.827–0.829 | 0.865–0.867 | 0.824–0.835 |
-| Transformer / DLinear / Informer | 0.824–0.830 | 0.856–0.868 | 0.820–0.838 |
+| HAR (baseline) | 0.833 | 0.872 | **0.845** |
+| MLP | 0.834 | 0.872 | 0.845 |
+| LSTM | 0.833 | 0.872 | 0.840 |
+| GRU | 0.835 | 0.872 | 0.837 |
+| TCN | 0.833 | 0.870 | 0.839 |
+| σLSTM | 0.832 | 0.871 | 0.842 |
+| Transformer | 0.835 | 0.870 | 0.830 |
+| DLinear | 0.830 | 0.862 | 0.838 |
+| Informer | 0.835 | 0.873 | 0.842 |
 
 ### Reading
 
-- On **R²** no neural core beats HAR, on either target — the spread across all eight cores is inside a
-  couple of points. Architecture choice barely moves the log-variance fit once a QLIKE residual sits
-  on the HAR floor.
+- On **R²** no neural core meaningfully beats HAR: it leads on realised volatility, and on volume the
+  cores only match it (every core within ~0.01, a few a hair above at h1/h5). Architecture choice
+  barely moves the fit once a residual sits on the HAR floor.
 - On **QLIKE** every neural core edges HAR (≈0.20 vs 0.223 at h1; 0.31–0.33 vs 0.354 at h22). The
   leverage σLSTM is the best at the longer horizons (0.196 at h5, 0.309 at h22); the flat MLP ties it
   at h1. The win is real but small and lives only on the variance-correct loss.
