@@ -2,11 +2,11 @@
 
 Quick-reference diagrams for the live system on `dev` HEAD (commit `5ff6582`, 2026-05-14). One page so a reviewer or new contributor can grasp the layout in under five minutes. Each section links to deeper material.
 
-The diagrams here are simpler than the versions in `03_System_Architecture.md` and `11_ML_Lifecycle.md`. Those pages describe the scoped design; this one describes what is running.
+Diagrams here are simpler than the versions in `03_System_Architecture.md` and `11_ML_Lifecycle.md`. Those pages describe the scoped design. This one describes what is running.
 
 ---
 
-## 1. Online inference pipeline — what happens when a user clicks **Analyze**
+## 1. Online inference pipeline: what happens when a user clicks **Analyze**
 
 ```mermaid
 flowchart LR
@@ -48,17 +48,17 @@ flowchart LR
 
 Three runtime modes select the path through `forecaster`:
 
-- `fast` — checkpoint inference (cold start triggers a 252-day bootstrap once).
-- `quick_train` — short bounded adaptation (history 30) before inference. Does not persist.
-- `real_train` — async path. The endpoint enqueues a daemon thread, returns `{job_id, status: "queued"}`, and the client polls `GET /train-jobs/{job_id}`.
+- `fast`: checkpoint inference (cold start triggers a 252-day bootstrap once).
+- `quick_train`: short bounded adaptation (history 30) before inference. Does not persist.
+- `real_train`: async path. The endpoint enqueues a daemon thread, returns `{job_id, status: "queued"}`, and the client polls `GET /train-jobs/{job_id}`.
 
-Each request gets a fresh `run_id` (UUID) bound to a structlog `ContextVar` by `RunIdMiddleware`. The same `run_id` is woven into every log line, error response, and audit-log entry.
+Each request gets a fresh `run_id` (UUID) bound to a structlog `ContextVar` by `RunIdMiddleware`. The same `run_id` appears in every log line, error response, and audit-log entry.
 
 → Code map: `docs/REPO_TOUR.md §2`. Service boundaries: `03_System_Architecture.md`.
 
 ---
 
-## 2. Offline ML training pipeline — what happens during `make data-prep` and `make train-batch`
+## 2. Offline ML training pipeline: what happens during `make data-prep` and `make train-batch`
 
 ```mermaid
 flowchart TB
@@ -149,13 +149,13 @@ flowchart TB
     CONF --> ART
 ```
 
-The **C. Pseudo-labelling** block is the contribution from PR #120. The chunk-aggregated teacher addresses the failure mode where the HF pipeline auto-truncated FOMC minutes to the boilerplate intro (audit precision 0.30 vs ≥0.90 gate). `chunk_max_pool` is the default path.
+Block C (pseudo-labelling) ships in PR #120. The chunk-aggregated teacher addresses the failure mode where the HF pipeline auto-truncated FOMC minutes to the boilerplate intro (audit precision 0.30 vs ≥0.90 gate). `chunk_max_pool` is the default path.
 
 → Per-phase technical backlog: `06_Models_and_Methods.md`. Per-file alive-vs-historical status: `docs/REPO_TOUR.md §7` in the code repo.
 
 ---
 
-## 3. DL request-flow detail — forecaster internals
+## 3. DL request-flow detail: forecaster internals
 
 ```mermaid
 flowchart TB
@@ -230,13 +230,13 @@ flowchart TB
     F --> CR
 ```
 
-Variant A (time-decay attention on scalar sentiment) is the only variant that converges at the current 2.4k-stance-row corpus. Variants B and C wire in but fail to learn; their λ_chunk barely moves over 200 epochs. The pattern is consistent with a data-starved negative result rather than an architectural failure, and cross-encoder + cross-fold evidence supports that reading.
+Variant A (time-decay attention on scalar sentiment) is the only variant that converges at the current 2.4k-stance-row corpus. Variants B and C wire in but fail to learn. Their λ_chunk barely moves over 200 epochs. The pattern matches a data-starved negative result rather than an architectural failure, and cross-encoder + cross-fold evidence supports that reading.
 
 → Architecture rationale: `04_Software_Design_Document.md`. Variant-by-variant ablation tables: `06_Models_and_Methods.md §1.0` and `§1.0.1`.
 
 ---
 
-## 4. Data structure on disk — what each directory means
+## 4. Data structure on disk: what each directory means
 
 ```mermaid
 flowchart TB
@@ -298,7 +298,7 @@ flowchart TB
     CE --> QR
 ```
 
-The `data/` volume root is mounted as `/data` inside the backend container via `docker-compose.yml`. Almost everything below is git-ignored; only `data/.gitkeep`, `data/schema/labels.yaml`, `data/external/*/SOURCES.lock` provenance files, and the orientation READMEs live in the repo.
+The `data/` volume root is mounted as `/data` inside the backend container via `docker-compose.yml`. Most paths below are git-ignored. Only `data/.gitkeep`, `data/schema/labels.yaml`, `data/external/*/SOURCES.lock` provenance files, and the orientation READMEs live in the repo.
 
 → ER + table layouts: `07_Data_Schema.md`. Volume orientation: `data/README.md` in the code repo.
 
@@ -312,10 +312,10 @@ The `data/` volume root is mounted as `/data` inside the backend container via `
 | Forecaster | 1,635-line file (Phase 7.1 decomposition target). 4 cores via `model_type`. Variant A wins fold-3 holdout by 8% over baseline. Conformal bands when manifest present. |
 | NLP encoder | FinBERT-FOMC seed 71 (Phase-4 fine-tune winner, macro-F1 0.6455 on fold-2-test). 6-encoder battery available. |
 | Pseudo-label | Chunk-aggregated teacher landed in PR #120. Re-audit + re-ablation against the expanded corpus is the next workflow operation. |
-| Conformal | Split-conformal with Lei–Wasserman correction; manifest persisted alongside checkpoint. Coverage curve via `evaluation/calibration`. |
-| Multi-axis | Schema defined (`data/schema/labels.yaml`); stance axis live, factor/certainty/topic axes scaffold-only. |
+| Conformal | Split-conformal with Lei–Wasserman correction. Manifest persisted alongside checkpoint. Coverage curve via `evaluation/calibration`. |
+| Multi-axis | Schema defined (`data/schema/labels.yaml`). Stance axis live, factor/certainty/topic axes scaffold-only. |
 | Frontend | Next.js 14 dashboard at `/analyze`. Multi-axis cards, XAI panel, credibility panel (fixture-driven), history, FOMC calendar, watchlist. |
-| Observability | structlog with `run_id` ContextVar; typed error middleware; append-only JSONL audit log. |
+| Observability | structlog with `run_id` ContextVar. Typed error middleware. Append-only JSONL audit log. |
 | CI | lint + typecheck + pytest + frontend + vuln-python + vuln-npm jobs. Dependabot weekly. Conventional Commits via gitlint. git-cliff CHANGELOG. |
 
 Open items: GPU re-runs (forecaster alternatives benchmark, Variant C 6-cell ablation, regime-stratified eval, stronger LLM rerun), the multi-axis backend pipeline (#4.7 + #4.8), forecaster decomposition (#7.1), phase-named module cleanup (#7.2), full mypy strict (#7.3), Pandera boundaries (#7.9), arq worker for real_train (#7.12), Lighthouse + a11y pass (#6.14).
@@ -324,12 +324,12 @@ Open items: GPU re-runs (forecaster alternatives benchmark, Variant C 6-cell abl
 
 ## See also
 
-- `01_Progress_Snapshot.md` — current status, latest results, open risks.
-- `03_System_Architecture.md` — C4 diagrams + component boundaries.
-- `04_Software_Design_Document.md` — service-level rationale.
-- `06_Models_and_Methods.md` — technical backlog with hyperparameter tables.
-- `07_Data_Schema.md` — full eight-table ER and filesystem layout.
-- `08_Test_and_Verification_Plan.md` — evaluation protocol, walk-forward splits.
-- `11_ML_Lifecycle.md` — the strategic-plan version of section 2 above.
-- `13_External_Corpora_Inventory.md` — full catalogue of labelled corpus candidates.
-- `docs/REPO_TOUR.md` in the code repo — single-page code walkthrough.
+- `01_Progress_Snapshot.md`: current status, latest results, open risks.
+- `03_System_Architecture.md`: C4 diagrams + component boundaries.
+- `04_Software_Design_Document.md`: service-level rationale.
+- `06_Models_and_Methods.md`: technical backlog with hyperparameter tables.
+- `07_Data_Schema.md`: full eight-table ER and filesystem layout.
+- `08_Test_and_Verification_Plan.md`: evaluation protocol, walk-forward splits.
+- `11_ML_Lifecycle.md`: the strategic-plan version of section 2 above.
+- `13_External_Corpora_Inventory.md`: full catalogue of labelled corpus candidates.
+- `docs/REPO_TOUR.md` in the code repo: single-page code walkthrough.

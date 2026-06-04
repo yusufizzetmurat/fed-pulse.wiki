@@ -10,7 +10,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 | ✓ | gtfintechlab/federal_reserve_system | hf_dataset | stance, time (forward-looking), certainty | 3,000 sentences | research_only | [link](https://huggingface.co/datasets/gtfintechlab/federal_reserve_system) |
 | ✓ | gtfintechlab cross-bank pool (ECB / BoJ / BoE / BoC / RBA — 5 banks ingested) | hf_dataset | stance, time, certainty | 3,000 sentences each (15,000 total); ~30 more banks available on the org | research_only | [link](https://huggingface.co/gtfintechlab) |
 | ? | samchain/BIS_speeches_97_23_MLM | hf_dataset | continued-pretraining substrate (NSP+MLM ready) | 909,877 sentence-pair rows | unknown | [link](https://huggingface.co/datasets/samchain/BIS_speeches_97_23_MLM) |
-| ⊘ | alea-institute/kl3m-data-dotgov-www.federalreserve.gov | hf_dataset | n/a | 169,279 rows / 3.15 GB | check on Hub | [link](https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov) — abandoned 2026-05-15: payload is pre-tokenized with a KL3M-specific tokenizer, no raw text field. Decoding would require their non-AutoTokenizer-compatible tokenizer (0-download HF artifacts), adding fragility for a corpus where `vtasca/fomc-statements-minutes` ships clean text. |
+| ⊘ | alea-institute/kl3m-data-dotgov-www.federalreserve.gov | hf_dataset | n/a | 169,279 rows / 3.15 GB | check on Hub | [link](https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov) — abandoned 2026-05-15: payload is pre-tokenized with a KL3M-specific tokenizer, no raw text field. Decoding requires their non-AutoTokenizer-compatible tokenizer (0-download HF artifacts), adding fragility for a corpus where `vtasca/fomc-statements-minutes` ships clean text. |
 | ✓ | vtasca/fomc-statements-minutes | hf_dataset | full FOMC statement + minutes archive (unlabelled, credibility-only) | 463 documents | check on Hub | [link](https://huggingface.co/datasets/vtasca/fomc-statements-minutes) |
 | ✓ | Op-Fed (Keith et al. 2025) | github_repo | stance, opinion, monetary-policy | 1,044 sentences (159 stance-labelled) | mit | [link](https://github.com/kakeith/op-fed) |
 | ✓ | Gürkaynak–Sack–Swanson (GSS) factor decomposition | paper_replication | factor | 138 FOMC meetings (1990-02-08 to 2004-12-14); 60 with explanatory statements | research_only | IJCB 2005 data appendix PDF (manual download) |
@@ -43,7 +43,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Schema:** `sentences, stance_label, time_label, certain_label, year`. Stance maps directly to canonical hawkish/dovish/neutral. `time_label` (forward-looking vs not) and `certain_label` (certain vs uncertain) populate `multi_axis_extras` for downstream temporal-certainty heads.
 - **Configs:** two configs on the Hub repo (`5768`, `78516`). The loader iterates both plus every split (train/test/val) and dedupes by `text_hash`. First-seen split wins in collisions.
 - **Provenance:** peer_reviewed.
-- **Notes:** more than doubles the labelled-sentence pool (was 2,421 TDW rows; this adds ~3,000 sentences with two additional axes). Some TDW overlap is likely; dedup catches exact text matches but near-duplicates between the two datasets are not currently filtered.
+- **Notes:** more than doubles the labelled-sentence pool (was 2,421 TDW rows; this adds ~3,000 sentences with two additional axes). Some TDW overlap is likely. Dedup catches exact text matches. Near-duplicates between the two datasets are not currently filtered.
 
 ### gtfintechlab cross-bank pool
 
@@ -67,7 +67,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 ### alea-institute/kl3m-data-dotgov-www.federalreserve.gov — ABANDONED 2026-05-15
 
 - **Kind:** hf_dataset (web-scrape archive)
-- **Status:** abandoned 2026-05-15. The dataset payload is `{identifier, dataset, mime_type, tokens}`; `tokens` is a pre-tokenized integer array under a KL3M-specific tokenizer (`alea-institute/kl3m-001-32k`, `kl3m-003-64k`, `kl3m-004-128k-cased`, etc.; all show 0 downloads on the Hub and are not AutoTokenizer-validated). Recovering raw text requires probing which tokenizer was used per row, decoding tokens with that tokenizer, then re-tokenizing for FinBERT. That dependency chain is fragile.
+- **Status:** abandoned 2026-05-15. The dataset payload is `{identifier, dataset, mime_type, tokens}`. `tokens` is a pre-tokenized integer array under a KL3M-specific tokenizer (`alea-institute/kl3m-001-32k`, `kl3m-003-64k`, `kl3m-004-128k-cased`, etc.; all show 0 downloads on the Hub and are not AutoTokenizer-validated). Recovering raw text requires probing which tokenizer was used per row, decoding tokens with that tokenizer, then re-tokenizing for FinBERT. That dependency chain is fragile.
 - **URL:** https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov
 - **Size:** 169,279 rows / 3.15 GB (in tokens, not text).
 - **Replacement:** `vtasca/fomc-statements-minutes` ships 463 whole-document FOMC texts as plain text, which matches the credibility-module input requirement without any decoding step.
@@ -90,7 +90,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **URL:** https://github.com/kakeith/op-fed
 - **Citation:** Keith, K. A. et al. (2025). "Op-Fed: Opinion, Stance, and Monetary Policy Annotations on FOMC Transcripts Using Active Learning." arXiv:2509.13539.
 - **Axes covered:** stance (NLI-framed: entailment → hawkish, contradiction → dovish, neutral → neutral), opinion (yes/no/ambiguous), monetary-policy (yes/no/ambiguous), context-level annotations for both stance and MP.
-- **Notes:** Sentence-level annotations on FOMC meeting transcripts (not statements/minutes/press-conferences) covering 1977–2008. 159 of 1,044 sentences carry a non-ambiguous stance label; the remaining 885 still carry opinion + MP annotations (1,042 opinion, 486 MP-yes/no), useful for the multi-axis schema's secondary axes. Downloaded as `data/external/op_fed/opfed_v1.csv` (SHA-256 5e0ebc11…21adf) under MIT licence. Ingested via `python -m app.data.ingest_sources --include-op-fed`.
+- **Notes:** Sentence-level annotations on FOMC meeting transcripts (not statements/minutes/press-conferences) covering 1977–2008. 159 of 1,044 sentences carry a non-ambiguous stance label. The remaining 885 still carry opinion + MP annotations (1,042 opinion, 486 MP-yes/no), useful for the multi-axis schema's secondary axes. Downloaded as `data/external/op_fed/opfed_v1.csv` (SHA-256 5e0ebc11…21adf) under MIT licence. Ingested via `python -m app.data.ingest_sources --include-op-fed`.
 - **Provenance:** peer_reviewed.
 
 ### Financial PhraseBank

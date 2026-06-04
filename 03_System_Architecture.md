@@ -2,7 +2,7 @@
 
 Diagrams-first view. Paired with `04_Software_Design_Document.md`, which carries the design rationale in prose.
 
-Reference commit: `fed-pulse` @ `b1c7996` on `dev`, 2026-05-14 (post v2-foundation merges #67–#71 and #106–#110: embedding adapter, conformal bands, structlog + run_id middleware, history persistence + FOMC calendar, document ingestion, credibility feature module, keyword-salience XAI, lifespan classifier warmup + threadpool, CI hygiene scaffolding). The C4 diagrams below still describe the live deployment; §10 lists the new components introduced in this window.
+Reference commit: `fed-pulse` @ `b1c7996` on `dev`, 2026-05-14 (post v2-foundation merges #67–#71 and #106–#110: embedding adapter, conformal bands, structlog + run_id middleware, history persistence + FOMC calendar, document ingestion, credibility feature module, keyword-salience XAI, lifespan classifier warmup + threadpool, CI hygiene scaffolding). The C4 diagrams below describe the live deployment. §10 lists components introduced in this window.
 
 ---
 
@@ -119,12 +119,12 @@ Boundaries:
 
 - `main.py` is the only file that orchestrates across services. Services know nothing about FastAPI.
 - `forecaster.py` is the only file that owns PyTorch. It exposes thin functions (`build_feature_vectors`, `forecast_quantitative_series`, `bootstrap_checkpoint`, `train_model`) to the rest of the code.
-- `data/*` is a self-contained offline pipeline with its own CLI entry points; the online API does not import it.
-- The forecaster module itself is split into two classes (ADR 0016). `ForecasterResearchModel` (`backend/app/models/research_model.py`) is the training entrypoint and carries every research knob. `ForecasterServingModel` (`backend/app/models/serving_model.py`) is the frozen inference surface that `services/forecaster.py` imports; it defaults to the regression-canonical head (ADR 0015) but still supports the classification surface so the regime card and market-reaction panel keep working off `forward_multi_task`. Both classes subclass `ForecasterBase` (`backend/app/models/forecaster_base.py`), which owns the shared backbone and the `prepare_recurrent_input` helper. Promotion from a research checkpoint to a serving artefact is metadata-only and runs through `scripts/promote_checkpoint.py`.
+- `data/*` is a self-contained offline pipeline with its own CLI entry points. The online API does not import it.
+- The forecaster module is split into two classes (ADR 0016). `ForecasterResearchModel` (`backend/app/models/research_model.py`) is the training entrypoint and carries every research knob. `ForecasterServingModel` (`backend/app/models/serving_model.py`) is the frozen inference surface that `services/forecaster.py` imports. It defaults to the regression-canonical head (ADR 0015) and still supports the classification surface so the regime card and market-reaction panel keep working off `forward_multi_task`. Both classes subclass `ForecasterBase` (`backend/app/models/forecaster_base.py`), which owns the shared backbone and the `prepare_recurrent_input` helper. Promotion from a research checkpoint to a serving artefact is metadata-only and runs through `scripts/promote_checkpoint.py`.
 
 ## 4. Runtime-mode state diagram
 
-`/analyze` always runs against the cached checkpoint. The runtime-adaptation modes (`quick_train`, `real_train`) and the `/train-jobs` polling surface were retired in #265 once the encoder fine-tune surface moved off the live request path. A fresh host with no checkpoint on disk gets a one-shot cold-start bootstrap before the first inference; every later request hits the warm cache directly.
+`/analyze` always runs against the cached checkpoint. The runtime-adaptation modes (`quick_train`, `real_train`) and the `/train-jobs` polling surface were retired in #265 once the encoder fine-tune surface moved off the live request path. A fresh host with no checkpoint on disk gets a one-shot cold-start bootstrap before the first inference. Every later request hits the warm cache directly.
 
 ```mermaid
 stateDiagram-v2
@@ -194,7 +194,7 @@ flowchart LR
 
 ## 7. Sequence: `POST /analyze` (cold-start path)
 
-When the local checkpoint is missing (the first request on a fresh host), `/analyze` runs a one-shot 252-day bootstrap before the actual inference. Every later request skips the bootstrap branch and hits the cached checkpoint directly. The runtime-adaptation queue and the `/train-jobs` polling surface that lived here before #265 are retired; encoder fine-tuning runs offline through the dedicated training scripts.
+When the local checkpoint is missing (the first request on a fresh host), `/analyze` runs a one-shot 252-day bootstrap before inference. Every later request skips the bootstrap branch and hits the cached checkpoint directly. The runtime-adaptation queue and the `/train-jobs` polling surface that lived here before #265 are retired. Encoder fine-tuning runs offline through the dedicated training scripts.
 
 ```mermaid
 sequenceDiagram
@@ -250,8 +250,8 @@ flowchart TB
 
 Notes:
 
-- `backend` and `backend-gpu` share the same Dockerfile; they differ only in the `gpu` profile and the `deploy.resources.reservations.devices` block.
-- Only one of the two backend variants is started at a time. `make dev-cpu` brings up `backend`; `make dev-gpu` brings up `backend-gpu`.
+- `backend` and `backend-gpu` share the same Dockerfile. They differ only in the `gpu` profile and the `deploy.resources.reservations.devices` block.
+- Only one backend variant runs at a time. `make dev-cpu` brings up `backend`. `make dev-gpu` brings up `backend-gpu`.
 - The `down` target always uses the `gpu` profile so it catches both variants.
 
 ### Production droplet (issue #302)
@@ -280,8 +280,8 @@ flowchart LR
 
 - `compose.prod.yml` defines `backend`, `frontend`, `caddy`. The first two share the `fed-pulse:prod` image built from `Dockerfile.prod`.
 - `Dockerfile.prod` is a three-stage build: Python builder + Next.js standalone builder + slim runtime supervised by s6-overlay.
-- HF Hub is the artefact store for every model checkpoint (encoders, forecaster, rates heads, retrieval bundle, trajectory bundle) plus the canonical training package and per-encoder embedding caches. Eager pulls happen in `deploy/entrypoint.sh` before uvicorn starts; lazy pulls happen on first use through `app.data.embedding_cache.ensure_local` and `app.models.registry.resolve_hf_uri`.
-- Deploy automation lives in `.github/workflows/deploy.yml` (trigger: push to `main`). `dev` remains the integration branch; `.github/workflows/promote.yml` fast-forwards `main` to a chosen `dev` sha on demand.
+- HF Hub is the artefact store for every model checkpoint (encoders, forecaster, rates heads, retrieval bundle, trajectory bundle) plus the canonical training package and per-encoder embedding caches. Eager pulls happen in `deploy/entrypoint.sh` before uvicorn starts. Lazy pulls happen on first use through `app.data.embedding_cache.ensure_local` and `app.models.registry.resolve_hf_uri`.
+- Deploy automation lives in `.github/workflows/deploy.yml` (trigger: push to `main`). `dev` remains the integration branch. `.github/workflows/promote.yml` fast-forwards `main` to a chosen `dev` sha on demand.
 - The full runbook lives in `fed-pulse/docs/deploy.md`.
 
 ## 9. Phase-4 extensions (now landed) and remaining planned hooks
@@ -289,8 +289,8 @@ flowchart LR
 ### Now landed (2026-05-04)
 
 - **Variant A, `TimeDecayAttention` (FR-23).** Sits at the head of `ForecasterModel.forward`, scales the sentiment column of the LSTM input by `exp(-λ·|elapsed|)` where `λ = softplus(raw_lambda)` is learnable. Default init bumped from 0.1 to 1.5 so the gradient through `λ` is in a sensitive regime given the `elapsed/30` input scaling.
-- **Variant B, `ChunkAttentionPooler` (FR-24, FR-31).** New `nn.Module` in `services/forecaster.py`. Scaled-dot-product attention with a learnable query token over chunk embeddings retrieved from `chunk_embedding_store.parquet` within a 252-day lookback; values multiplicatively damped by `exp(-λ·|Δt|)` with optional padding mask. Output projected (zero-init) to `chunk_projection_dim` and concatenated to the per-step LSTM input. λ_chunk init `1/30` (half-life ~21 days). Toggled by `ForecasterModel(use_chunk_attention=True)`.
-- **Chunk embedding store + retrieval.** `data/chunk_embedding_store.py` writes per-document CLS embeddings to parquet; `data/chunk_embedding_retrieval.py` returns padded `(embeddings, elapsed_days, mask)` tensors keyed on an anchor date and lookback.
+- **Variant B, `ChunkAttentionPooler` (FR-24, FR-31).** New `nn.Module` in `services/forecaster.py`. Scaled-dot-product attention with a learnable query token over chunk embeddings retrieved from `chunk_embedding_store.parquet` within a 252-day lookback. Values multiplicatively damped by `exp(-λ·|Δt|)` with optional padding mask. Output projected (zero-init) to `chunk_projection_dim` and concatenated to the per-step LSTM input. λ_chunk init `1/30` (half-life ~21 days). Toggled by `ForecasterModel(use_chunk_attention=True)`.
+- **Chunk embedding store + retrieval.** `data/chunk_embedding_store.py` writes per-document CLS embeddings to parquet. `data/chunk_embedding_retrieval.py` returns padded `(embeddings, elapsed_days, mask)` tensors keyed on an anchor date and lookback.
 - **Attention diagnostics on `AnalyzeResponse` (IF-UI-5).** `ChunkAttentionDiagnostics` Pydantic model with `weights`, `decay_coeffs`, `chunk_previews`, `lambda_value`. Surfaced as `model.chunk_attention` and `model.decay_rate`. Frontend renders a horizontal BarChart (Recharts) when populated.
 - **Phase-4 deliverable runners.** `data/phase3_finetune_batch.py` (FR-30 full batch), `data/llm_zero_shot_execution.py` (FR-26), `data/embedding_comparator.py` (FR-35), `data/phase4_attention_ablation.py` (4-way A×B grid).
 
@@ -303,7 +303,7 @@ flowchart LR
 
 ## 10. v2 foundation components (2026-05-14)
 
-Two merge batches (#67–#71 and #106–#110) added the following components. The container diagram in §2 still holds; the additions sit inside `swe599-backend` (and the frontend container for the UI pieces).
+Two merge batches (#67–#71 and #106–#110) added the following components. The container diagram in §2 still holds. The additions sit inside `swe599-backend` (and the frontend container for the UI pieces).
 
 ### Backend modules added
 
@@ -315,9 +315,9 @@ Two merge batches (#67–#71 and #106–#110) added the following components. Th
 - `backend/app/features/credibility.py`. `CredibilityVector` dataclass + drift / realized-vs-stated / market-implied-gap / months-since-reversal helpers. (#109)
 - `backend/app/services/document_parser.py`. Paste / PDF / DOCX / URL ingestion behind `POST /documents/parse`. (#108)
 - `backend/app/services/fomc_calendar.py`. Hardcoded FOMC schedule 2023–2026 behind `GET /fomc/calendar`. (#68)
-- `backend/app/db.py`. SQLAlchemy 2.0 + SQLite at `data/db/fed_pulse.db`; `AnalysisRun` + `AnalysisResult` models. (#68)
+- `backend/app/db.py`. SQLAlchemy 2.0 + SQLite at `data/db/fed_pulse.db`. `AnalysisRun` + `AnalysisResult` models. (#68)
 - `backend/app/audit.py`. JSONL append-only `data/artifacts/audit.log`. Hooks on checkpoint write + training-job finalization + benchmark publish. (#71)
-- `backend/app/logging.py`. structlog JSON config; `bind_run_id()` context manager. (#71)
+- `backend/app/logging.py`. structlog JSON config. `bind_run_id()` context manager. (#71)
 - `backend/app/middleware/errors.py`. `RunIdMiddleware` + typed error mapping (RequestValidationError → 422, ValueError → 422, bare Exception → 500). (#71)
 
 ### New API endpoints
@@ -331,8 +331,8 @@ Two merge batches (#67–#71 and #106–#110) added the following components. Th
 | `GET` | `/fomc/calendar` | Past 6 months + next 12 months of FOMC meetings | #68 |
 | `GET` | `/train-jobs/{job_id}` | (was already live; now structlog-tagged) | #71 |
 | `POST` | `/analyze/analogs` | Top-k historical FOMC statements matched against the input text. Returns event date, cosine similarity, stored stance label, and post-event 10-day realised volatility per analog. Backed by a sentence-transformer fine-tune of `finbert_fed_adjacent_xbank_dapt` plus an on-disk embedding index built from `events.parquet`. | #294 |
-| `POST` | `/analyze/trajectory` | Hawkish/dovish trajectory projection as of a given date. Returns the last `history_length` FOMC meetings as 2D-projected semantic markers plus a next-meeting stance distribution and APS-calibrated confidence band. Backed by a sequence-of-meetings model (LSTM baseline vs. Transformer arm; selection is per-bundle) consuming the cross-bank DAPT encoder's per-meeting embeddings concatenated with #291 pre-meeting market features. Bundle layout under `data/artifacts/trajectory/<run_name>/` (model checkpoint + embedding index + manifest + optional conformal sidecar); runtime singleton at `app.services.trajectory` mounts the bundle on first hit. | #296 |
-| `POST` | `/analyze/market` | Market-reaction panel for one document. Returns one `RatesReactionCard` per active rates head (`2y` / `5y` / `terminal`) carrying the bps point prediction, symmetric conformal band, directional bucket (easing / neutral / tightening) with the per-bucket softmax probabilities, plus a `VolRegimeReactionCard` mirroring the existing regime classification + dual-head log(RV) regression surface. Reuses the trained shared encoder via the forecaster singleton; the per-head bps standardiser and conformal residual quantiles are loaded from the checkpoint payload + sibling `.conformal.json` sidecar. Empty response when the active checkpoint mounts neither rates heads nor a classifier. | #292 / #293 |
+| `POST` | `/analyze/trajectory` | Hawkish/dovish trajectory projection as of a given date. Returns the last `history_length` FOMC meetings as 2D-projected semantic markers plus a next-meeting stance distribution and APS-calibrated confidence band. Backed by a sequence-of-meetings model (LSTM baseline vs. Transformer arm; selection is per-bundle) consuming the cross-bank DAPT encoder's per-meeting embeddings concatenated with #291 pre-meeting market features. Bundle layout under `data/artifacts/trajectory/<run_name>/` (model checkpoint + embedding index + manifest + optional conformal sidecar). Runtime singleton at `app.services.trajectory` mounts the bundle on first hit. | #296 |
+| `POST` | `/analyze/market` | Market-reaction panel for one document. Returns one `RatesReactionCard` per active rates head (`2y` / `5y` / `terminal`) carrying the bps point prediction, symmetric conformal band, directional bucket (easing / neutral / tightening) with the per-bucket softmax probabilities, plus a `VolRegimeReactionCard` mirroring the existing regime classification + dual-head log(RV) regression surface. Reuses the trained shared encoder via the forecaster singleton. The per-head bps standardiser and conformal residual quantiles are loaded from the checkpoint payload + sibling `.conformal.json` sidecar. Empty response when the active checkpoint mounts neither rates heads nor a classifier. | #292 / #293 |
 
 ### Frontend components added
 
@@ -345,8 +345,8 @@ Two merge batches (#67–#71 and #106–#110) added the following components. Th
 ### Lifespan + middleware additions
 
 - `app.main:lifespan` calls `configure_logging()` → `get_engine()` → `warmup_classifier()` on startup. (#71, #107)
-- `/analyze` is now `async def`; cold-start bootstrap, response building, and history-record write run on a `run_in_threadpool` so the event loop is never blocked by the synchronous forecaster. (#107)
-- `RunIdMiddleware` binds a fresh `run_id` to the structlog `ContextVar` on every request; the same id is woven into the error-middleware payload and the audit log. (#71)
+- `/analyze` is now `async def`. Cold-start bootstrap, response building, and history-record write run on a `run_in_threadpool` so the event loop is never blocked by the synchronous forecaster. (#107)
+- `RunIdMiddleware` binds a fresh `run_id` to the structlog `ContextVar` on every request. The same id is woven into the error-middleware payload and the audit log. (#71)
 
 ### CI surface additions (#106)
 

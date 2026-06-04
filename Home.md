@@ -1,12 +1,12 @@
 # Fed Pulse
 
-Fed Pulse forecasts short-horizon equity-volatility regimes from FOMC communication and market history. The project is an SWE 599 study at Boğaziçi University and runs live at [fedpulse.yusufizzetmurat.com](https://fedpulse.yusufizzetmurat.com/). The code repository is [yusufizzetmurat/fed-pulse](https://github.com/yusufizzetmurat/fed-pulse); this wiki holds the design, research, and engineering documentation.
+Fed Pulse forecasts short-horizon equity-volatility regimes from FOMC communication and market history. The project is an SWE 599 study at Boğaziçi University and runs live at [fedpulse.yusufizzetmurat.com](https://fedpulse.yusufizzetmurat.com/). The code repository is [yusufizzetmurat/fed-pulse](https://github.com/yusufizzetmurat/fed-pulse). This wiki holds the design, research, and engineering documentation.
 
-The system fuses a 77-dimensional input vector (credibility scores, monetary-policy surprise components, multi-axis stance, realised-volatility horizons, cross-asset close levels, linguistic and LLM-extracted features) with eight registered forecaster architectures (`lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`). The headline target is a three-class volatility-regime classifier on `forward_realized_vol_10d` with per-fold quantile cutoffs; an ensembled QLIKE-DLq head provides the RV point forecast.
+The system fuses a 77-dimensional input vector (credibility scores, monetary-policy surprise components, multi-axis stance, realised-volatility horizons, cross-asset close levels, linguistic and LLM-extracted features) with eight registered forecaster architectures (`lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`). The target is a three-class volatility-regime classifier on `forward_realized_vol_10d` with per-fold quantile cutoffs. An ensembled QLIKE-DLq head provides the RV point forecast.
 
-## Headline result
+## Result
 
-Across walk-forward splits and the corner ablations logged in pages 16–26, a HAR-tercile classifier on past realised volatility beats every text+market fusion model evaluated so far at the 10-day horizon. FOMC text is descriptive of policy stance and credibility but is not predictive of short-horizon vol regimes under the current supervision regime. The repository ships the negative result with full reproducibility artefacts rather than overclaiming a text edge that does not generalise.
+Across walk-forward splits and the corner ablations logged in pages 16–26, a HAR-tercile classifier on past realised volatility beats every text+market fusion model evaluated so far at the 10-day horizon. FOMC text is descriptive of policy stance and credibility but not predictive of short-horizon vol regimes under the current supervision regime. The repository ships the negative result with full reproducibility artefacts.
 
 ## Live system
 

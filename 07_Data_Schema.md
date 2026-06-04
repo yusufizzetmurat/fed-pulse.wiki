@@ -136,7 +136,7 @@ erDiagram
 
 ### 2.1 `raw_documents`  **[Partial]**
 
-Canonical FOMC passages (statements, minutes, press-conference transcripts). Current storage: `data/fomc_statements.json` and `data/fomc_minutes.json` from the scraper; `raw/phase2/source_registry.jsonl` after ingestion.
+FOMC passages (statements, minutes, press-conference transcripts). Storage: `data/fomc_statements.json` and `data/fomc_minutes.json` from the scraper; `raw/phase2/source_registry.jsonl` after ingestion.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -173,7 +173,7 @@ One row per (document × model × mode) scoring event. The training runner write
 
 ### 2.3 `market_timeseries`  **[In use now]**
 
-Live source is yfinance. There is no persistent table today, but the contract below captures what `market_data.py` returns.
+Source is yfinance. No persistent table today. The contract below captures what `market_data.py` returns.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -189,7 +189,7 @@ Constraint: volatility requires `≥ 5` prior trading days; earlier rows store `
 
 ### 2.4 `event_aligned_features`  **[Partial]**
 
-The feature vector the forecaster consumes. Exists in memory as `FeatureVector`; not persisted. Would be persisted once the model-registry and experiment-runs tables are promoted to a database.
+Feature vector the forecaster consumes. Exists in memory as `FeatureVector`. Not persisted. Will be persisted once `model_registry` and `experiment_runs` move to a database.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -219,15 +219,15 @@ Every rates column is nullable so `events.parquet` builds without the FRED panel
 
 ### 2.5 `forecast_targets`  **[Partial]**
 
-Ground-truth labels for the forecaster at each horizon. Built on-the-fly during training-window construction; persisted only inside checkpoints via `metrics`. `target_cpi` and `target_unemployment` are present to host Phillips-curve heads. They stay `null` for the core project.
+Ground-truth labels for the forecaster at each horizon. Built on-the-fly during training-window construction; persisted only inside checkpoints via `metrics`. `target_cpi` and `target_unemployment` host Phillips-curve heads. They stay `null` for the core project.
 
 ### 2.6 `training_packages`  **[In use now]**
 
 Filesystem layout, not a database. Each package directory under `data/processed/<training_package_id>/` holds:
 
 - `registry_normalized.parquet` and `registry_normalized.jsonl`.
-- `splits_train_val_test.parquet` — per-event split tag (`train` / `val` / `test` / `excluded_from_training`).
-- `fold_manifest_expanding_walk_forward.json` — `wf_fold_{1..4}` with explicit `train_end`, `val_start`, `val_end`, `test_start`, `test_end` boundaries. An optional per-fold `rates_quantile_edges` block maps each mounted rates head (`2y` / `5y` / `terminal`) to its train-fitted tertile cutoffs (`{lower, upper, n_train_rows}`). It is populated by the rates-heads sweep runner after each trial and left `null` at data-prep time. The inference path reads this dict back to label a live event with the same bucket cutoffs the model trained against.
+- `splits_train_val_test.parquet`, per-event split tag (`train` / `val` / `test` / `excluded_from_training`).
+- `fold_manifest_expanding_walk_forward.json`, with `wf_fold_{1..4}` and explicit `train_end`, `val_start`, `val_end`, `test_start`, `test_end` boundaries. An optional per-fold `rates_quantile_edges` block maps each mounted rates head (`2y` / `5y` / `terminal`) to its train-fitted tertile cutoffs (`{lower, upper, n_train_rows}`). It is populated by the rates-heads sweep runner after each trial and left `null` at data-prep time. The inference path reads this dict back to label a live event with the same bucket cutoffs the model trained against.
 - `dataset_metadata.json`.
 - `quality_reports/`.
 
@@ -235,13 +235,13 @@ Naming pattern: `tp_<dataset_version>_<feature_version>_epv<n>_v<major>.<minor>`
 
 Adjacent caches consumed by the trainer:
 
-- `data/external/fred/rates_panel.parquet` — daily rows per business day with DGS1/2/5/10, T10Y2Y, T10Y3M, DFEDTARU, DFEDTARL. Strict-backward indexed by publication date; consumed by the event-dataset builder to populate the rates-complex columns above. Build via `make build-rates-panel`.
-- `linguistic_features.parquet` — 15-dim per-text-hash slice (8 LDA topic shares, 6 hand-crafted densities, `pivot_distance`).
-- `mp_surprises.parquet` — `mp_surprise_level`, `mp_surprise_path_factor`, `fed_info_factor`, `mp_is_intermeeting` per `event_date`.
-- `data/raw/embeddings/<alias>_<rev>.parquet` — encoder-keyed pooled chunk embeddings. Six aliases pinned: `finbert`, `finbert_fomc`, `finbert_fed_adjacent`, `finbert_fed_adjacent_xbank`, `bge_large_en_v15`, `nomic_embed_text_v15`, `voyage_finance_2`.
-- `data/raw/llm_features/<model>_<catalog_version>/<package_id>.parquet` — LLM-extracted categorical features keyed on `(text_hash, model_id, catalog_version)`.
-- `data/raw/cross_asset/*.parquet` — daily VIX, USD index, 10Y yield, gold close levels.
-- `data/external/alphavantage/spx_intraday_fomc_days.parquet` (planned, issue #159) — ±30-min FOMC-day SPX backfill.
+- `data/external/fred/rates_panel.parquet`, daily rows per business day with DGS1/2/5/10, T10Y2Y, T10Y3M, DFEDTARU, DFEDTARL. Strict-backward indexed by publication date; consumed by the event-dataset builder to populate the rates-complex columns above. Build via `make build-rates-panel`.
+- `linguistic_features.parquet`, 15-dim per-text-hash slice (8 LDA topic shares, 6 hand-crafted densities, `pivot_distance`).
+- `mp_surprises.parquet`, `mp_surprise_level`, `mp_surprise_path_factor`, `fed_info_factor`, `mp_is_intermeeting` per `event_date`.
+- `data/raw/embeddings/<alias>_<rev>.parquet`, encoder-keyed pooled chunk embeddings. Six aliases pinned: `finbert`, `finbert_fomc`, `finbert_fed_adjacent`, `finbert_fed_adjacent_xbank`, `bge_large_en_v15`, `nomic_embed_text_v15`, `voyage_finance_2`.
+- `data/raw/llm_features/<model>_<catalog_version>/<package_id>.parquet`, LLM-extracted categorical features keyed on `(text_hash, model_id, catalog_version)`.
+- `data/raw/cross_asset/*.parquet`, daily VIX, USD index, 10Y yield, gold close levels.
+- `data/external/alphavantage/spx_intraday_fomc_days.parquet` (planned, issue #159), ±30-min FOMC-day SPX backfill.
 
 Per cache directory, a `SOURCES.lock` file records `sha256`, `retrieved_at_utc`, `corpus_rev`, `encoder_revision` per cached parquet.
 
@@ -259,32 +259,32 @@ Per-run record. Materialised as `metrics.json` under `artifacts/phase3/execution
 
 ### 2.10 `online_predictions`  **[Target]**
 
-Per-request log. Not implemented. A minimum MVP of this table would log `{request_id, timestamp_utc, symbol, horizon, model_id, latency_ms, status}` without payloads, so the dashboard can show recent activity without exploding disk usage.
+Per-request log. Not implemented. A minimum MVP would log `{request_id, timestamp_utc, symbol, horizon, model_id, latency_ms, status}` without payloads, so the dashboard can show recent activity without exploding disk usage.
 
 ### 2.11 Auxiliary bundles
 
 Two auxiliary artefact families live alongside the training package and are consumed by the inference services.
 
-**Conformal sidecar.** `backend/models/forecaster_best.conformal.json` carries the per-checkpoint conformal calibration. The base fields round-trip unchanged: `alpha`, `nominal_coverage`, `residual_quantile_close`, `residual_quantile_volatility`, `calibration_n`, `softmax_quantile`. Two optional maps key on the rates-head short name (`2y` / `5y` / `terminal`). `rates_residual_quantiles` carries the (1 − alpha) absolute-residual quantile in raw bps that the inference path applies symmetrically as `[y_hat − q, y_hat + q]`. `rates_softmax_quantiles` carries the per-head APS threshold for the auxiliary 3-class classifier (easing / neutral / tightening). Both fields are omitted on legacy manifests. The loader treats missing keys as "no calibrated band available" and the API response surfaces `lower_bps` / `upper_bps` as `null` for the affected head. A per-fold bps standardiser (`{"mean": float, "std": float}` per head) lives on the checkpoint payload's `training_summary.rates_scalers` block so the inference path can invert the standardised regression output before rendering the bps point prediction.
+**Conformal sidecar.** `backend/models/forecaster_best.conformal.json` carries the per-checkpoint conformal calibration. Base fields round-trip unchanged: `alpha`, `nominal_coverage`, `residual_quantile_close`, `residual_quantile_volatility`, `calibration_n`, `softmax_quantile`. Two optional maps key on the rates-head short name (`2y` / `5y` / `terminal`). `rates_residual_quantiles` carries the (1 − alpha) absolute-residual quantile in raw bps that the inference path applies symmetrically as `[y_hat − q, y_hat + q]`. `rates_softmax_quantiles` carries the per-head APS threshold for the auxiliary 3-class classifier (easing / neutral / tightening). Both fields are omitted on legacy manifests. The loader treats missing keys as "no calibrated band available" and the API response surfaces `lower_bps` / `upper_bps` as `null` for the affected head. A per-fold bps standardiser (`{"mean": float, "std": float}` per head) lives on the checkpoint payload's `training_summary.rates_scalers` block so the inference path can invert the standardised regression output before rendering the bps point prediction.
 
 **Retrieval bundle.** `data/artifacts/retrieval/<run_name>/` holds the historical-analog retrieval artefact:
 
-- `checkpoint/` — sentence-transformer save directory layered on the `finbert_fed_adjacent_xbank_dapt` MLM substrate.
-- `index.parquet` — one row per past FOMC statement with `event_date`, `text_hash`, `axis_stance`, `subsequent_vol_regime`, `excerpt`. The `subsequent_vol_regime` column is a coarse `calm` / `normal` / `high` bucket pinned to the `VOL_REGIME_BUCKET_EDGES` constant in `app.retrieval.index`. The raw `forward_realized_vol_10d` target is not persisted so downstream consumers cannot leak the supervised label back into a model.
-- `embeddings.npy` — float32 `(N, d)` matrix, row order matches the parquet.
-- `manifest.json` — encoder alias, revision, source training-package id, row count, build timestamp, `train_end` walk-forward boundary.
-- `training_args.json` — full run provenance.
+- `checkpoint/`, sentence-transformer save directory layered on the `finbert_fed_adjacent_xbank_dapt` MLM substrate.
+- `index.parquet`, one row per past FOMC statement with `event_date`, `text_hash`, `axis_stance`, `subsequent_vol_regime`, `excerpt`. `subsequent_vol_regime` is a coarse `calm` / `normal` / `high` bucket pinned to the `VOL_REGIME_BUCKET_EDGES` constant in `app.retrieval.index`. The raw `forward_realized_vol_10d` target is not persisted so downstream consumers cannot leak the supervised label back into a model.
+- `embeddings.npy`, float32 `(N, d)` matrix, row order matches the parquet.
+- `manifest.json`, encoder alias, revision, source training-package id, row count, build timestamp, `train_end` walk-forward boundary.
+- `training_args.json`, full run provenance.
 
 Default `<run_name>` is `finbert_fed_adjacent_xbank_dapt_retrieval` so the runtime singleton at `app.services.analogs` resolves the bundle without configuration. Produced by `python -m app.retrieval.train` (use `--train-end YYYY-MM-DD` or `--fold-id wf_fold_<n>` to enforce the walk-forward cut at training time); consumed by `/analyze/analogs`, which accepts an optional `as_of_date` to apply the same strict-backward filter at query time.
 
 **Trajectory bundle.** `data/artifacts/trajectory/<run_name>/` holds the hawkish/dovish trajectory artefact:
 
-- `model.pt` — torch state dict plus `TrajectoryConfig` for either the LSTM baseline or the Transformer arm. Both arms share the same input contract: per-meeting encoder embedding from `finbert_fed_adjacent_xbank_dapt` concatenated with the pre-meeting market block `[bias, pre_meeting_trailing_2y_yield_change_5d_bps, vix_close_z]`. The bias slot doubles as the "VIX present" indicator (`1.0` when `vix_close` is a finite reading, `0.0` when missing) so a sub-mean VIX is not collapsed into the no-data bin.
-- `embedding_index.parquet` — one row per FOMC statement with `event_date`, `text_hash`, `axis_stance`, `embedding_2d_x`, `embedding_2d_y`, `pre_meeting_trailing_2y_yield_change_5d_bps`, `vix_close`. The persisted slice is filtered to `event_date < train_end` so the runtime path never projects from a meeting the model has not trained on. The market columns carry the same numbers the trainer consumed so inference does not silently fall back to a no-signal block. The 2D coords are a PCA projection of the encoder embeddings fit on the train slice only, with the principal axes persisted as `pca_mean` / `pca_components` in the sibling npz for reproducibility.
-- `embedding_index.npz` — float32 `(N, d)` raw embedding matrix plus per-feature `feature_mean` / `feature_std` standardisation stats fit on the train slice only. Calibration and post-`train_end` holdout do not contribute to the statistics. The `pca_mean` / `pca_components` train-fit axes are persisted here too.
-- `manifest.json` — architecture, encoder alias, revision, `train_end` walk-forward boundary, `fold_id`, `history_length`, row count, stance class labels, build timestamp, full config dump, `model_parameter_count` (so LSTM vs Transformer comparisons can be audited for capacity parity), `calibration_convention = tail_of_train_slice`.
-- `metrics.json` (optional) — per-fold per-architecture macro-F1 and directional accuracy with bootstrap CIs against a modal-class baseline, plus the `holdout_slice` tag indicating whether the numbers come from the canonical `post_train_end_to_test_end` slice or the `tail_of_train_fallback` used when no fold manifest is supplied.
-- `conformal.json` (optional) — APS softmax quantile fitted on the calibration slice (the temporal tail of the train slice, sized via `calibration_share`).
+- `model.pt`, torch state dict plus `TrajectoryConfig` for either the LSTM baseline or the Transformer arm. Both arms share the same input contract: per-meeting encoder embedding from `finbert_fed_adjacent_xbank_dapt` concatenated with the pre-meeting market block `[bias, pre_meeting_trailing_2y_yield_change_5d_bps, vix_close_z]`. The bias slot doubles as the "VIX present" indicator (`1.0` when `vix_close` is a finite reading, `0.0` when missing) so a sub-mean VIX is not collapsed into the no-data bin.
+- `embedding_index.parquet`, one row per FOMC statement with `event_date`, `text_hash`, `axis_stance`, `embedding_2d_x`, `embedding_2d_y`, `pre_meeting_trailing_2y_yield_change_5d_bps`, `vix_close`. The persisted slice is filtered to `event_date < train_end` so the runtime path never projects from a meeting the model has not trained on. The market columns carry the same numbers the trainer consumed so inference does not silently fall back to a no-signal block. The 2D coords are a PCA projection of the encoder embeddings fit on the train slice only, with the principal axes persisted as `pca_mean` / `pca_components` in the sibling npz for reproducibility.
+- `embedding_index.npz`, float32 `(N, d)` raw embedding matrix plus per-feature `feature_mean` / `feature_std` standardisation stats fit on the train slice only. Calibration and post-`train_end` holdout do not contribute to the statistics. `pca_mean` / `pca_components` train-fit axes are persisted here too.
+- `manifest.json`, architecture, encoder alias, revision, `train_end` walk-forward boundary, `fold_id`, `history_length`, row count, stance class labels, build timestamp, full config dump, `model_parameter_count` (so LSTM vs Transformer comparisons can be audited for capacity parity), `calibration_convention = tail_of_train_slice`.
+- `metrics.json` (optional), per-fold per-architecture macro-F1 and directional accuracy with bootstrap CIs against a modal-class baseline, plus the `holdout_slice` tag indicating whether the numbers come from the canonical `post_train_end_to_test_end` slice or the `tail_of_train_fallback` used when no fold manifest is supplied.
+- `conformal.json` (optional), APS softmax quantile fitted on the calibration slice (the temporal tail of the train slice, sized via `calibration_share`).
 
 Default `<run_name>` is `trajectory_lstm` or `trajectory_transformer`. Produced by `python -m app.trajectory.train --architecture {lstm,transformer}` with the same `--train-end` / `--fold-id` walk-forward knobs as the retrieval encoder. The fold's `test_end` bounds the walk-forward holdout when available. Consumed by `/analyze/trajectory`, which mounts the bundle through `app.services.trajectory`. The loader uses `torch.load(weights_only=True)` so the env-overridable bundle path cannot be used as a pickle-execution vector. A strict-backward `event_date < as_of_date` cut is applied at query time so the panel never surfaces the meeting being projected itself. The response carries an optional `warning` field when `as_of_date` lies beyond `train_end` so the caller can flag the extrapolation.
 
@@ -357,7 +357,7 @@ The deployability lane mirrors every artefact the inference container needs onto
 | Canonical training package | `hf://datasets/yusufizzetmurat/fed-pulse-training-package` | dataset | MIT | lazy (pulled by `make reproduce-all`) |
 | Per-encoder embedding caches | `hf://datasets/yusufizzetmurat/fed-pulse-embedding-caches` | dataset | MIT | lazy (per-file `hf_hub_download` on first use) |
 
-The push procedure (one-time, operator-side) is documented in `scripts/push_artefacts_to_hub.py`. The resolver layer is `app.models.registry.{parse_hf_uri, resolve_hf_uri, resolve_repo}` plus `app.data.embedding_cache.ensure_local`.
+The one-time operator-side push procedure is documented in `scripts/push_artefacts_to_hub.py`. The resolver layer is `app.models.registry.{parse_hf_uri, resolve_hf_uri, resolve_repo}` plus `app.data.embedding_cache.ensure_local`.
 
 ## 4. Versioning rules
 

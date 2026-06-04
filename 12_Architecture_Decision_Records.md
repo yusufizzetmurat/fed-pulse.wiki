@@ -29,7 +29,7 @@ Records follow the [MADR](https://adr.github.io/madr/) template. Status values a
 
 ### Context
 
-FOMC events are sparse (~8 per year) and the publishable claim is about *forecast* quality: what the model knows about future returns given only information available at decision time. K-fold cross-validation on a time-ordered dataset leaks future information into training and produces optimistic metrics. The split protocol needs to mirror how the model is used in production: train on the past, evaluate on the future.
+FOMC events are sparse (~8 per year) and the publishable claim is about forecast quality: what the model knows about future returns given only information available at decision time. K-fold cross-validation on a time-ordered dataset leaks future information into training and produces optimistic metrics. The split protocol needs to mirror production use. Train on the past, evaluate on the future.
 
 ### Decision
 
@@ -37,9 +37,9 @@ Use expanding walk-forward folds with strict `train_end < val_start < test_start
 
 ### Consequences
 
-- Fold 2 and fold 4 are the only folds with labelled test rows in the early corpus; folds 1, 3, 5 cover periods where the labelled set is empty on the test surface. Coverage was closed once external-corpus ingestion landed.
+- Fold 2 and fold 4 are the only folds with labelled test rows in the early corpus. Folds 1, 3, 5 cover periods where the labelled set is empty on the test surface. Coverage was closed once external-corpus ingestion landed.
 - Reporting holdout for the v1 architecture closure is `wf_fold_3`. The v2 evaluation uses the same fold so headline numbers compare cleanly.
-- Block-bootstrap CIs on the test fold replace 5-seed mean ± SD wherever a comparison is quoted; the seed standard deviation captures head-init noise, not generalisation noise.
+- Block-bootstrap CIs on the test fold replace 5-seed mean ± SD wherever a comparison is quoted. The seed standard deviation captures head-init noise, not generalisation noise.
 
 ---
 
@@ -49,7 +49,7 @@ Use expanding walk-forward folds with strict `train_end < val_start < test_start
 
 ### Context
 
-Each market row in the LSTM sequence carries an `elapsed_time` value: days between the row's date and the most recent FOMC document. Information from FOMC text loses predictive value as elapsed time grows; forward guidance issued three weeks ago carries less weight on today's price than the same guidance issued yesterday. A naïve LSTM that consumes the sentiment scalar at every timestep treats far-from-FOMC and near-FOMC days equally.
+Each market row in the LSTM sequence carries an `elapsed_time` value: days between the row's date and the most recent FOMC document. Information from FOMC text loses predictive value as elapsed time grows. Forward guidance issued three weeks ago carries less weight on today's price than the same guidance issued yesterday. A naïve LSTM that consumes the sentiment scalar at every timestep treats far-from-FOMC and near-FOMC days equally.
 
 ### Decision
 
@@ -58,8 +58,8 @@ Apply `exp(-λ · |elapsed_time|)` decay to the text channel before the LSTM con
 ### Consequences
 
 - Ablations on the v1 surface show Variant A (this decay) beats the no-decay baseline by ~8% on `wf_fold_3` combined RMSE.
-- The v2 architecture promotes the same decay primitive to operate over real chunk embeddings instead of a pooled scalar; the math is unchanged, the input dimensionality grows.
-- A λ-sensitivity sweep against the official seed set landed alongside the v2 surface; `λ_init = 1.5` remains the default.
+- The v2 architecture promotes the same decay primitive to operate over real chunk embeddings instead of a pooled scalar. The math is unchanged, the input dimensionality grows.
+- A λ-sensitivity sweep against the official seed set landed alongside the v2 surface. `λ_init = 1.5` remains the default.
 - Attention weights and λ values surface to the dashboard XAI panel.
 
 ---
@@ -83,7 +83,7 @@ FRED is licence-clean and authoritative for macro series. yfinance is the only f
 ### Consequences
 
 - Benchmark reproducibility binds to the committed parquet + SHA, not to a live API.
-- Live `/analyze` calls still hit yfinance; the dashboard's freshness requirement is separate from the benchmark's reproducibility requirement.
+- Live `/analyze` calls still hit yfinance. The dashboard's freshness requirement is separate from the benchmark's reproducibility requirement.
 - Regenerating a snapshot from a different point in time produces a different SHA. Either commit the new parquet and document the cutover, or pin the existing one. Never update silently.
 
 ---
@@ -98,7 +98,7 @@ The labelled corpus started as FOMC statements + minutes only. Corpus expansion 
 
 ### Decision
 
-Every normalized row carries `source_type` from a closed vocabulary: `fomc_statement`, `fomc_minutes`, `fomc_press_conference`, `chair_speech`, `governor_speech`, `congressional_testimony`, `beige_book`, `regional_research`, `ny_fed_liberty_street`. The vocabulary is owned by `docs/data-and-training-contracts.md`. Adding a new source requires both a code change (an adapter under `backend/app/data/sources/`) and a vocabulary update; out-of-vocabulary values are rejected at the quality-validation stage.
+Every normalized row carries `source_type` from a closed vocabulary: `fomc_statement`, `fomc_minutes`, `fomc_press_conference`, `chair_speech`, `governor_speech`, `congressional_testimony`, `beige_book`, `regional_research`, `ny_fed_liberty_street`. The vocabulary is owned by `docs/data-and-training-contracts.md`. Adding a new source requires both a code change (an adapter under `backend/app/data/sources/`) and a vocabulary update. Out-of-vocabulary values are rejected at the quality-validation stage.
 
 ### Consequences
 
@@ -129,7 +129,7 @@ Axes 2–4 are nullable per row. The TDW labelled set carries axis 1 only; rows 
 
 ### Consequences
 
-- The forecaster's multi-task head has four prediction heads with weighted loss; axes with nulls contribute zero loss for those rows. Multi-task acts as auxiliary regularisation on a tiny labelled `n`.
+- The forecaster's multi-task head has four prediction heads with weighted loss. Axes with nulls contribute zero loss for those rows. Multi-task acts as auxiliary regularisation on a tiny labelled `n`.
 - The reframing of the corpus expansion drops LLM-as-judge pseudo-labelling (ADR 0006) in favour of external corpora that carry axes 2 or 4 directly.
 - Source-type-stratified analysis (ADR 0004) reports per-axis macro-F1 per `source_type`, not just stance.
 
@@ -146,7 +146,7 @@ An earlier iteration stood up an LLM-as-judge pipeline that scored every row of 
 Two pieces of evidence settled against this:
 
 1. The 10-row precision audit returned Cohen's κ = 0.00 versus the human labels. The teacher's confidence had no usable signal at the document-truncation length the corpus enforced (256 tokens of FOMC minutes is boilerplate). The required ≥0.90 precision gate was nowhere near satisfied.
-2. The advising-faculty position is that LLM-as-judge is acceptable for *metric labelling* (auto-evaluator scoring a model output) but not for *training labels* on supervised tasks; the gradient signal becomes self-referential and bakes the judge's biases into the student.
+2. The advising-faculty position is that LLM-as-judge is acceptable for *metric labelling* (auto-evaluator scoring a model output) but not for *training labels* on supervised tasks. The gradient signal becomes self-referential and bakes the judge's biases into the student.
 
 ### Decision
 
@@ -175,7 +175,7 @@ The original κ=0.00 verdict rested on a truncation-collapsed teacher. After PR 
 | Judge precision (hawkish / dovish / neutral) | 0.43 / 1.00 / 0.00 |
 | `policy_sweep.json` kept @ τ=0.75 | 91 confidence_only · 59 confidence_and_judge · 91 judge_only |
 
-The chunk-aggregated teacher recovered useful per-doc signal (no longer collapsed on "hawkish" for every row), but the judge fails systematically on the dovish-with-hawkish-forward-guidance subset (the 2021 June/July/September minutes where the dot-plot pivot is forward guidance while operative policy remains accommodative). All three of those rows were called hawkish by Gemini against human-gold dovish. Judge `neutral` precision is structurally zero; the judge produced no neutral predictions on the 10-row gold set.
+The chunk-aggregated teacher recovered useful per-doc signal (no longer collapsed on "hawkish" for every row), but the judge fails systematically on the dovish-with-hawkish-forward-guidance subset (the 2021 June/July/September minutes where the dot-plot pivot is forward guidance while operative policy remains accommodative). All three of those rows were called hawkish by Gemini against human-gold dovish. Judge `neutral` precision is structurally zero. The judge produced no neutral predictions on the 10-row gold set.
 
 κ=0.34 is "fair" on Landis-Koch; the conventional ML-label threshold is ≥0.6 ("substantial"). A 91-row Wilson-95% CI would tighten the bound but cannot rescue the class-conditional failure pattern visible in the 10-row data. The decision stands.
 
@@ -195,11 +195,11 @@ The continuous daily target was the wrong place to measure the structured featur
 
 ### Decision
 
-Change the supervised target. Retire the continuous (close, vol) regression at trading-day resolution and replace it with a 3-class classifier over the **forward 10-trading-day realised volatility window** (`forward_realized_vol_10d`). Boundary cutoffs are fitted on each walk-forward fold's training slice via 33/67 quantiles; classes are roughly balanced per fold and look-ahead leakage is impossible because the cutoffs never see val or test rows.
+Change the supervised target. Retire the continuous (close, vol) regression at trading-day resolution and replace it with a 3-class classifier over the **forward 10-trading-day realised volatility window** (`forward_realized_vol_10d`). Boundary cutoffs are fitted on each walk-forward fold's training slice via 33/67 quantiles. Classes are roughly balanced per fold and look-ahead leakage is impossible because the cutoffs never see val or test rows.
 
 Classes carry operational labels: **calm** (vol < q33), **normal** (q33 ≤ vol < q67), **high** (vol ≥ q67). The 10-day window matches the FOMC blackout interval (~10 trading days), so the regime label is operationally meaningful and answers the question a trading desk would actually ask post-meeting.
 
-The model surface degrades to two changes: the output head emits `n_classes` logits in classification mode instead of the (close, vol) two-output regression head, and the loss switches from `nn.SmoothL1Loss(beta=0.02)` to `nn.CrossEntropyLoss()`. Per-fold quantiles persist on the saved checkpoint via `ModelConfig.vol_regime_quantiles` so inference + eval apply the identical boundary the training fold did.
+Model surface degrades to two changes: the output head emits `n_classes` logits in classification mode instead of the (close, vol) two-output regression head, and the loss switches from `nn.SmoothL1Loss(beta=0.02)` to `nn.CrossEntropyLoss()`. Per-fold quantiles persist on the saved checkpoint via `ModelConfig.vol_regime_quantiles` so inference + eval apply the identical boundary the training fold did.
 
 ### Consequences
 
@@ -227,7 +227,7 @@ The pivot reverses the previous architectural premise (one target, two regressio
 
 ### Context
 
-The 2026-05-14 ingestion added five gtfintechlab cross-bank corpora — ECB, BoJ, BoE, BoC, RBA — totalling roughly 15k labelled stance sentences. The supervised harness has carried them at `sample_weight=0.0` with `provenance=peer_reviewed_cross_bank` ever since, so they are visible to the registry and to the existing `cross_bank_transfer.py` zero-shot evaluation harness but excluded from training. The A1+A2+A3+A5+A6+B1 result-improvement programme on the FOMC-only supervised pool sat at macro-F1 ≈ 0.43 with a substitutable NLP-and-LLM channel finding (B1 result, `06_Models_and_Methods.md` §6.6). The 15k cross-bank rows were the largest unused signal source on-disk.
+The 2026-05-14 ingestion added five gtfintechlab cross-bank corpora (ECB, BoJ, BoE, BoC, RBA) totalling roughly 15k labelled stance sentences. The supervised harness has carried them at `sample_weight=0.0` with `provenance=peer_reviewed_cross_bank` ever since, so they are visible to the registry and to the existing `cross_bank_transfer.py` zero-shot evaluation harness but excluded from training. The A1+A2+A3+A5+A6+B1 result-improvement programme on the FOMC-only supervised pool sat at macro-F1 ≈ 0.43 with a substitutable NLP-and-LLM channel finding (B1 result, `06_Models_and_Methods.md` §6.6). The 15k cross-bank rows were the largest unused signal source on-disk.
 
 ### Decision
 
@@ -235,14 +235,14 @@ Open the supervised harness to cross-bank rows as **auxiliary multi-task supervi
 
 ### Consequences
 
-- `data/schema/labels.yaml` provenance rules are unchanged; the cross-bank rows retain their `sample_weight=0.0` weight in the registry and remain excluded from the FOMC stance classifier and the zero-shot transfer evaluation. The auxiliary multi-task head is the only training-loss path that consumes them.
+- `data/schema/labels.yaml` provenance rules are unchanged. Cross-bank rows retain their `sample_weight=0.0` weight in the registry and remain excluded from the FOMC stance classifier and the zero-shot transfer evaluation. The auxiliary multi-task head is the only training-loss path that consumes them.
 - FOMC-only Tier 1-5 numbers stay reproducible byte-identical when `--cross-bank-supervision off` is set. Future re-runs of the A1-B1 chain do not need to re-baseline.
 - The five gtfintechlab cross-bank corpora are now training-relevant in the v2 surface. The cross-CB generalisation study expands from a pure zero-shot eval to a multi-task auxiliary-supervision experiment, satisfying the advisor mandate on cross-CB scope without abandoning the FOMC headline.
 - If the pooled-CI macro-F1 on Tier 7 fails to clear ~0.45 after the result-improvement chain lands (R-18 mitigation Stage 1), the next ADR records the Path-2 pivot to intraday-window reaction modelling.
 
 ### Why this is recorded
 
-The cross-bank rows were originally tagged `sample_weight=0` to keep the supervised target strictly FOMC. Reversing that tag without an ADR would surface as silent training-data inclusion, which is the failure mode `docs/benchmark-policy.md` exists to prevent. The auxiliary-multi-task framing makes the inclusion explicit and reviewable, and gives a future contributor the right mental model: cross-bank is not silently joined into the FOMC pool; it rides on a separate task head behind a CLI opt-in.
+Cross-bank rows were originally tagged `sample_weight=0` to keep the supervised target strictly FOMC. Reversing that tag without an ADR would surface as silent training-data inclusion, which is the failure mode `docs/benchmark-policy.md` exists to prevent. The auxiliary-multi-task framing makes the inclusion explicit and reviewable, and gives a future contributor the right mental model: cross-bank is not silently joined into the FOMC pool; it rides on a separate task head behind a CLI opt-in.
 
 ### References
 
@@ -272,17 +272,17 @@ Both are heavily market-moving macro announcements with established release cale
 
 ### Result
 
-Documented in §6.7 of the deep-learning roadmap. The four-arch ensemble headline lifts from 0.4707 to 0.4876 (mean-logit); the apples-to-apples FOMC-only re-pool (n = 1 865 vs 1 240) confirms the lift survives the test-composition change (+0.010 to +0.036 per architecture, Transformer best at 0.5225). The intraday-pivot trigger fires at headline < 0.50; this result clears it on the canonical FOMC-only subset, so the intraday acquisition project is documented as future scope but not initiated.
+Documented in §6.7 of the deep-learning roadmap. The four-arch ensemble headline lifts from 0.4707 to 0.4876 (mean-logit); the apples-to-apples FOMC-only re-pool (n = 1 865 vs 1 240) confirms the lift survives the test-composition change (+0.010 to +0.036 per architecture, Transformer best at 0.5225). The intraday-pivot trigger fires at headline < 0.50. This result clears it on the canonical FOMC-only subset, so the intraday acquisition project is documented as future scope but not initiated.
 
 ### Alternatives considered
 
-- **Variant B — synthetic placeholder text describing the event ("CPI release: headline X%, core Y%")**. Structured data dressed up as text is still effectively a flat categorical signal; the embedding cache would have one vector per release type rather than per release date, washing out across rows. Variant A's empty-text + missing-flag is the cleaner version of the same idea, so Variant B was dropped.
+- **Variant B — synthetic placeholder text describing the event ("CPI release: headline X%, core Y%")**. Structured data dressed up as text is still a flat categorical signal. The embedding cache would have one vector per release type rather than per release date, washing out across rows. Variant A's empty-text + missing-flag is the cleaner version of the same idea, so Variant B was dropped.
 - **Variant C — scrape real BLS press-release text per date**. Deferred. Best chance of additional lift if the text channel has unexploited signal on macro days, but the Variant A lift was already meaningful and Variant C is a multi-day data-acquisition project. Filed for future scope.
 - **Skip Chunk 3 and trigger the intraday round directly**. Rejected. The supervised-pool-volume hypothesis was cheaper to test and cleared the 0.50 line. Intraday remains a real lever but should run against a real ceiling, not against an under-trained one.
 
 ### Trade-offs
 
-- The placeholder text is structurally close to "data leakage of the event date" because the model sees a constant marker per release type. The text channel is dormant on these rows (zero vector via missing-flag), so the model cannot learn from the placeholder. If a future change removes the missing-flag gate the model would gain a trivial "is this a CPI day?" signal; the loader contract pins this risk to the cache-miss path.
+- The placeholder text is structurally close to "data leakage of the event date" because the model sees a constant marker per release type. The text channel is dormant on these rows (zero vector via missing-flag), so the model cannot learn from the placeholder. If a future change removes the missing-flag gate the model would gain a trivial "is this a CPI day?" signal. The loader contract pins this risk to the cache-miss path.
 - Pandera schema needed widening: `_ALLOWED_EVENT_KIND` gained `macro_release`, and the document-type / source-preference tables in `event_dataset_builder` gained the new source. These are additive changes; existing FOMC rows route through the same paths byte-identically.
 - The training-package versioning policy bumps the dataset_version to `v3_macro_aug_2026_05_23` and the feature_version to `sentiment_market_core_v1.1`. Both the old `tp_v2_sprint1_2026_05_15` and the new `tp_v3_macro_aug_2026_05_23` packages remain on disk side by side; the manifest SHA sidecars are pinned independently.
 
@@ -314,7 +314,7 @@ Replace the single Sequential head with a `MultiTaskHead` module that shares a p
 
 ### Shared stem rather than independent heads
 
-Each axis has a small label budget; an independent stem per branch would over-parametrise the sparser axes and reduce per-row capacity for the headline stance branch. The shared stem mirrors the single-head pre-classifier exactly, so per-branch capacity is comparable to the baseline and the head shape change is one-for-one against `lstm.py:230-247`.
+Each axis has a small label budget. An independent stem per branch would over-parametrise the sparser axes and reduce per-row capacity for the headline stance branch. The shared stem mirrors the single-head pre-classifier exactly, so per-branch capacity is comparable to the baseline and the head shape change is one-for-one against `lstm.py:230-247`.
 
 ### Masked loss instead of imputed labels
 
@@ -322,7 +322,7 @@ Imputing a placeholder label (e.g., "neutral" on missing rows) would teach the o
 
 ### Checkpoint compatibility break
 
-The `state_dict` shape for classification-mode models is no longer compatible with pre-#78 checkpoints (single Sequential → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks; the §6.7 headline numbers measured against the single-head architecture stay in place as historical record. A flag-gated dual mode was rejected because it would double the forward / save / load surface and rot into dead code (the flag would default to multi-task and never be turned off in practice).
+The `state_dict` shape for classification-mode models is no longer compatible with pre-#78 checkpoints (single Sequential → MultiTaskHead with 4 branches). Cold-start `/analyze` retrains from scratch so no live consumer breaks. The §6.7 headline numbers measured against the single-head architecture stay in place as historical record. A flag-gated dual mode was rejected because it would double the forward / save / load surface and rot into dead code (the flag would default to multi-task and never be turned off).
 
 ### Alternatives considered
 
@@ -360,10 +360,10 @@ Ship `MultiModalForecasterModel` + `InfoNCELoss` + `GatedInfoNCEFusion` as opt-i
 
 ### Why concat won
 
-Three conditions for contrastive multi-modal learning to pay off — large batch + corpus, modalities with independent signal, and independent encoders with geometric room to align — all fail in the current setting:
+Three conditions for contrastive multi-modal learning to pay off (large batch + corpus, modalities with independent signal, independent encoders with geometric room to align) all fail in the current setting:
 
-- B=64 over ~1 500 supervised rows per fold gives ~63 negatives per anchor; CLIP runs B=32 768 over 400 M pairs. The contrastive surface is essentially flat at this scale.
-- Tier 3 (market + rich + NLP) sits inside Tier 2's standard deviation in §6.3; the market features already encode the FOMC text's effect at close-of-day, so InfoNCE has no independent text signal to align.
+- B=64 over ~1 500 supervised rows per fold gives ~63 negatives per anchor; CLIP runs B=32 768 over 400 M pairs. The contrastive surface is flat at this scale.
+- Tier 3 (market + rich + NLP) sits inside Tier 2's standard deviation in §6.3. The market features already encode the FOMC text's effect at close-of-day, so InfoNCE has no independent text signal to align.
 - The market projection comes from the same recurrent core that processes the text-adapter output upstream; the two "modality" representations share structural priors before the projection step.
 
 ### Alternatives considered
@@ -400,7 +400,7 @@ Three conditions for contrastive multi-modal learning to pay off — large batch
 
 ### Context
 
-Macro-F1 on the 3-class vol-regime classifier caps around 0.40–0.50 (the §6.3 / R-19 SNR ceiling). Point prediction is bounded, but a calibrated prediction set — "the next 10 days will land in {normal, high} with 80% coverage" — is decision-support output the model can produce with formal coverage guarantees under exchangeable data. The regression head already had split-conformal bands from PR #70 (`backend/app/evaluation/conformal.py`); the classification head was still surfacing uncalibrated max-softmax confidence on `/analyze`. Issue #216 wants the classification analog with the same per-fold calibration discipline.
+Macro-F1 on the 3-class vol-regime classifier caps around 0.40–0.50 (the §6.3 / R-19 SNR ceiling). Point prediction is bounded, but a calibrated prediction set ("the next 10 days will land in {normal, high} with 80% coverage") is decision-support output the model can produce with formal coverage guarantees under exchangeable data. The regression head already had split-conformal bands from PR #70 (`backend/app/evaluation/conformal.py`); the classification head was still surfacing uncalibrated max-softmax confidence on `/analyze`. Issue #216 wants the classification analog with the same per-fold calibration discipline.
 
 ### Decision
 
@@ -449,7 +449,7 @@ The existing `ConformalManifest` carries the regression head's residual quantile
 
 ### Context
 
-Path B closed the canonical vol-regime headline at macro-F1 = 0.5225 with stance as the only supervision signal on the text encoder. The gtfintechlab cross-bank corpus carries three more sentence-level axes per row — `factor`, `certainty`, `topic` — that were unused at training time. The §6.3 / R-19 SNR ceiling caps stance-only point prediction somewhere around 0.40–0.50; auxiliary supervision on related-but-distinct labels is one of the few moves that can lift the shared backbone without changing the primary target.
+Path B closed the canonical vol-regime headline at macro-F1 = 0.5225 with stance as the only supervision signal on the text encoder. The gtfintechlab cross-bank corpus carries three more sentence-level axes per row (`factor`, `certainty`, `topic`) that were unused at training time. The §6.3 / R-19 SNR ceiling caps stance-only point prediction somewhere around 0.40–0.50; auxiliary supervision on related-but-distinct labels is one of the few moves that can lift the shared backbone without changing the primary target.
 
 ### Decision
 
@@ -457,7 +457,7 @@ Land a `MultiTaskLoss` module that takes four `(logits, targets, mask)` tuples a
 
 ### Why four axes and these four
 
-The four axes — stance, factor, certainty, topic — are the only sentence-level labels with consistent annotation coverage across the gtfintechlab cross-bank rows (~100% on stance + factor + certainty, ~35% on topic). Two-axis (stance + factor) was rejected as too conservative; the certainty axis is the single largest miss on Path B's confusion matrix and is the clearest auxiliary-supervision win available. Eight-axis (adding forward-vs-backward-looking, intensity, scope, etc.) was rejected as label-noise; the cross-bank annotations get less reliable past the four primary axes and the marginal training signal on a 60%-agreement axis is likely net-negative.
+The four axes (stance, factor, certainty, topic) are the only sentence-level labels with consistent annotation coverage across the gtfintechlab cross-bank rows (~100% on stance + factor + certainty, ~35% on topic). Two-axis (stance + factor) was rejected as too conservative. The certainty axis is the single largest miss on Path B's confusion matrix and is the clearest auxiliary-supervision win available. Eight-axis (adding forward-vs-backward-looking, intensity, scope, etc.) was rejected as label-noise. Cross-bank annotations get less reliable past the four primary axes and the marginal training signal on a 60%-agreement axis is likely net-negative.
 
 ### Why mask-weighted, not row-filtered
 
@@ -476,7 +476,7 @@ Each axis has its own imbalance profile (stance ≈ 92% neutral on FOMC-only row
 
 ### Result
 
-`backend/app/models/multi_task_loss.py` ships as the canonical auxiliary-loss surface. The text-only multi-axis classifier (§6.9) trains against it with the default lambdas. The regime classifier consumes it next once the auxiliary heads are wired on the model class, against the same Path B baseline cell + LLM-features-off variant — so the joint-vs-stance-only comparison is apples-to-apples on architecture, hyperparameters, fold protocol, and corpus.
+`backend/app/models/multi_task_loss.py` ships as the canonical auxiliary-loss surface. The text-only multi-axis classifier (§6.9) trains against it with the default lambdas. The regime classifier consumes it next once the auxiliary heads are wired on the model class, against the same Path B baseline cell + LLM-features-off variant, so the joint-vs-stance-only comparison is apples-to-apples on architecture, hyperparameters, fold protocol, and corpus.
 
 ### References
 
@@ -497,11 +497,11 @@ Each axis has its own imbalance profile (stance ≈ 92% neutral on FOMC-only row
 
 ### Context
 
-A target-math audit on 2026-05-24 found that `_forward_realized_vol` (the canonical V2 classification target, #195) was computing log returns over the slice `close[t-1 .. t+window-1]` rather than the strict-forward slice `close[t .. t+window]`. Mechanically, this folded `log(close[t]/close[t-1])` — the announcement-day close-to-close move — into the target as the first of its 10 returns. `close[t]` is also a model **input feature** (`FeatureVector.market_close` at the as-of bar), so the target's first return was mechanically derivable from the input feature set. The leak is small (the target is the std across 10 returns, so day-`t`'s contribution is one of ten terms), but the contract is impure. Path B's canonical 0.5225 headline (§6.7), the §6.10 baselines table, and every "post-correction" number on classification mode were produced under this convention. The sibling helper `_volatility_shift` had the same off-by-one on its post-window; that helper builds the regression-mode event-day target via `_append_event_day_target`, so the leak path differs but the convention drift is the same.
+A target-math audit on 2026-05-24 found that `_forward_realized_vol` (the canonical V2 classification target, #195) was computing log returns over the slice `close[t-1 .. t+window-1]` rather than the strict-forward slice `close[t .. t+window]`. Mechanically, this folded `log(close[t]/close[t-1])` (the announcement-day close-to-close move) into the target as the first of its 10 returns. `close[t]` is also a model **input feature** (`FeatureVector.market_close` at the as-of bar), so the target's first return was mechanically derivable from the input feature set. The leak is small (the target is the std across 10 returns, so day-`t`'s contribution is one of ten terms), but the contract is impure. Path B's canonical 0.5225 headline (§6.7), the §6.10 baselines table, and every "post-correction" number on classification mode were produced under this convention. The sibling helper `_volatility_shift` had the same off-by-one on its post-window; that helper builds the regression-mode event-day target via `_append_event_day_target`, so the leak path differs but the convention drift is the same.
 
 ### Decision
 
-Replace both post-event slices with the strict-forward window `close[t .. t+window]` so the returns produced are exactly `log(close[t+1]/close[t])` through `log(close[t+window]/close[t+window-1])` — RV_{t+1:t+window} in textbook notation. `close[t]` participates only as the denominator of the first return, never as a numerator. The boundary guard tightens from `on_or_after + window > len(series)` to `on_or_after + window >= len(series)` so the strict-forward slice always has `window + 1` valid closes. The pre-window in `_volatility_shift` was already strict-pre (`close[t-window-1 .. t-1]`); no change required there.
+Replace both post-event slices with the strict-forward window `close[t .. t+window]` so the returns produced are `log(close[t+1]/close[t])` through `log(close[t+window]/close[t+window-1])`, RV_{t+1:t+window} in textbook notation. `close[t]` participates only as the denominator of the first return, never as a numerator. The boundary guard tightens from `on_or_after + window > len(series)` to `on_or_after + window >= len(series)` so the strict-forward slice always has `window + 1` valid closes. The pre-window in `_volatility_shift` was already strict-pre (`close[t-window-1 .. t-1]`); no change required there.
 
 ### Why fix it now, before more training
 

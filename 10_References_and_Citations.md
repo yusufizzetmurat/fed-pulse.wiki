@@ -14,7 +14,7 @@
 }
 ```
 
-Labelled hawkish / dovish / neutral FOMC passages. Backbone of the `hf_fomc_communication` ingestion source.
+Labelled hawkish / dovish / neutral FOMC passages. Source for the `hf_fomc_communication` ingestion path.
 
 ### Kaggle, `drlexus/fed-statements-and-minutes`
 
@@ -56,7 +56,7 @@ Scraper source (`backend/app/services/scraper.py`). Public content.
 }
 ```
 
-Reduced-form evidence that FOMC tone (especially forward-guidance-related language) moves market and real variables. Anchors the macro-impact motivation without expanding the bibliography into economics.
+Reduced-form evidence that FOMC tone (especially forward-guidance language) moves market and real variables. Anchors the macro-impact motivation without pulling in additional economics references.
 
 ## 2. Pretrained models used in-system
 
@@ -73,7 +73,7 @@ Reduced-form evidence that FOMC tone (especially forward-guidance-related langua
 }
 ```
 
-Pre-trained on financial text; fine-tuned for sentence-level sentiment. Used as a comparator in `phase3_training_execution.py::MODEL_SPECS`. Original venue is the arXiv preprint, not a peer-reviewed conference; cite accordingly.
+Pre-trained on financial text, fine-tuned for sentence-level sentiment. Comparator in `phase3_training_execution.py::MODEL_SPECS`. Original venue is the arXiv preprint, not a peer-reviewed conference.
 
 ### GT FinTech Lab. FOMC-RoBERTa (model card)
 
@@ -86,7 +86,7 @@ Pre-trained on financial text; fine-tuned for sentence-level sentiment. Used as 
 }
 ```
 
-Paired with Shah et al. 2023. The earlier `fomc-roberta-any-exp` mirror no longer resolves on HF Hub; the working canonical id is `gtfintechlab/FOMC-RoBERTa`. The registry pins the canonical id; the encoder is excluded from the primary NLP table under R-13 (contamination against the ingested TDW corpus).
+Paired with Shah et al. 2023. The earlier `fomc-roberta-any-exp` mirror no longer resolves on HF Hub. The working canonical id is `gtfintechlab/FOMC-RoBERTa`. Registry pins the canonical id. Encoder is excluded from the primary NLP table under R-13 (contamination against the ingested TDW corpus).
 
 ### ZiweiChen. FinBERT-FOMC (model card)
 
@@ -114,7 +114,7 @@ Public FinBERT checkpoint fine-tuned on FOMC minutes 2006–2023 with the Sentim
 }
 ```
 
-Needed because the control baseline in `phase3_training_execution.py` is `bert-base-uncased`.
+Control baseline in `phase3_training_execution.py` is `bert-base-uncased`.
 
 ## 3. Directly adjacent methodology papers (FinBERT × FOMC × LSTM × LLM)
 
@@ -130,7 +130,7 @@ Needed because the control baseline in `phase3_training_execution.py` is `bert-b
 }
 ```
 
-Direct prior art. Reports 5% overall accuracy improvement over vanilla FinBERT and a 17.4% margin on complex sentences with contradictory conjunctions. The NLP comparison includes both FinBERT-FOMC and GT FinTech Lab's FOMC-RoBERTa.
+Direct prior art. Reports 5% overall accuracy improvement over vanilla FinBERT and a 17.4% margin on complex sentences with contradictory conjunctions. NLP comparison includes both FinBERT-FOMC and GT FinTech Lab's FOMC-RoBERTa.
 
 ### Kim, Niklaus, Lee, Handschuh 2025. DisSim-FinBERT (arXiv)
 
@@ -145,7 +145,7 @@ Direct prior art. Reports 5% overall accuracy improvement over vanilla FinBERT a
 }
 ```
 
-Adds a discourse-simplification preprocessing step before aspect-based sentiment analysis on FOMC minutes. Improves aspect-selection accuracy and pulls the sentiment distribution closer to human labels. Pre-processing neighbour to the attention-over-chunks design.
+Adds a discourse-simplification preprocessing step before aspect-based sentiment analysis on FOMC minutes. Improves aspect-selection accuracy and pulls the sentiment distribution closer to human labels.
 
 ### ICAIF 2024, "Is Small Really Beautiful for Central Bank Communication?"
 
@@ -159,7 +159,7 @@ Adds a discourse-simplification preprocessing step before aspect-based sentiment
 }
 ```
 
-The LLM zero-shot benchmark (FR-26) reproduces this exact comparison: Llama-3-70B, GPT-4, FinBERT-FOMC, FinBERT, VADER on labelled FOMC passages. Published accuracies: Llama-3-70B 79.3% (F1 0.784), GPT-4 68.2% (F1 0.627), FinBERT-FOMC 63.8% (F1 0.639), FinBERT 59.7% (F1 0.600), VADER 44.3% (F1 0.440). Results in this project are reported alongside these numbers.
+The LLM zero-shot benchmark (FR-26) reproduces this comparison: Llama-3-70B, GPT-4, FinBERT-FOMC, FinBERT, VADER on labelled FOMC passages. Published accuracies: Llama-3-70B 79.3% (F1 0.784), GPT-4 68.2% (F1 0.627), FinBERT-FOMC 63.8% (F1 0.639), FinBERT 59.7% (F1 0.600), VADER 44.3% (F1 0.440). Project results are reported alongside these numbers.
 
 ### Kim & Lee 2024. Bounded Rationality in Central Bank Communication (arXiv)
 
@@ -189,7 +189,7 @@ Combines FOMC-minutes sentiment with a bounded-rationality model of expectation 
 }
 ```
 
-Couples FinBERT sentence embeddings with an LSTM to predict stock movements; benchmarks against BERT, pure LSTM, and ARIMA. Closest design pattern to the sentiment-plus-LSTM fusion used here, though the fusion here is over FOMC text rather than news.
+Couples FinBERT sentence embeddings with an LSTM to predict stock movements. Benchmarks against BERT, pure LSTM, and ARIMA. Same design pattern as the sentiment-plus-LSTM fusion here, applied to news rather than FOMC text.
 
 ### Wu et al. 2023. BloombergGPT (arXiv)
 
@@ -204,7 +204,7 @@ Couples FinBERT sentence embeddings with an LSTM to predict stock movements; ben
 }
 ```
 
-50-billion-parameter LM trained on 363B tokens of Bloomberg financial text plus 345B general tokens. Outperforms similarly sized open models on finance tasks while holding parity on general NLP. Reference point for what domain-scale pretraining yields when the target corpus is much smaller than Bloomberg's.
+50-billion-parameter LM trained on 363B tokens of Bloomberg financial text plus 345B general tokens. Outperforms similarly sized open models on finance tasks while holding parity on general NLP. Marks what domain-scale pretraining yields when the target corpus is much smaller than Bloomberg's.
 
 ### Xie et al. 2023. PIXIU / FinMA (NeurIPS Datasets & Benchmarks)
 
@@ -220,7 +220,7 @@ Couples FinBERT sentence embeddings with an LSTM to predict stock movements; ben
 }
 ```
 
-Open instruction-tuned financial LLM (FinMA), 136K instruction samples, and an evaluation benchmark covering five financial NLP tasks plus one prediction task. Lays the groundwork that FinBen 2024 generalises.
+Open instruction-tuned financial LLM (FinMA), 136K instruction samples, and an evaluation benchmark covering five financial NLP tasks plus one prediction task. Predecessor to FinBen 2024.
 
 ### Xie et al. 2024. FinBen (NeurIPS Datasets & Benchmarks)
 
@@ -237,7 +237,7 @@ Open instruction-tuned financial LLM (FinMA), 136K instruction samples, and an e
 }
 ```
 
-2024 benchmark spanning information extraction, textual analysis, QA, generation, risk management, forecasting, and decision-making. The LLM zero-shot comparison reuses the textual-analysis sentiment protocol from FinBen so its numbers are directly comparable.
+2024 benchmark spanning information extraction, textual analysis, QA, generation, risk management, forecasting, and decision-making. The LLM zero-shot comparison reuses the textual-analysis sentiment protocol from FinBen so the numbers are directly comparable.
 
 ### Open FinLLM Leaderboard 2025 (arXiv)
 
@@ -252,7 +252,7 @@ Open instruction-tuned financial LLM (FinMA), 136K instruction samples, and an e
 }
 ```
 
-Standing evaluation platform hosted by FinOS and Hugging Face, zero-shot across seven task categories. Live reference for cross-checking Phase-3 evaluation numbers against a model's public ranking.
+Standing evaluation platform hosted by FinOS and Hugging Face, zero-shot across seven task categories. Used to cross-check Phase-3 evaluation numbers against a model's public ranking.
 
 ### Kraus & Feuerriegel 2017. DSS
 
@@ -268,7 +268,7 @@ Standing evaluation platform hosted by FinOS and Hugging Face, zero-shot across 
 }
 ```
 
-Early demonstration that deep NN + transfer learning on financial-disclosure text yields higher directional accuracy than classical ML. Sets the precedent for the transfer-learning-from-pretrained path Fed Pulse takes.
+Shows that deep NN + transfer learning on financial-disclosure text yields higher directional accuracy than classical ML. Precedent for the transfer-learning-from-pretrained path Fed Pulse takes.
 
 ## 4. Method references (reused but not prior art)
 
@@ -283,7 +283,7 @@ Early demonstration that deep NN + transfer learning on financial-disclosure tex
 }
 ```
 
-Foundational reference for the planned attention-over-chunks module (FR-24, `06_Models_and_Methods.md §1`).
+Reference for the planned attention-over-chunks module (FR-24, `06_Models_and_Methods.md §1`).
 
 ### Beltagy, Peters, Cohan 2020. Longformer (EMNLP)
 
@@ -315,7 +315,7 @@ Alternative to Fed Pulse's chunked-encoding approach for long FOMC documents. Di
 }
 ```
 
-Adjacent architecture for interpretable multi-horizon forecasting. Kept as a methodology neighbour, not reimplemented.
+Adjacent architecture for interpretable multi-horizon forecasting. Not reimplemented.
 
 ### Che, Purushotham, Cho, Sontag, Liu 2018. GRU-D (Scientific Reports)
 
@@ -331,7 +331,7 @@ Adjacent architecture for interpretable multi-horizon forecasting. Kept as a met
 }
 ```
 
-Theoretical neighbour of the elapsed-time exponential-decay proposal. Cited briefly in the methodology chapter; not reimplemented verbatim.
+Theoretical reference for the elapsed-time exponential-decay proposal. Cited in the methodology chapter; not reimplemented verbatim.
 
 ### Lee 2013. Pseudo-Label
 
@@ -360,7 +360,7 @@ Basis for the Phase 6 pseudo-labelling pipeline in `06_Models_and_Methods.md §2
 }
 ```
 
-Required to cite the LSTM used by `ForecasterModel`.
+LSTM used by `ForecasterModel`.
 
 ## 5. Tools
 

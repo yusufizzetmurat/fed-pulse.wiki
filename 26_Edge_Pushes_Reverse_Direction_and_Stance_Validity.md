@@ -1,21 +1,21 @@
 # Edge pushes, the reverse direction, and what the text layer *can* do
 
-**Status: research findings, documented (2026-06-02).** A pre-registered round
-of experiments: (1) widen the one real forecasting edge, (2) test the reverse
-of the project's central question, (3) validate the text instrument against an
-objective anchor. Each experiment fixed hypothesis, baseline, metric,
-multiplicity, and decision rule before any results were inspected. Artifacts
-mirror to the `fed-pulse-training-package` HF dataset under `research/`.
+**Status: research findings, documented (2026-06-02).** Pre-registered round:
+(1) widen the one real forecasting edge, (2) test the reverse of the project's
+central question, (3) validate the text instrument against an objective anchor.
+Each experiment fixed hypothesis, baseline, metric, multiplicity, and decision
+rule before any results were inspected. Artifacts mirror to the
+`fed-pulse-training-package` HF dataset under `research/`.
 
-## 0. Late-fusion regime fusion — promoted to text-*neutral*
+## 0. Late-fusion regime fusion, promoted to text-*neutral*
 
 The served regime "second opinion" was text-negative (fused 0.592 < gate-off
-market 0.608; an open gate overfitting harmful text). After a structural fix
-(output-level residual fusion, supervised market head, gate L1 with closed
-init) the gate collapses to ≈0.01 and fusion lands at market parity (0.629 vs
-0.631, CI includes 0). Text-neutral: the model is free to use text and learns
-to ignore it. Promoted to the canonical config; a deployable checkpoint sits
-on the private `fed-pulse-regime-fusion` HF repo. Full detail in §24 epilogue.
+market 0.608; an open gate overfitting harmful text). After an output-level
+residual fusion, supervised market head, and gate L1 with closed init, the gate
+collapses to ≈0.01 and fusion lands at market parity (0.629 vs 0.631, CI
+includes 0). Text-neutral: the model is free to use text and learns to ignore
+it. Promoted to the canonical config; a deployable checkpoint sits on the
+private `fed-pulse-regime-fusion` HF repo. Full detail in §24 epilogue.
 
 ## 1. Can the QLIKE-RV edge be *widened*? — NULL
 
@@ -33,7 +33,7 @@ Bonferroni over 3 horizons.
 
 **NULL.** Point estimates nominally favour diversity (largest at h22 ≈1.5%),
 but every Bonferroni CI includes 0 and the count-matched control also
-straddles 0. The σ-LSTM members decorrelate but are individually weaker, so
+straddles 0. σ-LSTM members decorrelate but are individually weaker, so
 they add no significant lift. The edge is reproduced but not widenable by
 this lever. Production MLP-5 stands.
 (`qlike-heterogeneous-ensemble-preregistration.md`)
@@ -60,7 +60,7 @@ independent slice caught the false positive, mirroring Corner C→E.
 (`reverse-market-predicts-fed-preregistration.md`,
 `reverse-directional-followup-preregistration.md`)
 
-## 3. What the text layer *can* do — the stance instrument is a valid "hike detector"
+## 3. What the text layer *can* do: the stance instrument is a valid "hike detector"
 
 Text-as-prediction is closed; text-as-description is not. The stance score
 `s = P(hawk) − P(dove)` was validated against the objective funds-rate move
@@ -75,24 +75,22 @@ clean-label impasse). n=122 (93 hold / 20 hike / 9 cut), 2011-01-26 to
 | mean s: cut / hold / hike | **−0.287 / −0.655 / +0.385** | the tell |
 | within-holds forward lead | +0.151 | weak signalling inside holds |
 
-**The stance instrument is VALID but asymmetric: essentially a hike detector.**
-Hikes separate from cuts well, and the hike end clears neutral cleanly (mean s
+**The stance instrument is VALID but asymmetric: a hike detector.** Hikes
+separate from cuts well, and the hike end clears neutral cleanly (mean s
 +0.385). The dovish-end ordering is *inverted*: cuts read more hawkish than
 holds (mean s −0.287 vs −0.655), so the instrument cannot serve as a
 fine-grained cut-vs-hold discriminator. This is the first validated positive
 for the descriptive text layer, with stated limits. Sharpening leads:
-(1) the dovish end (cut-vs-hold) is where the head is blind — a class-balanced
-re-label/retrain there adds the most; (2) the inverted cut/hold ordering
-suggests cut-associated statements carry hawkish framing that the classifier
-picks up, so re-labelling around concrete policy-direction cues would help.
+(1) the dovish end (cut-vs-hold) is where the head is blind, so a
+class-balanced re-label/retrain there adds the most; (2) the inverted
+cut/hold ordering suggests cut-associated statements carry hawkish framing
+that the classifier picks up, so re-labelling around concrete policy-direction
+cues would help.
 (`stance-instrument-validity-preregistration.md`)
 
 ### Per-meeting confusion (cut / hold / hike)
 
-The mean-by-action separates hike from the dovish strata in the expected
-direction. Per-meeting confusion shows where threshold-based classification
-still collapses on the dovish side. Thresholds come from the base-rate
-quantiles of `s` over the 122 meetings:
+Thresholds come from the base-rate quantiles of `s` over the 122 meetings:
 
 | true ↓ / pred → | cut | hold | hike | support |
 | --- | ---: | ---: | ---: | ---: |
@@ -100,11 +98,11 @@ quantiles of `s` over the 122 meetings:
 | hold | 9 | 80 | 4 | 93 |
 | hike | 0 | 6 | 14 | 20 |
 
-Per-class F1: cut **0.000** (every cut is mis-routed, almost always to hold),
+Per-class F1: cut **0.000** (every cut is mis-routed, mostly to hold),
 hold **0.860**, hike **0.700**. Macro-F1 **0.520**. The cut row is the
 binding constraint with support 9; even when the mean falls on the correct
 side within the cut/hold pair, no single threshold places an individual cut
-on the cut side. The validated descriptive scope is *hike-vs-not-hike* (the
+on the cut side. The validated descriptive scope is hike-vs-not-hike (the
 hike row is 14/20 clean), not a hawk-dove thermometer on the dovish side.
 Artifact: `data/artifacts/stance_instrument_validity/result.json`.
 

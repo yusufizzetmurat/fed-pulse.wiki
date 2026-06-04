@@ -1,26 +1,26 @@
 # Software Design Document: Fed Pulse
 
-Design-level document. Pairs with `03_System_Architecture.md` (diagrams) and `02_Software_Requirements_Specification.md` (the "what"). This page is the reference an engineer reads after the SRS to understand how each module is shaped and why the design is what it is.
+Pairs with `03_System_Architecture.md` (diagrams) and `02_Software_Requirements_Specification.md` (the "what"). An engineer reads this after the SRS to understand how each module is shaped.
 
 ## 1. Introduction
 
-Fed Pulse turns FOMC text into short-horizon forecasts of the U.S. equity-volatility regime and the realised-vol surface. The page is organised around module boundaries, then API contracts, then runtime behaviour. Every section points at a code location so a reader can ground the prose in the file under it.
+Fed Pulse turns FOMC text into short-horizon forecasts of the U.S. equity-volatility regime and the realised-vol surface. Module boundaries first, then API contracts, then runtime behaviour. Every section points at a code location.
 
 ## 2. Architectural design
 
 ### 2.1 Overview
 
-Three tiers. A Next.js 14 frontend served on `:3000`. A FastAPI backend on `:8000` composed of thin services around a PyTorch checkpoint and a sentence-transformer encoder. An offline data pipeline that produces versioned training packages. The pipeline and the backend share feature-construction code (`backend/app/forecasting/`, `backend/app/features/`), but the online API never invokes pipeline entrypoints at request time.
+Three tiers. A Next.js 14 frontend on `:3000`. A FastAPI backend on `:8000` composed of thin services around a PyTorch checkpoint and a sentence-transformer encoder. An offline data pipeline that produces versioned training packages. Pipeline and backend share feature-construction code (`backend/app/forecasting/`, `backend/app/features/`), but the online API never invokes pipeline entrypoints at request time.
 
 ### 2.2 Key design choices and their rationale
 
-- **3-class vol-regime classifier as the headline target.** PR #197 + ADR-0007 retired the continuous (close, vol) regression head and replaced it with a 3-class classifier over `forward_realized_vol_10d`. Quantile cutoffs are fitted on each fold's train slice and persisted on the checkpoint so the per-fold serving payload reproduces training-time bin edges exactly. Head dispatch lives on `ModelConfig.output_mode`; regression remains importable for checkpoint back-compat but classification is the production surface.
+- **3-class vol-regime classifier as the headline target.** PR #197 + ADR-0007 retired the continuous (close, vol) regression head and replaced it with a 3-class classifier over `forward_realized_vol_10d`. Quantile cutoffs are fitted on each fold's train slice and persisted on the checkpoint so the per-fold serving payload reproduces training-time bin edges exactly. Head dispatch lives on `ModelConfig.output_mode`; regression remains importable for checkpoint back-compat, but classification is the production surface.
 - **Eight architectures behind one factory.** `backend/app/models/factory.py::build_forecaster` dispatches on `ModelConfig.architecture` over `{lstm, lstm_attn, gru, tcn, transformer, dlinear, informer, tft}` plus an Arm-B `flat_mlp` baseline. TFT is importable for checkpoint back-compat but excluded from the canonical sweep set per ADR-0020 (`CANONICAL_SWEEP_ARCHITECTURES`).
 - **77-dim feature vector, ablation-flag-gated families.** The 6-feature MVP input expanded to 77 dimensions across credibility (4), MP-surprise (4), multi-axis stance (6), `axis_stance` scalar, realised-vol horizons, cross-asset close levels, linguistic features, and LLM-extracted categorical features. Per-family flags zero individual slices without changing model input shape so ablations stay byte-comparable. Slice constants are exported as `RICH_*_SLICE` from `backend/app/models/config.py`.
 - **Inference-only online path.** A single `fast` runtime mode survives in the API. PR #265 retired the asynchronous `/train-jobs` queue along with the `quick_train` and `real_train` modes; encoder fine-tuning and forecaster sweeps moved offline behind the `make train-*` targets. Cold start of a missing checkpoint does a one-shot bootstrap guarded by an in-process lock plus a cross-process file lock; subsequent requests serve from the on-disk checkpoint.
 - **Per-fold replay-mode pinned checkpoints.** When the request carries `as_of_date`, the pipeline runs as if today were that date: only the walk-forward fold whose `train_end` precedes the anchor is used for the forecaster and trajectory, and historical-analog retrieval is filtered to `event_date <= as_of_date`. The pinned per-fold checkpoint is loaded from the manifest in `backend/app/services/manifests/` so replay does not contaminate live mode.
-- **Separate offline pipeline.** Online reproducibility does not depend on ingestion being fast. The pipeline writes immutable training packages with `dataset_version`, `feature_version`, `model_version`, `run_id`, `training_package_id`; the online service consumes a checkpoint plus a small dataset cache.
-- **Shared `./data` mount.** Both backend and frontend mount `./data` → `/data`. The frontend reads document metadata for listing; the backend reads training packages, scraped text, and per-fold manifests.
+- **Separate offline pipeline.** Online reproducibility does not depend on ingestion being fast. The pipeline writes immutable training packages with `dataset_version`, `feature_version`, `model_version`, `run_id`, `training_package_id`. The online service consumes a checkpoint plus a small dataset cache.
+- **Shared `./data` mount.** Both backend and frontend mount `./data` → `/data`. The frontend reads document metadata for listing. The backend reads training packages, scraped text, and per-fold manifests.
 
 ### 2.3 Module boundaries
 
@@ -46,9 +46,9 @@ Three tiers. A Next.js 14 frontend served on `:3000`. A FastAPI backend on `:800
 
 **Model selection.** Primary checkpoint is `ZiweiChen/FinBERT-FOMC` (FinBERT fine-tuned on FOMC minutes with Sentiment Focus relabelling). Fallback order in `_get_classifier`: primary → optional gated `gtfintechlab/FOMC-RoBERTa` when `HF_TOKEN` is set → `cardiffnlp/twitter-roberta-base-sentiment-latest` → `distilbert-base-uncased-finetuned-sst-2-english`. Each is attempted on GPU then CPU. The first successful pipeline is cached under a `threading.Lock`. Source: `backend/app/services/sentiment.py`.
 
-**Chunking.** The classifier's tokenizer segments input into token ids without special tokens. Inputs that fit a 480-token window go in as one chunk; longer inputs are windowed at 480 tokens with stride 400 (80-token overlap), each chunk decoded back to text and trimmed.
+**Chunking.** The classifier's tokenizer segments input into token ids without special tokens. Inputs that fit a 480-token window go in as one chunk. Longer inputs are windowed at 480 tokens with stride 400 (80-token overlap), each chunk decoded back to text and trimmed.
 
-**Aggregation.** Each chunk yields a three-way (or two-way, for a fallback) score distribution. Distributions are summed by label, divided by chunk count, and the argmax is returned as the prediction. Averaging preserves calibration when one strongly hawkish paragraph appears among neutral ones; argmax voting would over-weight the strongest chunk.
+**Aggregation.** Each chunk yields a three-way (or two-way, for a fallback) score distribution. Distributions are summed by label, divided by chunk count, and the argmax is returned as the prediction. Averaging preserves calibration when one strongly hawkish paragraph appears among neutral ones. Argmax voting would over-weight the strongest chunk.
 
 **OOD score.** When a calibration manifest sits alongside the active checkpoint at `forecaster_best.ood.json`, the service computes `ood_energy = -T * logsumexp(logits / T)` averaged across chunks per the manifest's aggregation rule. `is_in_distribution` is `True` when `ood_energy <= ood_threshold`. The Liu et al. (2020) energy score is reported on the response so the frontend can render a degradation banner when the document falls outside the training distribution.
 
@@ -58,13 +58,13 @@ Three tiers. A Next.js 14 frontend served on `:3000`. A FastAPI backend on `:800
 
 **Architectures.** Eight registered in `app.models.config.FORECASTER_ARCHITECTURES`: `lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`, plus the Arm-B `flat_mlp` head that strips the sequence wrap and feeds a flat `[pooled_market_window || pooled_text_adapter || rich]` MLP. All architectures share the input contract `(batch, seq_len, 77)` and an output contract that depends on `ModelConfig.output_mode` (regression vs. 3-class classification). `lstm_attn` is the post-Phase-A architecture-sweep headline; vol-regime classification carries 0.428 pooled macro-F1 on the canonical fold set as of 2026-06-04.
 
-**Feature vector.** 77 dimensions across nine families, constructed by `backend/app/features/` and exposed through `RICH_*_SLICE` index constants in `backend/app/models/config.py`. Per-family ablation flags zero a slice in place rather than changing input shape, so the same checkpoint can be evaluated with and without a family without re-training. Sequence length is plumbed through `ModelConfig.sequence_length`; the default window is 20 prior bars on the events.parquet rebuild.
+**Feature vector.** 77 dimensions across nine families, constructed by `backend/app/features/` and exposed through `RICH_*_SLICE` index constants in `backend/app/models/config.py`. Per-family ablation flags zero a slice in place rather than changing input shape, so the same checkpoint can be evaluated with and without a family without re-training. Sequence length is plumbed through `ModelConfig.sequence_length`. The default window is 20 prior bars on the events.parquet rebuild.
 
 **Heads.** The classification head emits 3-class softmax over the vol-regime bins. The dual-head regression sibling (#304) emits a continuous `log_rv_point` with a 90% conformal interval when the active checkpoint mounts that head. The multi-axis classifier (`services/multi_axis_classifier.py`) emits a 6-axis stance distribution on a separate text-only path. Rates-reaction heads (#292) emit 2y / 5y / terminal bps points with conformal intervals and an optional directional bucket / APS prediction set when `--rates-classification-heads` was on at training time.
 
-**Per-fold replay.** `services/replay.py` resolves an `as_of_date` to a walk-forward fold whose `train_end` precedes the anchor, loads the pinned checkpoint from `backend/app/services/manifests/`, and substitutes it for the live checkpoint on the request. The walk-forward set is five expanding folds with strict `train_end < val_start < test_start` ordering; folds 1-4 carry labelled test rows, fold 5 inherits the post-2022 labelled-corpus gap.
+**Per-fold replay.** `services/replay.py` resolves an `as_of_date` to a walk-forward fold whose `train_end` precedes the anchor, loads the pinned checkpoint from `backend/app/services/manifests/`, and substitutes it for the live checkpoint on the request. The walk-forward set is five expanding folds with strict `train_end < val_start < test_start` ordering. Folds 1-4 carry labelled test rows; fold 5 inherits the post-2022 labelled-corpus gap.
 
-**Conformal bands.** RV forecasts come from a QLIKE-DLq ensemble in `services/rv_forecaster.py`; multi-asset support landed in PR #660. The per-horizon (1, 5, 22 trading days) interval is calibrated against the validation slice of the active fold. The HAR-tercile baseline in `services/har_tercile.py` runs alongside as a no-text reference and is currently ahead of the text+market fusion at every horizon; both surfaces are kept so the comparison is visible in the response.
+**Conformal bands.** RV forecasts come from a QLIKE-DLq ensemble in `services/rv_forecaster.py`; multi-asset support landed in PR #660. The per-horizon (1, 5, 22 trading days) interval is calibrated against the validation slice of the active fold. The HAR-tercile baseline in `services/har_tercile.py` runs alongside as a no-text reference floor and is currently ahead of the text+market fusion at every horizon. Both surfaces are kept so the comparison is visible in the response.
 
 **Determinism contract.** `tests/regression/test_forecaster_determinism.py` locks LSTM at ±1e-4 under `enable_deterministic_mode(seed)`. `cudnn.benchmark = False`, `torch.use_deterministic_algorithms(True)`. The contract costs ~20-30% wall-clock for byte-identity reproducibility on a fixed seed.
 
@@ -84,7 +84,7 @@ Three tiers. A Next.js 14 frontend served on `:3000`. A FastAPI backend on `:800
 
 **Forward trading dates.** `fetch_forward_trading_dates` returns the first `steps` post-target trading dates so forecast timestamps align with calendar days rather than synthetic `+1`, `+2` labels.
 
-**Eager-pull drift fix.** PR #661 patched a drift in which a stale market snapshot leaked into the trajectory service when the request anchor crossed a trading-day boundary; the eager-pull path now reuses the same snapshot for both forecaster and trajectory.
+**Eager-pull drift fix.** PR #661 patched a drift in which a stale market snapshot leaked into the trajectory service when the request anchor crossed a trading-day boundary. The eager-pull path now reuses the same snapshot for both forecaster and trajectory.
 
 **`market_implied_gap`.** PR #662 added a feature reading the spread between the policy-action-implied target range and the front-month fed-funds-futures consensus pulled by `services/futures_consensus.py`.
 
@@ -112,7 +112,7 @@ Three tiers. A Next.js 14 frontend served on `:3000`. A FastAPI backend on `:800
 
 `services/analogs.py` retrieves nearest historical events for a query by stance-embedding cosine similarity, filtered to `event_date < as_of_date` when replay mode is active.
 
-`services/xai_attribution.py` produces per-sentence and per-token attributions when `include_xai=true` is set on the request; the frontend's XAI panel reads `xai.sentences` and `xai.tokens` from the response.
+`services/xai_attribution.py` produces per-sentence and per-token attributions when `include_xai=true` is set on the request. The frontend's XAI panel reads `xai.sentences` and `xai.tokens` from the response.
 
 `services/trajectory.py` produces the realised-vol trajectory shown on the workspace and on the analogs comparison card.
 
@@ -132,7 +132,7 @@ Each step is a subprocess; the orchestrator writes a timestamped log under `arti
 
 ## 4. API design
 
-The FastAPI surface carries 34 routes today. The sections below cover the contracts that the frontend consumes; the rest are documented in `/docs` (OpenAPI).
+The FastAPI surface carries 34 routes today. The sections below cover the contracts the frontend consumes; the rest are documented in `/docs` (OpenAPI).
 
 ### 4.1 Health and listings
 
@@ -167,7 +167,7 @@ Field rules (`schemas.AnalyzeRequest`):
 - `horizon` is a label string (`1d`, `3d`, `5d`, `10d`). Unknown values coerce to `3d` at the forecaster boundary.
 - `include_realized` adds a realised-overlay block when `date` is historical.
 - `include_xai` triggers `services/xai_attribution.py` and populates the `xai` block.
-- `mask_sentence_indices` is the counterfactual contract: 0-based sentence indices to drop before running the pipeline; sentences are split using the same tokenizer that produces `xai.sentences`.
+- `mask_sentence_indices` is the counterfactual contract: 0-based sentence indices to drop before running the pipeline. Sentences are split using the same tokenizer that produces `xai.sentences`.
 - `as_of_date` is the replay-mode anchor. When set, the request runs as if today were that date and historical-analog retrieval is filtered to `event_date <= as_of_date`.
 
 Response (`AnalyzeResponse`) groups the payload into independently-loadable blocks so the frontend can render incrementally:
@@ -230,7 +230,7 @@ Eight first-class pages under `frontend/pages/`. Each is a Next.js page componen
 
 - Axios POSTs to `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8000`). The browser rewrite swaps `backend` for `localhost` so the same compose network names work inside and outside the container.
 - The workspace renders each `AnalyzeResponse` block independently; missing blocks degrade gracefully to a hidden card rather than a layout shift.
-- Replay-mode payloads carry the `replay` + `realised_outcome` blocks; the workspace's replay banner and reveal card are mounted only when those blocks are non-null.
+- Replay-mode payloads carry the `replay` + `realised_outcome` blocks. The workspace's replay banner and reveal card are mounted only when those blocks are non-null.
 
 ### 5.3 Design choices
 

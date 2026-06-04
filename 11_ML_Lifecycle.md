@@ -1,6 +1,6 @@
 # ML Lifecycle
 
-End-to-end view of the data, training, and evaluation flow as of the 2026-05-05 scope extension. This page ties together the offline pipeline (`03_System_Architecture.md` §6), the deep-learning workstreams (`06_Models_and_Methods.md`), and the evaluation surface (`08_Test_and_Verification_Plan.md`).
+Data, training, and evaluation flow as of 2026-05-05. Links to the offline pipeline (`03_System_Architecture.md` §6), the deep-learning workstreams (`06_Models_and_Methods.md`), and the evaluation surface (`08_Test_and_Verification_Plan.md`).
 
 ## Diagram
 
@@ -116,13 +116,13 @@ flowchart TB
 
 ## How to read it
 
-1. **Data acquisition.** Three parallel source streams: FOMC and Fed-adjacent text scraped from `federalreserve.gov`, market history from Yahoo Finance, and labelled FOMC sentiment corpora from Kaggle / Hugging Face. Financial PhraseBank and similar labelled financial-sentiment corpora feed the optional domain-adaptive pretraining branch only; they do not appear in the evaluation surface.
-2. **Ingestion and normalisation.** All scraped and labelled rows land in `source_registry.jsonl` with a `source_type` tag. `label_normalization` and `quality_validation` keep the registry the single source of truth; the near-dup filter runs on every change.
+1. **Data acquisition.** Three parallel source streams: FOMC and Fed-adjacent text scraped from `federalreserve.gov`, market history from Yahoo Finance, and labelled FOMC sentiment corpora from Kaggle / Hugging Face. Financial PhraseBank and similar labelled financial-sentiment corpora feed the optional domain-adaptive pretraining branch only and do not appear in evaluation.
+2. **Ingestion and normalisation.** Scraped and labelled rows land in `source_registry.jsonl` with a `source_type` tag. `label_normalization` and `quality_validation` keep the registry the single source of truth. The near-dup filter runs on every change.
 3. **Pseudo-labelling and audit.** The teacher (FinBERT-FOMC seed 71) and the judge (Gemini 2.5 Pro) score every unlabelled registry row independently. Three gating policies produce three candidate pseudo sets. A 100-row audit (human gold + judge double-annotation) gates the policy that goes into training; ≥0.90 teacher precision is the publication gate.
-4. **Training package.** `training_package_builder` cuts versioned packages from the registry. Pseudo rows are tagged `label_origin = "pseudo"` and excluded from the reporting holdout per `benchmark-policy.md`. The optional domain-adaptive pretraining produces an alternative encoder checkpoint that fine-tuning can start from.
+4. **Training package.** `training_package_builder` cuts versioned packages from the registry. Pseudo rows are tagged `label_origin = "pseudo"` and excluded from the reporting holdout per `benchmark-policy.md`. Optional domain-adaptive pretraining produces an alternative encoder checkpoint that fine-tuning can start from.
 5. **Model training.** Two parallel branches: encoder fine-tune batch (5–6 encoders × 5 seeds) and forecaster training (LSTM / GRU / TCN / small Transformer × Variants A, B, C). Encoder embeddings feed Variants B and C of the forecaster.
-6. **Evaluation.** Forecaster holdout across the three runtime modes, regime-stratified slicing, calibration audit on the 80% bands, source-type stratified analysis on the encoder batch, and the LLM zero-shot baseline rerun (using the same Gemini model that served as judge in step 3).
-7. **Observability and reporting.** LangSmith traces every LLM call (judge, zero-shot baseline, embedding-API precompute) and hosts the audit dataset and its auto-evaluators. `01_Progress_Snapshot.md` aggregates the result tables; the project document is the final assembly.
+6. **Evaluation.** Forecaster holdout across the three runtime modes, regime-stratified slicing, calibration audit on the 80% bands, source-type stratified analysis on the encoder batch, and the LLM zero-shot baseline rerun (same Gemini model used as judge in step 3).
+7. **Observability and reporting.** LangSmith traces every LLM call (judge, zero-shot baseline, embedding-API precompute) and hosts the audit dataset and its auto-evaluators. `01_Progress_Snapshot.md` aggregates result tables. The project document is the final assembly.
 
 ## Where each work item plugs in
 

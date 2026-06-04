@@ -2,9 +2,9 @@
 
 Traces every requirement in `02_Software_Requirements_Specification.md` to a test and defines how the quantitative claims in the project are backed by evidence. Reference branch: `fed-pulse` @ `dev` as of 2026-06-04.
 
-The headline evaluation surface is a 3-class vol-regime classifier on `forward_realized_vol_10d`, with per-fold quantile cutoffs fitted on the train slice. The metric is macro-F1 across 5 official seeds × 4 walk-forward folds, pooled with a block-bootstrap CI (`block_size=20`, `n_resamples=1000`, 95% coverage). The aggregator lives at `backend/app/evaluation/regime_pooled_aggregator.py`; the bootstrap kernel at `backend/app/evaluation/bootstrap.py::block_bootstrap_ci`.
+Headline evaluation is a 3-class vol-regime classifier on `forward_realized_vol_10d`, with per-fold quantile cutoffs fitted on the train slice. Metric: macro-F1 across 5 official seeds × 4 walk-forward folds, pooled with a block-bootstrap CI (`block_size=20`, `n_resamples=1000`, 95% coverage). Aggregator: `backend/app/evaluation/regime_pooled_aggregator.py`. Bootstrap kernel: `backend/app/evaluation/bootstrap.py::block_bootstrap_ci`.
 
-The forecasting deliverable is an ensemble QLIKE-DLq realised-volatility forecast across multiple assets, with a HAR-tercile classifier as the baseline that text+market fusion has so far failed to beat at every horizon. See `21_QLIKE_Beats_HAR_Production_Forecaster.md` for the verdict.
+Forecasting deliverable: a QLIKE-DLq realised-volatility ensemble across multiple assets, with a HAR-tercile classifier as the baseline. Text+market fusion has not beaten HAR at any horizon. See `21_QLIKE_Beats_HAR_Production_Forecaster.md`.
 
 ## 1. Current test inventory
 
@@ -20,7 +20,7 @@ The suite at the `dev` tip is **~1102 passing tests** under `tests/` plus a Vite
 | Unit — API | `test_main_api.py`, `test_analyze_response_multi_axis_block.py`, `test_analyze_persists_history.py`, `test_research_endpoints.py`, `test_history_endpoints.py`, `test_settings_endpoint.py`, `test_forecasts_endpoint.py`, `test_trajectory_endpoint.py`, `test_rates_heads_endpoint.py`, `test_analogs_endpoint.py`, `test_error_middleware.py` | `/analyze` modes, multi-axis response block, history, research (Labs), rates heads, trajectory, analogs endpoints. |
 | Unit — data | `test_prepare_training_data.py`, `test_build_training_package.py`, `test_event_dataset_builder.py`, `test_quality_checks.py`, `test_label_schemas.py`, `test_external_corpora_ingestion.py`, `test_dense_fomc_text.py`, `test_chunk_embedding_retrieval.py`, `test_embedding_cache.py`, `test_polygon_spx.py`, `test_alphavantage_spx.py`, plus the `test_scraper_*.py` family | Source ingestion, label normalisation, quality checks, package build, event-dataset builder, embedding cache + retrieval, market-data adapters, scrapers. |
 | Property | `tests/properties/test_no_leakage.py`, `test_forward_parity.py`, `test_kwarg_superset.py`, `test_vol_regime_quantile_properties.py` | Hypothesis-based: no `forward_realized_vol_10d` / `direction_t1d` leakage into `as_rich_list`; prior-bar dates strictly before event date; cross-asset features bar-date-aligned; per-fold quantile cutoffs monotone and partition-preserving. |
-| Regression | `tests/regression/test_forecaster_determinism.py`, `test_forecaster_canonical_determinism.py`, `test_forecaster_batched_parity.py`, `test_forecaster_sweep_back_compat.py`, `test_feature_provenance_as_of.py`, `test_reproducibility_reference.py`, `test_sealed_holdout_audit.py`, `test_text_path_ab_artefact_parity.py` | Bit-identical LSTM regression output at seed 11 within ±1e-4 across trainer refactors; canonical-determinism guard against silent numerical drift; batched-vs-sequential parity; reproducibility reference cell for `make reproduce-all` numerical-contract guard. |
+| Regression | `tests/regression/test_forecaster_determinism.py`, `test_forecaster_canonical_determinism.py`, `test_forecaster_batched_parity.py`, `test_forecaster_sweep_back_compat.py`, `test_feature_provenance_as_of.py`, `test_reproducibility_reference.py`, `test_sealed_holdout_audit.py`, `test_text_path_ab_artefact_parity.py` | Bit-identical LSTM regression output at seed 11 within ±1e-4 across trainer refactors; canonical-determinism guard against silent numerical drift; batched-vs-sequential parity; reproducibility reference cell for `make reproduce-all`. |
 | Contract | `tests/contract/test_openapi_snapshot.py`, `test_analyze_contract.py`, `test_schemathesis.py`, `test_perf_regression.py` | OpenAPI snapshot diff at `tests/snapshots/openapi.json`; `/analyze` response contract; Schemathesis fuzz against the live OpenAPI schema (every response must parse against the declared schema or be a clean 4xx); p50 latency regression locked to `tests/snapshots/perf_baseline.json` at a 20% budget. |
 | Integration | `tests/integration/test_analyze_regression_canonical.py`, `test_analyze_regime_card_text_embedding_wired.py`, `test_retrieval_recall_at_k.py` | End-to-end `/analyze` pinned against the canonical regression cell; regime-card text-embedding wiring; retrieval recall@k. |
 | E2E | `tests/e2e/test_api_e2e.py` | API surface smoke: `/health`, `/documents`, `/analyze`, `/train-jobs/{id}`, history, calendar, research. |
@@ -38,26 +38,26 @@ Coverage gate on the backend is `--cov-fail-under=65`. Coverage on the typed cor
 
 ### 2.1 Vol-regime classification
 
-The headline target is `forward_realized_vol_10d` discretised into 3 classes (`low / mid / high`) by per-fold quantile cutoffs fitted on the train slice. Per-fold cutoffs avoid the leakage that absolute thresholds introduced earlier (`tests/unit/test_absolute_regime_cutoffs.py` records the post-mortem). The headline metric is macro-F1, pooled across 5 official seeds × 4 walk-forward folds with `block_bootstrap_ci(block_size=20, n_resamples=1000, coverage=0.95)`.
+`forward_realized_vol_10d` is discretised into 3 classes (`low / mid / high`) by per-fold quantile cutoffs fitted on the train slice. Per-fold cutoffs avoid the leakage that absolute thresholds introduced earlier (`tests/unit/test_absolute_regime_cutoffs.py` records the post-mortem). The headline metric is macro-F1, pooled across 5 official seeds × 4 walk-forward folds with `block_bootstrap_ci(block_size=20, n_resamples=1000, coverage=0.95)`.
 
-`EvaluationMetrics.classification_breakdown` rides every classification-mode run with a confusion matrix, per-class precision/recall/F1, and one-vs-rest ROC/PR AUCs. The breakdown round-trips through checkpoint save/load (`tests/unit/test_classification_breakdown.py`, `test_checkpoint_rng_state.py`).
+`EvaluationMetrics.classification_breakdown` attaches to every classification-mode run with a confusion matrix, per-class precision/recall/F1, and one-vs-rest ROC/PR AUCs. The breakdown round-trips through checkpoint save/load (`tests/unit/test_classification_breakdown.py`, `test_checkpoint_rng_state.py`).
 
 ### 2.2 RV forecast
 
-The production RV forecaster is a QLIKE-DLq ensemble across multiple assets, evaluated against a HAR-tercile baseline. HAR-tercile beats text+market fusion at every horizon under the current feature stack; the production-forecaster verdict is recorded in `21_QLIKE_Beats_HAR_Production_Forecaster.md`. The QLIKE-DLq pipeline and the HAR-tercile backtest each carry unit + regression tests (`test_rv_forecaster.py`, `test_har_tercile.py`, `test_har_tercile_backtest.py`, `test_rv_backtest.py`).
+The production RV forecaster is a QLIKE-DLq ensemble across multiple assets, evaluated against a HAR-tercile baseline. HAR-tercile beats text+market fusion at every horizon under the current feature stack. The verdict is recorded in `21_QLIKE_Beats_HAR_Production_Forecaster.md`. The QLIKE-DLq pipeline and the HAR-tercile backtest each carry unit + regression tests (`test_rv_forecaster.py`, `test_har_tercile.py`, `test_har_tercile_backtest.py`, `test_rv_backtest.py`).
 
 ### 2.3 Feature-family ablation
 
 The 7-tier feature-family table (`06_Models_and_Methods.md §6.3 + §6.6`) zeroes one feature family per tier and reports the pooled-CI macro-F1 column. Coverage tests:
 
-- `tests/unit/test_run_family_zeroout_smoke.py` — every tier's zero-out path runs end-to-end.
-- `tests/unit/test_derived_features_ablation.py`, `test_derived_features_toggle.py` — derived-text-feature toggle is honoured by the loader and the model.
-- `tests/unit/test_class_weight_ablation.py` — class-weight ablation crosses the toggle correctly.
-- `tests/unit/test_time_decay_ablation.py` — elapsed-time exponential decay variants A and B (FR-23).
+- `tests/unit/test_run_family_zeroout_smoke.py`. Every tier's zero-out path runs end-to-end.
+- `tests/unit/test_derived_features_ablation.py`, `test_derived_features_toggle.py`. Derived-text-feature toggle is honoured by the loader and the model.
+- `tests/unit/test_class_weight_ablation.py`. Class-weight ablation crosses the toggle correctly.
+- `tests/unit/test_time_decay_ablation.py`. Elapsed-time exponential decay variants A and B (FR-23).
 
 ### 2.4 Determinism + anti-leakage
 
-`tests/regression/test_forecaster_determinism.py` locks bit-identical LSTM regression output at seed 11 within ±1e-4 across the trainer refactors. `tests/regression/test_forecaster_canonical_determinism.py` extends the lock to the canonical-sweep architectures. `tests/regression/test_forecaster_batched_parity.py` asserts that batched and sequential paths produce numerically identical outputs.
+`tests/regression/test_forecaster_determinism.py` locks LSTM regression output at seed 11 within ±1e-4 across trainer refactors. `tests/regression/test_forecaster_canonical_determinism.py` extends the lock to the canonical-sweep architectures. `tests/regression/test_forecaster_batched_parity.py` asserts that batched and sequential paths produce numerically identical outputs.
 
 `tests/properties/test_no_leakage.py` uses Hypothesis to generate walk-forward folds and assert: `train_end < val_start < test_start`, no `forward_realized_vol_10d` or `direction_t1d` leakage into the rich-feature list, every prior-bar date strictly before the event date, cross-asset features bar-date-aligned. `test_forward_parity.py` and `test_vol_regime_quantile_properties.py` check forward-target parity and the monotonicity of per-fold quantile cutoffs.
 
@@ -65,11 +65,11 @@ The 7-tier feature-family table (`06_Models_and_Methods.md §6.3 + §6.6`) zeroe
 
 `tests/contract/test_openapi_snapshot.py` loads the live `app.openapi()` schema and diffs it against `tests/snapshots/openapi.json`. Any endpoint shape change without a regenerated snapshot fails the suite. Regenerate via `python -m tests.contract.regen_openapi_snapshot`. A volatile-field strip (`info.version`) keeps the diff stable across build numbers.
 
-Adjacent contract guards: `test_analyze_contract.py` pins the `/analyze` response block shape; `test_schemathesis.py` fuzzes every endpoint in the live OpenAPI schema and rejects any 5xx that is not a documented client-side fault; `test_perf_regression.py` locks the p50 latency of warm-cache fast-mode `/analyze` to `tests/snapshots/perf_baseline.json` at a 20% budget.
+Adjacent contract guards: `test_analyze_contract.py` pins the `/analyze` response block shape. `test_schemathesis.py` fuzzes every endpoint in the live OpenAPI schema and rejects any 5xx that is not a documented client-side fault. `test_perf_regression.py` locks the p50 latency of warm-cache fast-mode `/analyze` to `tests/snapshots/perf_baseline.json` at a 20% budget.
 
 ### 2.6 Replay-mode pinned checkpoints + conformal bands
 
-Per-fold replay-mode checkpoints are pinned alongside conformal bands; the replay path is covered by `tests/unit/test_replay_mode.py` and `test_loop_persists_conformal_manifest.py`. Conformal coverage on the reporting holdout sits within ±5 percentage points of nominal (`test_conformal.py`, `test_conformal_classification.py`, `test_conformal_multi_head.py`, `test_conformal_class_conditional.py`).
+Per-fold replay-mode checkpoints are pinned alongside conformal bands. The replay path is covered by `tests/unit/test_replay_mode.py` and `test_loop_persists_conformal_manifest.py`. Conformal coverage on the reporting holdout sits within ±5 percentage points of nominal (`test_conformal.py`, `test_conformal_classification.py`, `test_conformal_multi_head.py`, `test_conformal_class_conditional.py`).
 
 ## 3. How CI gates
 
@@ -124,7 +124,7 @@ If the reporting holdout does not contain a given window, the row is marked `n/a
 - **Embedding-model comparator.** MiniLM-L6 mean-pooled + linear-softmax head (FR-35).
 - **LLM zero-shot.** Deterministic 3-class prompt at temperature 0 (FR-26).
 - **Market-only forecaster.** LSTM with text features zeroed.
-- **HAR-tercile classifier.** The current best baseline for vol-regime; text+market fusion has not beaten it.
+- **HAR-tercile classifier.** Current best baseline for vol-regime. Text+market fusion has not beaten it.
 - **Architecture sweep.** GRU, TCN, small Transformer, DLinear, Informer, LSTM-attn against the canonical LSTM (FR-36). TFT is excluded per ADR 0020.
 
 ## 5. Fault-injection tests
@@ -201,6 +201,6 @@ NFR coverage: NFR-01..NFR-03 latency budgets are gated by `tests/contract/test_p
 
 ## 8. Unresolved testing gaps
 
-- Latency budget tests assert p50 only; p95 is recorded in `perf_baseline.json` for diagnostics but not gated, because CI-runner tail variance is too noisy without per-runner calibration.
+- Latency budget tests assert p50 only. p95 is recorded in `perf_baseline.json` for diagnostics but not gated, because CI-runner tail variance is too noisy without per-runner calibration.
 - No adversarial-text test (e.g. inserting misleading quotations into source documents). Tracked as a stretch robustness check.
-- Browser-driven UI tests cover the workspace, command palette, calendar, compare, and sentence-strike flows; the remaining pages rely on Vitest component tests rather than full Playwright traces.
+- Browser-driven UI tests cover the workspace, command palette, calendar, compare, and sentence-strike flows. Remaining pages rely on Vitest component tests rather than full Playwright traces.

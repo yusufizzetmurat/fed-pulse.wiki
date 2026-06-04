@@ -1,12 +1,12 @@
 # Models and Methods
 
-Reference page for the models, encoders, and feature blocks the project ships, with the empirical claims that survived re-baselining. Earlier roadmap accretion (status tags, dated bundle write-ups, "planned" framing for shipped work) is consolidated; retired roads are cited at the end, not retold.
+Models, encoders, and feature blocks that ship in the project, with the empirical claims that survived re-baselining. Retired roads are cited at the end.
 
 ---
 
-## 1. Headline finding
+## 1. Result
 
-Text does **not** predict at forecast resolution: the §6.7-era "rich market features dominate; text is a small substitutable lift" reading is withdrawn under the comprehensive-null re-confirmation. HAR + market are the forecasters; FOMC text serves as a description layer (multi-axis stance, semantic diff, per-sentence XAI, historical analogs) and does not feed the price or vol forecast.
+Text does **not** predict at forecast resolution. The §6.7-era "rich market features dominate; text is a small substitutable lift" reading is withdrawn under the comprehensive-null re-confirmation. HAR + market features drive the forecasters. FOMC text serves as a description layer (multi-axis stance, semantic diff, per-sentence XAI, historical analogs) and does not feed the price or vol forecast.
 
 ### HAR-tercile is the strongest classifier
 
@@ -31,7 +31,7 @@ Block-bootstrap 95% CI on the text-vs-market incremental contribution at h = 1, 
 | `e5-large` | `[−0.021, −0.009]` |
 | `gte-large` | `[−0.023, −0.010]` |
 
-Every encoder CI excludes zero on the negative side. A small positive flicker for `finbert_fed_adjacent` at h = 22 (`[+0.009, +0.050]`) fails encoder-invariance — barely positive on two encoders, straddling zero on the other two — and dissolves under the calendar-fair baseline.
+Every encoder CI excludes zero on the negative side. A small positive flicker for `finbert_fed_adjacent` at h = 22 (`[+0.009, +0.050]`) fails encoder-invariance, sits barely positive on two encoders, straddles zero on the other two, and dissolves under the calendar-fair baseline.
 
 ### Three independent confirmations of the null
 
@@ -43,7 +43,7 @@ Every encoder CI excludes zero on the negative side. A small positive flicker fo
 
 QLIKE-loss numbers beat HAR ~10% on each horizon. Conformal 80% / 90% bands; empirical 90% coverage 85-92%. Volume head ships in the same shape (HAR baseline + market features). Text features are not in either model's input.
 
-The product surface keeps this separation explicit: forecast cards carry measured macro-F1 / QLIKE / R² chips; text panels carry none and never imply they feed the price or vol forecast.
+The product surface keeps this separation explicit. Forecast cards carry measured macro-F1 / QLIKE / R² chips. Text panels carry none and never imply they feed the price or vol forecast.
 
 ---
 
@@ -64,7 +64,7 @@ Eight backbones are dispatched through `app.models.factory.build_forecaster(conf
 | `informer` | ProbSparse self-attention + transformer-style FFN, 2 encoder layers | Zhou et al., AAAI 2021. `d_model=64`, `n_heads=4`, `factor=5`. |
 | `tft` | Per-timestep Variable-Selection Network over features + GRN gating + 4-head self-attention | Lim et al., 2021. Excluded from the canonical sweep per ADR 0020 (generic classifier head strips the native quantile-output + VSN inductive bias). |
 
-The `flat_mlp` variant (research-only, issue #327 Arm B) drops the sequence wrap entirely and mean-pools the market window across the sequence axis. Honest comparator for the LSTM-on-broadcast baseline.
+The `flat_mlp` variant (research-only, issue #327 Arm B) drops the sequence wrap and mean-pools the market window across the sequence axis. Honest comparator for the LSTM-on-broadcast baseline.
 
 ### 2.2 Architecture sweep results
 
@@ -95,7 +95,7 @@ Conformal bands + asset-specific calibration:
 
 ### 2.4 HAR-tercile classifier
 
-Per-fold quantile cutoffs fitted on the train slice via `app.data.quantile_labels.compute_bin_edges`. Macro-F1 at h = 1 = **0.687** pooled across folds (table at [§1](#1-headline-finding)).
+Per-fold quantile cutoffs fitted on the train slice via `app.data.quantile_labels.compute_bin_edges`. Macro-F1 at h = 1 = **0.687** pooled across folds (table at [§1](#1-result)).
 
 ---
 
@@ -108,7 +108,7 @@ Headline NLP table on the in-domain stance classifier surface (post-fix re-run o
 - ZiweiChen FinBERT-FOMC: macro-F1 **0.5082 ± 0.0069**
 - ProsusAI FinBERT: macro-F1 **0.4967 ± 0.0069**
 
-Earlier v3 numbers (pre-#591/#594 stance-classifier serving fix, 2026-05-15 bake-off, 5 encoders × 4 folds × 5 seeds with block-bootstrap CIs) read:
+Earlier v3 numbers (pre-#591/#594 stance-classifier serving fix, 2026-05-15 bake-off, 5 encoders × 4 folds × 5 seeds with block-bootstrap CIs):
 
 | Rank | Encoder | macro-F1 [95% CI] |
 | ---: | --- | --- |
@@ -118,7 +118,7 @@ Earlier v3 numbers (pre-#591/#594 stance-classifier serving fix, 2026-05-15 bake
 | 4 | `bert_base_fed_adjacent` | 0.622 [0.593, 0.642] |
 | 5 | `bert_base_uncased` | 0.618 [0.598, 0.638] |
 
-Per-class: neutral dominates (~0.71+); dovish is weakest (~0.56-0.60). Class imbalance is a corpus property, not an encoder property. The substantive conclusion (top encoders CI-overlapped) is robust across both runs. `fomc_roberta` carries a data-contamination flag against TDW that must travel with the number.
+Per-class: neutral dominates (~0.71+); dovish is weakest (~0.56-0.60). Class imbalance is a corpus property, not an encoder property. Top encoders CI-overlapped across both runs. `fomc_roberta` carries a data-contamination flag against TDW that must travel with the number.
 
 ### 3.2 Survivors under block-bootstrap
 
@@ -149,13 +149,13 @@ Moving-block bootstrap on the dual residual: `+0.0070 [−0.0159, +0.0306]`, str
 
 `finbert_fed_adjacent_xbank_dapt` is the canonical retrieval-role encoder pinned at revision `20260525T185524Z_s11`:
 
-- Substrate `bis_xbank` — 150k pairs (~142k BIS speeches + ~7.5k cross-bank reformatted as consecutive-sentence pairs).
+- Substrate `bis_xbank`: 150k pairs (~142k BIS speeches + ~7.5k cross-bank reformatted as consecutive-sentence pairs).
 - Recipe: ProsusAI/finbert → 2 epochs MLM+NSP, batch = 32, lr = 2e-5, block = 256, seed = 11.
 - Wall-clock: 39 min 26 s on a 4080.
 - Loss curve: 6.08 (step 200) → 2.27 (final). `train_loss` epoch-averaged 2.679.
 - Checkpoint: `data/artifacts/continued_pretraining/finbert_fed_adjacent_xbank_dapt_20260525T185524Z_s11/checkpoint`.
 
-Motivation: the encoder is the foundation for the retrieval head (#294/#329) and the trajectory model (#296) — not the headline regime classifier, where it gave a null on the vol-regime target (`finbert_fed_adjacent_xbank_dapt` macro-F1 **0.4183 ± 0.053**, −0.036 vs baseline). The substitute-not-complement reading from #231 (`finbert_fed_adjacent_xbank_aux_weighted` 0.4297 [0.414, 0.447], `finbert_fed_adjacent_xbank_aux_stance_masked` 0.4066 [0.391, 0.424]) holds at both the supervised-fine-tune layer (Bundle A.2) and the unsupervised-pretrain layer (Bundle A.4) — no configuration inside the cross-bank corpus lifts vol-regime macro-F1 over the FOMC-only encoder.
+The encoder is the foundation for the retrieval head (#294/#329) and the trajectory model (#296), not the headline regime classifier, where it gave a null on the vol-regime target (`finbert_fed_adjacent_xbank_dapt` macro-F1 **0.4183 ± 0.053**, −0.036 vs baseline). The substitute-not-complement reading from #231 (`finbert_fed_adjacent_xbank_aux_weighted` 0.4297 [0.414, 0.447], `finbert_fed_adjacent_xbank_aux_stance_masked` 0.4066 [0.391, 0.424]) holds at both the supervised-fine-tune layer (Bundle A.2) and the unsupervised-pretrain layer (Bundle A.4). No configuration inside the cross-bank corpus lifts vol-regime macro-F1 over the FOMC-only encoder.
 
 ---
 
@@ -171,7 +171,7 @@ Motivation: the encoder is the foundation for the retrieval head (#294/#329) and
 | certainty | 3-class (certain / uncertain / neutral) | 116 rows (gtfintechlab cross-bank only) |
 | time | 4-class (forward / current / past / N/A) | populated on the cross-bank pool |
 
-Factor and topic axes are retired per ADR 0018: factor has 0% coverage in the canonical training package (the `gss_factor` source rows are not joined into `events.parquet`), and the topic axis collapsed to a constant "macro" predictor because the only label in the supervised pool is `economic_indicator` from the CPI / NFP macro-event augmentation. The inference service gates the factor card on persisted training-pool coverage; `MultiAxisBlock.factor` stays `Optional` (since #78) so the wire contract is unchanged.
+Factor and topic axes are retired per ADR 0018. Factor has 0% coverage in the canonical training package (the `gss_factor` source rows are not joined into `events.parquet`). The topic axis collapsed to a constant "macro" predictor because the only label in the supervised pool is `economic_indicator` from the CPI / NFP macro-event augmentation. The inference service gates the factor card on persisted training-pool coverage. `MultiAxisBlock.factor` stays `Optional` (since #78) so the wire contract is unchanged.
 
 ### 4.2 Loss + training
 
@@ -207,9 +207,9 @@ docker compose --profile gpu run --rm backend-gpu \
 | 2 | 0.046 | 0.006 | 1.000 | 1.000 | 1.000 |
 | 3 | 0.018 | 0.001 | 1.000 | 1.000 | 1.000 |
 
-The 1.000 val accuracies on certainty and topic are partly the small val slice + sparse-axis class imbalance. Stance is the only axis with meaningful 3-way discrimination, and the 92% neutral prior dominates there too.
+The 1.000 val accuracies on certainty and topic reflect the small val slice plus sparse-axis class imbalance. Stance is the only axis with meaningful 3-way discrimination, and the 92% neutral prior dominates there too.
 
-Multi-task joint training on the forecaster backbone with the same loss landed as a documented null on the regime headline (stance-only baseline 0.4308; joint multi-task at λ_aux = 0.3 each = 0.4371; CIs overlap and std grew ~70%). The wiring stays in the codebase because the per-axis `/analyze` cards consume it; it is not pitched as a regime-headline lever.
+Multi-task joint training on the forecaster backbone with the same loss landed as a documented null on the regime headline (stance-only baseline 0.4308; joint multi-task at λ_aux = 0.3 each = 0.4371; CIs overlap and std grew ~70%). The wiring stays in the codebase because the per-axis `/analyze` cards consume it. It is not pitched as a regime-headline lever.
 
 ---
 
@@ -224,7 +224,7 @@ The canonical Transformer arm runs at 2 layers × 32 d_model × 4 attention head
 Per ADR 0022 and PR #332:
 
 - `assert_parameter_count_within_cap(model, cap=DEFAULT_PARAMETER_COUNT_CAP)` enforces the cap before training; default `cap = 75 000`.
-- The historical 4×64 default (~250k params) is rejected by the cap; running it requires `--no-param-cap` and a downstream sweep demonstrating the ≥ 5pp directional-accuracy lift threshold.
+- The historical 4×64 default (~250k params) is rejected by the cap. Running it requires `--no-param-cap` and a downstream sweep demonstrating the ≥ 5pp directional-accuracy lift threshold.
 - `small_lstm_baseline` is capped at ≤ 5k parameters via `assert_param_count_within_cap(cap=DEFAULT_LSTM_PARAM_CAP)`.
 
 ### 5.2 Naive baselines on the canonical fold protocol
@@ -237,7 +237,7 @@ Per ADR 0022 and PR #332:
 | `rolling_majority(history, n=3)` | modal label over the last three real meetings, tie-broken by recency |
 | `small_lstm_baseline(history)` | 1-layer × 16-hidden LSTM on stance-only sequences, ≤ 5k params |
 
-`compare_against_transformer` writes the `lift_check` block into `metrics.json`; `TrajectoryResponse` carries `lift_vs_baseline: bool`, `delta_dir_acc: float | None`, `baseline_used: str | None`. The lift verdict is `True` iff the Transformer beats the strongest baseline by ≥ 5pp directional accuracy.
+`compare_against_transformer` writes the `lift_check` block into `metrics.json`. `TrajectoryResponse` carries `lift_vs_baseline: bool`, `delta_dir_acc: float | None`, `baseline_used: str | None`. The lift verdict is `True` iff the Transformer beats the strongest baseline by ≥ 5pp directional accuracy.
 
 ---
 
@@ -251,20 +251,20 @@ Per ADR 0022 and PR #332:
 
 ### 6.2 Top-K and similarity floor
 
-K = 3 mirrors the analog-panel display top-K (the trainer summarises the same set of analog matches a human reviewer sees on the UI). Similarity floor = 0.40, matching the panel's `MIN_SIMILARITY` constant (ADR 0028). Both numbers live as constants in `app.retrieval`; the panel-side defaults are the single source of truth.
+K = 3 mirrors the analog-panel display top-K. The trainer summarises the same set of analog matches a human reviewer sees on the UI. Similarity floor = 0.40, matching the panel's `MIN_SIMILARITY` constant (ADR 0028). Both numbers live as constants in `app.retrieval`; the panel-side defaults are the single source of truth.
 
 ### 6.3 Pair-policy options (#329)
 
 `backend/app/retrieval/train.py` accepts `--pair-policy {same_meeting, shared_axis}`:
 
 - `same_meeting` (default, pre-#329 builder, preserved byte-identical).
-- `shared_axis` — anchors are statements; positives are statements from a different meeting sharing at least one of `axis_stance` / `axis_factor` / `axis_topic`. First-axis-wins makes `positive_kind` deterministic across reruns. Same-day matches filtered at the builder layer.
+- `shared_axis`: anchors are statements; positives are statements from a different meeting sharing at least one of `axis_stance` / `axis_factor` / `axis_topic`. First-axis-wins makes `positive_kind` deterministic across reruns. Same-day matches filtered at the builder layer.
 
 Promotion contract: a new retrieval encoder is promoted to `role: retrieval` in `registry.yaml` only if recall@k beats the FinBERT-FedAdjacent cosine baseline at k = 1, k = 3, AND k = 5.
 
 ### 6.4 UI-only post-event vol bucket
 
-The retrieval panel surfaces a coarse post-event vol bucket per analog hit at the UI layer only — it is NOT in the forecaster's input. Per the leakage audit, admitting an analog's post-event outcome would let the model read a lossy copy of its own target through the cosine-similarity gate. The `analog_features` block (`backend/app/training/retrieval_features.py`) writes 5 contextual scalars + 1 missing flag to the forecaster input (`analog_max_similarity`, `analog_mean_similarity`, `analog_similarity_dispersion`, `analog_count_above_floor`, `analog_max_stance_score`) — all contextual, none derived from the analog's post-event move.
+The retrieval panel surfaces a coarse post-event vol bucket per analog hit at the UI layer only. It is NOT in the forecaster's input. Per the leakage audit, admitting an analog's post-event outcome would let the model read a lossy copy of its own target through the cosine-similarity gate. The `analog_features` block (`backend/app/training/retrieval_features.py`) writes 5 contextual scalars + 1 missing flag to the forecaster input (`analog_max_similarity`, `analog_mean_similarity`, `analog_similarity_dispersion`, `analog_count_above_floor`, `analog_max_stance_score`). All contextual, none derived from the analog's post-event move.
 
 ---
 
@@ -279,7 +279,7 @@ The retrieval panel surfaces a coarse post-event vol bucket per analog hit at th
 | `market_implied_gap` | Scaled SEP − DGS5 / 4 clipped to `[-1, 1]`. The 5y constant-maturity yield against the Committee's longer-run SEP median. |
 | `months_since_reversal` | Months since the most recent policy direction reversal (counted off `ff_target_prior` from `mp_surprises.parquet`). |
 
-Aggregated by `compute_credibility_vector()`. When `credibility_features=True`, the 4-dim vector concatenates after the embedding adapter and broadcasts across the sequence; default-off path is byte-identical and locked by `tests/unit/test_forecaster_credibility_features.py`. Live serving wires through `compute_credibility_for_inference(event_date)` so `/analyze` receives real four-axis numbers with the same contract the training-time loader follows; zero-fallback fires only when the FRED cache or embeddings are missing.
+Aggregated by `compute_credibility_vector()`. When `credibility_features=True`, the 4-dim vector concatenates after the embedding adapter and broadcasts across the sequence. Default-off path is byte-identical and locked by `tests/unit/test_forecaster_credibility_features.py`. Live serving wires through `compute_credibility_for_inference(event_date)` so `/analyze` receives real four-axis numbers with the same contract the training-time loader follows. Zero-fallback fires only when the FRED cache or embeddings are missing.
 
 ---
 
@@ -299,7 +299,7 @@ One row per family. Columns: brief description, headline result, block-bootstrap
 | Meeting-type confounder | One-hot statement / minutes / press_conf / speech / testimony | macro-F1 0.3925 (+0.015) | ± 0.071 | **null** (within noise) | confounder ablation #495 |
 | Absolute regime cutoffs | Replace per-fold quantiles with 12% / 22% annualised thresholds | cls F1 0.7286, but majority-class null = 0.7972 and stratified-random null = 0.7854 on the same labels | — | **negative skill** (model is below trivial baselines on a degenerate label set) | ADR 0034 — 60% of folds are single-class under absolute cutoffs; label scheme not viable at this corpus scale |
 | Intraday n = 167 frame | Powered intraday late-fusion rebuild | text actively hurts | — | **negative** | settled in the late-fusion rebuild; third independent confirmation of the §1 null |
-| Composition matrix (mp × dl × focal) | 2³ cells across `mp_surprise × doc_length × focal_loss` | best dual: `mp-off + dl-off + ce` (0.4498); best balanced: `mp-off + dl-on + focal` (0.4359 / 0.4241) | — | **partially additive** — mp_off and doc_length share signal on dual; cls lift is roughly additive across dl + focal | composition matrix (#545, post-#546) |
+| Composition matrix (mp × dl × focal) | 2³ cells across `mp_surprise × doc_length × focal_loss` | best dual: `mp-off + dl-off + ce` (0.4498); best balanced: `mp-off + dl-on + focal` (0.4359 / 0.4241) | — | **partially additive**: mp_off and doc_length share signal on dual; cls lift is roughly additive across dl + focal | composition matrix (#545, post-#546) |
 
 ### 8.1 Per-family rich-feature ablation (#334)
 
@@ -316,11 +316,11 @@ Eight cells decomposing the Tier 2 block by family + three cumulative cells. Poo
 | `zero_cross_asset` | VIX / DXY / TNX / Gold / VIX3M / IRX + 2 slopes | _pending_ |
 | `zero_llm_features` | LLM-categorical (35-dim + missing flag) | _pending_ |
 
-How to read: a small Δ on `zero_X` means family X is substitutable with the rest of the rich block; a large Δ means family X carries unique signal nothing else replaces. The cumulative chain quantifies how much of the 15pp Tier 1 → Tier 2 lift survives with rich-feature inputs stacked off while the NLP encoder channel stays mounted.
+A small Δ on `zero_X` means family X is substitutable with the rest of the rich block. A large Δ means family X carries unique signal nothing else replaces. The cumulative chain quantifies how much of the 15pp Tier 1 → Tier 2 lift survives with rich-feature inputs stacked off while the NLP encoder channel stays mounted.
 
 ### 8.2 HAR + market features (forecasting heads)
 
-Re-cited from §1 to keep the ablation summary self-contained:
+Re-cited from §1:
 
 | Cell | macro-F1 | Verdict |
 | --- | ---: | --- |
@@ -334,16 +334,16 @@ Re-cited from §1 to keep the ablation summary self-contained:
 
 ## 9. Retired roads
 
-Each line below is a pointer, not a retelling. Detailed dated entries that were the source for these summaries lived in earlier roadmap revisions of this page; they were removed during the reorganisation.
+Each line is a pointer, not a retelling.
 
-- **LLM-as-judge pseudo-labelling.** Teacher (FinBERT-FOMC seed 71) failed the audit gate at precision 0.30 (gate = 0.90). Chunk-aggregated teacher (#120) + judge-only confirmation produced an unaudited 91-row pseudo set. Decision: retired in the 2026-05-12 pivot — no pseudo-labelled rows entered any published training package. The judge-only `confidence_and_judge` gating policy stays available in `app.data.llm_judge` for future re-runs against an expanded human-gold pass.
-- **Variant C (LLM embeddings as forecaster text feature, #41).** 6-cell ablation (`A on/off × C on/off`, with `B+C` structurally excluded because they share the LSTM input slot). Smoke run produced a single Variant C cell at combined_rmse 0.0700; the multi-document text signal proved fundamentally data-starved at corpus scale (same diagnosis as Variant B). The architectural plumbing landed in PR #69 (`embedding_adapter.py`, `text_channel: Literal["scalar", "embeddings"]`) and stayed in-tree as the foundation for the later text-channel work; the LLM-embedding-as-feature lever itself is retired in favour of the fine-tuned encoder bake-off (§3).
-- **Pseudo-labelling at scale.** Retired in the 2026-05-12 pivot. The §2 levers (Fed-adjacent sources, domain-adaptive continued pretraining) continued; teacher-only pseudo-labelling of the unlabelled scraped pool did not.
+- **LLM-as-judge pseudo-labelling.** Teacher (FinBERT-FOMC seed 71) failed the audit gate at precision 0.30 (gate = 0.90). Chunk-aggregated teacher (#120) + judge-only confirmation produced an unaudited 91-row pseudo set. Retired in the 2026-05-12 pivot. No pseudo-labelled rows entered any published training package. The judge-only `confidence_and_judge` gating policy stays available in `app.data.llm_judge` for future re-runs against an expanded human-gold pass.
+- **Variant C (LLM embeddings as forecaster text feature, #41).** 6-cell ablation (`A on/off × C on/off`, with `B+C` structurally excluded because they share the LSTM input slot). Smoke run produced a single Variant C cell at combined_rmse 0.0700; the multi-document text signal proved data-starved at corpus scale (same diagnosis as Variant B). The architectural plumbing landed in PR #69 (`embedding_adapter.py`, `text_channel: Literal["scalar", "embeddings"]`) and stayed in-tree as the foundation for the later text-channel work. The LLM-embedding-as-feature lever itself is retired in favour of the fine-tuned encoder bake-off (§3).
+- **Pseudo-labelling at scale.** Retired in the 2026-05-12 pivot. The §2 levers (Fed-adjacent sources, domain-adaptive continued pretraining) continued. Teacher-only pseudo-labelling of the unlabelled scraped pool did not.
 - **Topic axis.** No upstream corpus had usable topic labels. The training pool's only `topic` value was `economic_indicator` (CPI / NFP from the macro-event augmentation), so the topic head trained as a constant predictor. Retired per ADR 0018; the inference gate omits the topic card under low coverage.
-- **Factor axis.** Text cannot predict the GSS regression target at this data scale. Coverage on the canonical training package is 0% (`gss_factor` source rows not joined into `events.parquet`); the factor branch trained almost exclusively on the masked-out path and emitted effectively-random tanh-bounded values at inference. Retired per ADR 0018; the inference service gates the factor card on `training_args.factor_coverage` (the singleton omits the card below 0.01).
-- **Multi-task joint training as a regime-headline lever.** Joint vs stance-only is a documented null (point estimate +0.0063, CI overlapping, std grew ~70%, three of four folds gained but `wf_fold_1` dropped 0.057). The wiring stays in the codebase because the per-axis `/analyze` cards consume it; lambda-tuning and two-stage warm-up are descoped.
-- **LLM-as-features catalogue (B1, #212).** 10 structured per-document features extracted with a frontier instruction-following LLM at $8 total spend across 713 documents. Lift was +0.020 macro-F1 over the rich-feature baseline (Tier 5) — within 1 SD of trial spread and substitutable with NLP embeddings (Tier 4 NLP + LLM = 0.402, within noise of Tier 3 NLP-only = 0.408 and Tier 5 LLM-only = 0.397). The convergence finding (two independent paths reach the same hawkish-vs-dovish axis) stayed in the report; the LLM-features axis itself does not stack with NLP.
-- **2-class direction target (A6, #211).** Tested as a diagnostic on whether the 3-class regime was the bottleneck. Result reversed the framing — the 3-class regime is the easier target (macro-F1 0.434, +0.10 above 3-class chance); the 2-class direction sits at majority-class baseline. Canonical literature reproduction (Hansen-Lunde 2005, Engle-Rangel 2008): at moderate data scales, text-derived vol regime forecasting is tractable while text-derived directional return forecasting is not.
+- **Factor axis.** Text cannot predict the GSS regression target at this data scale. Coverage on the canonical training package is 0% (`gss_factor` source rows not joined into `events.parquet`); the factor branch trained on the masked-out path and emitted near-random tanh-bounded values at inference. Retired per ADR 0018; the inference service gates the factor card on `training_args.factor_coverage` (the singleton omits the card below 0.01).
+- **Multi-task joint training as a regime-headline lever.** Joint vs stance-only is a documented null (point estimate +0.0063, CI overlapping, std grew ~70%, three of four folds gained but `wf_fold_1` dropped 0.057). The wiring stays in the codebase because the per-axis `/analyze` cards consume it. Lambda-tuning and two-stage warm-up are descoped.
+- **LLM-as-features catalogue (B1, #212).** 10 structured per-document features extracted with a frontier instruction-following LLM at $8 total spend across 713 documents. Lift was +0.020 macro-F1 over the rich-feature baseline (Tier 5), within 1 SD of trial spread and substitutable with NLP embeddings (Tier 4 NLP + LLM = 0.402, within noise of Tier 3 NLP-only = 0.408 and Tier 5 LLM-only = 0.397). The convergence finding (two independent paths reach the same hawkish-vs-dovish axis) stayed in the report; the LLM-features axis does not stack with NLP.
+- **2-class direction target (A6, #211).** Tested as a diagnostic on whether the 3-class regime was the bottleneck. Result reversed the framing: the 3-class regime is the easier target (macro-F1 0.434, +0.10 above 3-class chance); the 2-class direction sits at majority-class baseline. Canonical literature reproduction (Hansen-Lunde 2005, Engle-Rangel 2008): at moderate data scales, text-derived vol regime forecasting is tractable while text-derived directional return forecasting is not.
 
 ---
 
@@ -388,7 +388,7 @@ Zero-shot evaluation of the FOMC-fine-tuned `finbert` (5 seed checkpoints from t
 | ECB | 976 | 0.636 [0.629, 0.643] | −0.001 |
 | Bank of Japan | 954 | **0.559** [0.554, 0.564] | **−0.078** |
 
-The Fed-trained classifier transfers cleanly to Western English-speaking central banks (ECB, BoC, RBA within ±1.5 macro-F1 points). BoE exceeds in-domain because the BoE corpus has cleaner three-class boundaries than TDW labels do. BoJ is the weak link (−7.8 macro-F1) — the English-language translation register of BoJ communications uses more nominal verbs and less hawk / dove vocabulary; the FOMC-trained classifier is not language-universal.
+The Fed-trained classifier transfers cleanly to Western English-speaking central banks (ECB, BoC, RBA within ±1.5 macro-F1 points). BoE exceeds in-domain because the BoE corpus has cleaner three-class boundaries than TDW labels do. BoJ is the weak link (−7.8 macro-F1). The English-language translation register of BoJ communications uses more nominal verbs and less hawk / dove vocabulary; the FOMC-trained classifier is not language-universal.
 
 Aggregator artefact: `data/artifacts/cross_bank/20260515T204025Z/transfer_matrix.{json,csv,md}`.
 
@@ -413,15 +413,15 @@ Feature columns in `linguistic_features.parquet`:
 | `comparison_density` | Comparison-to-prior phrases per 1000 whitespace tokens |
 | `forward_density` | Forward-looking phrases per 1000 whitespace tokens |
 | `concrete_ratio` | (# numbers + dates + currency markers) / # words |
-| `hawk_dove_asymmetry` | `(#hawk − #dove) / (#hawk + #dove + 1)` — bounded in `[−1, 1]` |
+| `hawk_dove_asymmetry` | `(#hawk − #dove) / (#hawk + #dove + 1)` bounded in `[−1, 1]` |
 | `log_token_count` | `log1p(whitespace_token_count)` |
 | `pivot_distance` | Token-set Jaccard distance between the current FOMC statement and the previous same-kind statement |
 
-The 8 topic shares sum to 1 per row; the densities are independent. Three topic slots (`inflation`, `growth`, `financial_stability`) map cleanly against their seed vocabularies; `balance_sheet` and `employment` are honest misses (overlap with general FOMC framing). The three misc topics carry coherent themes (Board admin / participant-voice / pandemic-era policy) and are kept in the output.
+The 8 topic shares sum to 1 per row; the densities are independent. Three topic slots (`inflation`, `growth`, `financial_stability`) map cleanly against their seed vocabularies. `balance_sheet` and `employment` are honest misses (overlap with general FOMC framing). The three misc topics carry coherent themes (Board admin / participant-voice / pandemic-era policy) and are kept in the output.
 
 Determinism: LDA fit with `random_state=11`, `max_iter=50`, batch learning, fixed `CountVectorizer` cutoffs. Same input corpus produces bit-identical `linguistic_features.parquet` bytes across re-runs.
 
-**Footnote — "L-M baseline" vs the in-house linguistic features.** The `--arm lm_lexicon` cell substitutes the canonical FinBERT-Fed-Adjacent pooled vector with the full Loughran-McDonald 2011 Master Dictionary (`backend/app/data/loughran_mcdonald.py`, `LM_LEXICON_SHA = "lm_master_2025"`). The `zero_linguistic` cell ablates the in-house 15-dim block emitted by `backend/app/features/linguistic.py`. The two share the "L-M" abbreviation in informal conversation but never overlap on data.
+**Footnote on "L-M baseline" vs the in-house linguistic features.** The `--arm lm_lexicon` cell substitutes the canonical FinBERT-Fed-Adjacent pooled vector with the full Loughran-McDonald 2011 Master Dictionary (`backend/app/data/loughran_mcdonald.py`, `LM_LEXICON_SHA = "lm_master_2025"`). The `zero_linguistic` cell ablates the in-house 15-dim block emitted by `backend/app/features/linguistic.py`. The two share the "L-M" abbreviation in informal conversation but never overlap on data.
 
 ---
 

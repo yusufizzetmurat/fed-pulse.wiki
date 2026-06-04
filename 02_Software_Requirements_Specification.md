@@ -1,8 +1,8 @@
 # Software Requirements Specification: Fed Pulse
 
-Document version 2.0. Structure follows IEEE Std 29148-2018 (which folds in the earlier IEEE 830-1998 outline). Reference code commit: `fed-pulse` @ `3872a6b` on `main`, 2026-06-04.
+Document version 2.0. Structure follows IEEE Std 29148-2018, which folds in the earlier IEEE 830-1998 outline. Reference code commit: `fed-pulse` @ `3872a6b` on `main`, 2026-06-04.
 
-Status tags used below: `[Implemented]` means the requirement is satisfied by the code at the reference commit; `[Planned]` means it sits on the active backlog; `[Out of scope]` means the requirement was deliberately dropped after evaluation and is recorded here only to preserve the audit trail.
+Status tags: `[Implemented]` is satisfied by code at the reference commit. `[Planned]` is on the active backlog. `[Out of scope]` was dropped after evaluation and is recorded here for the audit trail.
 
 ---
 
@@ -10,11 +10,11 @@ Status tags used below: `[Implemented]` means the requirement is satisfied by th
 
 ### 1.1 Purpose
 
-This document specifies the software requirements of Fed Pulse, a research system that ingests Federal Open Market Committee (FOMC) text, derives a multi-axis stance representation alongside credibility, monetary-policy surprise, and market-state features, and produces a forward-vol regime classification with an accompanying realised-volatility forecast. It is written for the MSc project committee and any future maintainer.
+Specifies software requirements for Fed Pulse, a research system that ingests Federal Open Market Committee (FOMC) text, derives multi-axis stance with credibility, monetary-policy surprise, and market-state features, and produces a forward-vol regime classification with a realised-volatility forecast. Audience: the MSc project committee and future maintainers.
 
 ### 1.2 Scope
 
-Fed Pulse is a web-based research tool. A researcher submits an FOMC statement, minutes passage, speech, or press-conference transcript, a document date, a target asset, and a runtime mode. The system returns a multi-axis stance label set (hawkish/dovish axis plus five secondary axes), credibility diagnostics, an MP-surprise decomposition, a forward 10-day realised-volatility regime classification with calibrated probabilities, a point realised-volatility forecast with conformal bands, and an XAI panel that attributes the prediction to source features.
+Fed Pulse is a web-based research tool. A researcher submits an FOMC statement, minutes passage, speech, or press-conference transcript along with a document date, target asset, and runtime mode. The system returns a six-axis stance label set (hawkish/dovish plus five secondary axes), credibility diagnostics, an MP-surprise decomposition, a forward 10-day realised-volatility regime classification with calibrated probabilities, a point realised-volatility forecast with conformal bands, and an XAI panel attributing the prediction to source features.
 
 In scope: FOMC and Fed-adjacent text ingestion, stance and credibility extraction, market data ingestion, rich feature construction, multi-architecture forecaster bake-off, replay-mode pinned-checkpoint inference, conformal bands, dashboard UI with eight pages, reproducibility metadata, evaluation harness with block-bootstrap CIs.
 
@@ -49,7 +49,7 @@ Out of scope: real-time streaming inference, authenticated multi-user access, au
 
 ### 1.5 Document Overview
 
-Section 2 describes the product in overall terms. Section 3 lists the specific requirements as functional (`FR-*`) and non-functional (`NFR-*`) IDs, with status tags. Section 4 lists how each requirement is verified. Appendices hold a glossary extension and a traceability matrix mapping every `FR` to a source file and a test.
+Section 2 covers the product in overall terms. Section 3 lists functional (`FR-*`) and non-functional (`NFR-*`) requirements with status tags. Section 4 lists verification methods. Appendices hold a glossary extension and a traceability matrix mapping every `FR` to a source file and a test.
 
 ---
 
@@ -57,7 +57,7 @@ Section 2 describes the product in overall terms. Section 3 lists the specific r
 
 ### 2.1 Product Perspective
 
-Fed Pulse is a self-contained research system. It consumes public data (Federal Reserve website, Yahoo Finance, FRED, Hugging Face Hub, Kaggle) and produces analyses for a single researcher via a web dashboard. Live deployment runs at `https://fedpulse.yusufizzetmurat.com/`. No external systems depend on it.
+Fed Pulse is self-contained. It consumes public data from the Federal Reserve website, Yahoo Finance, FRED, Hugging Face Hub, and Kaggle, and produces analyses for a single researcher via a web dashboard. Live deployment runs at `https://fedpulse.yusufizzetmurat.com/`. No external systems depend on it.
 
 ```mermaid
 flowchart LR
@@ -98,7 +98,7 @@ flowchart LR
 
 ### 2.2 Product Functions
 
-Summarised; full list in §3.2.
+Full list in §3.2.
 
 - Score FOMC and Fed-adjacent text on six stance axes with calibrated probabilities.
 - Compute the credibility 4-vec, MP-surprise 4-vec, and linguistic feature block per event.
@@ -128,10 +128,10 @@ Summarised; full list in §3.2.
 
 ### 2.5 Design and Implementation Constraints
 
-- **Single-GPU budget.** From-scratch transformer pre-training is not feasible on the target hardware; fine-tuning pre-trained checkpoints is the only allowed text pathway.
+- **Single-GPU budget.** From-scratch transformer pre-training is not feasible on the target hardware. Fine-tuning pre-trained checkpoints is the only allowed text pathway.
 - **Public data only.** No paid data providers, no PII, no crawling of authenticated sources.
-- **Reproducibility.** Every published run id stores `dataset_version`, `feature_version`, `model_version`, `training_package_id`, `evaluation_protocol`, seed. Published run ids are immutable (`fed-pulse/docs/benchmark-policy.md`).
-- **Determinism.** `torch.use_deterministic_algorithms(True)` and `cudnn.benchmark=False` at the cost of ~20-30% wall-clock per training step.
+- **Reproducibility.** Every published run id stores `dataset_version`, `feature_version`, `model_version`, `training_package_id`, `evaluation_protocol`, and seed. Published run ids are immutable (`fed-pulse/docs/benchmark-policy.md`).
+- **Determinism.** `torch.use_deterministic_algorithms(True)` and `cudnn.benchmark=False` cost ~20-30% wall-clock per training step.
 - **Frameworks.** FastAPI, PyTorch, Transformers, yfinance, Next.js, Recharts. No framework migration within the project timeline.
 
 ### 2.6 User Documentation
@@ -157,7 +157,7 @@ Provided via `fed-pulse/README.md`, the `docs/` folder inside `fed-pulse/`, and 
 - `IF-UI-2` Workspace form: FOMC text (textarea or document picker), document date (ISO-date picker), asset selector (10 tickers including `^GSPC`, `^NDX`, `^DJI`), forecast horizon (`1d`/`3d`/`5d`/`10d`), runtime mode (`fast`/`quick_train`/`real_train`), realised-overlay toggle. `[Implemented]`
 - `IF-UI-3` Result layout: multi-axis stance card (six axes), credibility card with `market_implied_gap`, MP-surprise card, vol-regime card with three-class probabilities, RV point-forecast card with conformal bands, HAR-tercile baseline card, XAI attribution panel, history overlay charts. `[Implemented]`
 - `IF-UI-4` Async jobs (`real_train`) show status transitions `queued → running → succeeded | failed` with poll interval ≤ 5 s. `[Implemented]`
-- `IF-UI-5` Cross-bank page with an inline stance mix bar across central banks; percentages snapped to sum to 100. `[Implemented]` (PR #663)
+- `IF-UI-5` Cross-bank page with an inline stance mix bar across central banks. Percentages snap to sum to 100. `[Implemented]` (PR #663)
 - `IF-UI-6` FOMC calendar page with replay-mode entry points for historical events. `[Implemented]`
 - `IF-UI-7` Performance page surfacing pooled-fold metrics with block-bootstrap CI bars per architecture. `[Implemented]`
 - `IF-UI-8` Friendly replay-mode toast and asset-gate stubs on the workspace. `[Implemented]` (PR #659)
@@ -177,7 +177,7 @@ Provided via `fed-pulse/README.md`, the `docs/` folder inside `fed-pulse/`, and 
 
 #### 3.1.4 Communication Interface
 
-- `IF-COM-1` HTTPS to external data providers (`federalreserve.gov`, Yahoo Finance, FRED, Hugging Face Hub). HTTP for local client ↔ API; HTTPS for the deployed frontend. `[Implemented]`
+- `IF-COM-1` HTTPS to external data providers (`federalreserve.gov`, Yahoo Finance, FRED, Hugging Face Hub). HTTP for local client ↔ API. HTTPS for the deployed frontend. `[Implemented]`
 
 ### 3.2 Functional Requirements
 
@@ -218,10 +218,10 @@ Source: `backend/app/services/market_data.py`.
 **FR-11. Build the 77-dim rich feature vector.** Priority: must. Status: `[Implemented]`. Per-event vector composed of the credibility 4-vec, MP-surprise 4-vec, multi-axis stance 6-vec, axis_stance scalar, realised-vol horizons, cross-asset close levels, linguistic features, and the LLM-extracted categorical feature block with explicit missing-value flags.
 Source: `backend/app/models/config.py` (`RICH_*_DIM` constants), `backend/app/training/loaders.py`.
 
-**FR-12. Eight forecaster architectures registered behind one factory.** Priority: must. Status: `[Implemented]`. Supported: `lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`. `tft` is checkpoint-loadable but excluded from canonical sweeps via a `DeprecationWarning`.
+**FR-12. Eight forecaster architectures registered behind one factory.** Priority: must. Status: `[Implemented]`. Supported: `lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`. `tft` is checkpoint-loadable but excluded from canonical sweeps via `DeprecationWarning`.
 Source: `backend/app/models/factory.py`, `backend/app/models/{lstm,tcn,transformer,dlinear,informer,tft}.py`.
 
-**FR-13. Classify forward 10-day realised vol into a three-class regime.** Priority: must. Status: `[Implemented]`. Headline target `forward_realized_vol_10d` bucketed into `{calm, normal, high}` under per-fold quantile cutoffs (q33, q67) fitted on the train slice; cutoffs persisted on the checkpoint. `absolute` mode supported as an alternative.
+**FR-13. Classify forward 10-day realised vol into a three-class regime.** Priority: must. Status: `[Implemented]`. Headline target `forward_realized_vol_10d` bucketed into `{calm, normal, high}` under per-fold quantile cutoffs (q33, q67) fitted on the train slice. Cutoffs persist on the checkpoint. `absolute` mode supported as an alternative.
 Source: `backend/app/services/regime_bucketing.py`, `backend/app/models/config.py` (`VOL_REGIME_LABEL_MODES`).
 
 **FR-14. Realised-volatility point forecast under QLIKE-DLq.** Priority: must. Status: `[Implemented]`. Diagonal log-quantile residual head trained under quasi-likelihood loss; serves `^GSPC`, `^NDX`, `^DJI` with per-asset checkpoints.
@@ -230,13 +230,13 @@ Source: `backend/app/services/rv_forecaster.py`, `backend/app/services/rv_backte
 **FR-15. Conformal bands on the realised-vol point forecast.** Priority: must. Status: `[Implemented]`. Split-conformal prediction bands fitted on each calibration fold and returned alongside the point forecast.
 Source: `backend/app/services/rv_forecaster.py` (conformal residual cache).
 
-**FR-16. HAR-tercile persistence baseline.** Priority: must. Status: `[Implemented]`. HAR coefficients persisted on the QLIKE-DLq production artifact; soft regime probabilities derived from a normal centered on the HAR log-RV point estimate. Beats the text+market fusion at every horizon on the canonical reporting holdout.
+**FR-16. HAR-tercile persistence baseline.** Priority: must. Status: `[Implemented]`. HAR coefficients persist on the QLIKE-DLq production artifact. Soft regime probabilities derive from a normal centered on the HAR log-RV point estimate. Beats the text+market fusion at every horizon on the canonical reporting holdout.
 Source: `backend/app/services/har_tercile.py`, `backend/app/services/har_tercile_backtest.py`.
 
 **FR-17. Multi-architecture ensemble.** Priority: should. Status: `[Implemented]`. Mean-logit, mean-softmax, and plurality-vote ensembles over the eight architectures with macro-F1 selection on the validation fold.
 Source: `backend/app/training/loop.py`, `backend/app/eval/`.
 
-**FR-18. Replay-mode pinned-fold checkpoints.** Priority: must. Status: `[Implemented]`. For any historical event date, inference loads the per-fold checkpoint that was active at that date so the served prediction matches the original test-time output. Eager-pull overwrites stale checkpoints rather than preserving drift.
+**FR-18. Replay-mode pinned-fold checkpoints.** Priority: must. Status: `[Implemented]`. For any historical event date, inference loads the per-fold checkpoint active at that date so the served prediction matches the original test-time output. Eager-pull overwrites stale checkpoints rather than preserving drift.
 Source: `backend/app/services/replay.py`, `backend/app/training/checkpoint.py`. PR #657 wires the workspace to replay; PR #661 fixes the drift-preservation bug.
 
 **FR-19. Fast-mode inference.** Priority: must. Status: `[Implemented]`. Single forward pass on a warm checkpoint; no in-request adaptation.
@@ -257,7 +257,7 @@ Source: `backend/app/services/forecaster.py`.
 **FR-24. Realised-vs-forecast error overlay in the UI.** Priority: should. Status: `[Implemented]`. MAPE and RMSE for close and volatility, computed on aligned timestamps; tone-band classification by configured thresholds.
 Source: `frontend/pages/index.tsx`.
 
-**FR-25. XAI attribution panel.** Priority: must. Status: `[Implemented]`. Per-feature attribution surfaced on the workspace alongside the multi-axis card; attributions are derived from the trained forecaster's input gradients on the rich feature block.
+**FR-25. XAI attribution panel.** Priority: must. Status: `[Implemented]`. Per-feature attribution surfaced on the workspace alongside the multi-axis card. Attributions come from the trained forecaster's input gradients on the rich feature block.
 Source: `backend/app/services/research_artifacts.py`, `frontend/pages/index.tsx` (XAI section).
 
 **FR-26. Ingest from approved sources.** Priority: must. Status: `[Implemented]`. Source set: `hf_fomc_communication`, `kaggle_fed_statements_minutes`, `scraped_fed`, `gtfintechlab/federal_reserve_system` (3k multi-axis + 30 cross-bank), `samchain/BIS_speeches_97_23_MLM`, `alea-institute/kl3m_federalreserve_gov`.
@@ -278,19 +278,19 @@ Source: `backend/app/data/phase3_finetune_batch.py`, `backend/app/data/embedding
 **FR-31. LLM zero-shot baseline on the canonical surface.** Priority: should. Status: `[Implemented]`. Local instruct LLM with deterministic three-class prompt at temperature 0, parsed to `{hawkish|dovish|neutral}` and emitted in the aggregator-compatible `metrics.json` schema.
 Source: `backend/app/data/llm_zero_shot_execution.py`.
 
-**FR-32. LLM-as-features categorical block.** Priority: should. Status: `[Implemented]`. Ten literature-anchored categorical features extracted via a frontier instruction-following LLM at temperature 0 with the event date redacted; one-hot block plus missing flag on every event row.
+**FR-32. LLM-as-features categorical block.** Priority: should. Status: `[Implemented]`. Ten literature-anchored categorical features extracted via a frontier instruction-following LLM at temperature 0 with the event date redacted. One-hot block plus missing flag on every event row.
 Source: `backend/app/data/llm_feature_extraction.py` (B1 block), feature dims `RICH_LLM_FEATURE_DIM = 35`, `RICH_LLM_FEATURE_MISSING_DIM = 1`.
 
 **FR-33. Majority-class and random-class sanity baselines.** Priority: must. Status: `[Implemented]`. Both sanity rows appear in every Phase-3 batch output alongside the model rows.
 Source: `backend/app/data/phase3_training_execution.py` (`SANITY_MODELS`).
 
-**FR-34. Block-bootstrap CI on pooled out-of-fold metrics.** Priority: must. Status: `[Implemented]`. `block_bootstrap_ci(block_size=20, n_resamples=1000)` on pooled macro-F1, with confusion-matrix and per-class P/R/F1 reporting attached to every classification run.
+**FR-34. Block-bootstrap CI on pooled out-of-fold metrics.** Priority: must. Status: `[Implemented]`. `block_bootstrap_ci(block_size=20, n_resamples=1000)` on pooled macro-F1. Confusion-matrix and per-class P/R/F1 reporting attached to every classification run.
 Source: `backend/app/eval/`, `backend/app/evaluation/`.
 
 **FR-35. HF token authentication in the NLP harness.** Priority: should. Status: `[Implemented]`. Both the evaluation runner and the fine-tune batch read `HF_TOKEN` (or `HUGGINGFACE_HUB_TOKEN`) from the environment and pass it to the encoder loaders.
 Source: `backend/app/data/phase3_training_execution.py`, `backend/app/data/phase3_finetune_batch.py`.
 
-**FR-36. Determinism harness.** Priority: must. Status: `[Implemented]`. `torch.manual_seed`, `torch.cuda.manual_seed_all`, `numpy.random.seed`, Python `random.seed`, and `PYTHONHASHSEED` set before any model load; `torch.use_deterministic_algorithms(True)` and `cudnn.benchmark=False` enforced. Byte-identity regression at ±1e-4 holds on the LSTM regression path.
+**FR-36. Determinism harness.** Priority: must. Status: `[Implemented]`. `torch.manual_seed`, `torch.cuda.manual_seed_all`, `numpy.random.seed`, Python `random.seed`, and `PYTHONHASHSEED` set before any model load. `torch.use_deterministic_algorithms(True)` and `cudnn.benchmark=False` enforced. Byte-identity regression at ±1e-4 holds on the LSTM regression path.
 Source: `backend/app/determinism.py`, `tests/regression/test_forecaster_determinism.py`.
 
 **FR-37. Anti-leakage property tests.** Priority: must. Status: `[Implemented]`. Property-based tests assert chronological ordering of every feature, train-only scaler fit, and absence of look-ahead in the rich-feature builder.
@@ -302,20 +302,20 @@ Source: `backend/app/main.py`.
 **FR-39. Health endpoint.** Priority: must. Status: `[Implemented]`. `GET /health` returns `{"status": "ok"}`.
 Source: `backend/app/main.py`.
 
-**FR-40. Cross-bank stance mix surface.** Priority: should. Status: `[Implemented]`. Cross-bank page renders an inline stance-mix bar across the 30-row cross-bank slice from `gtfintechlab/federal_reserve_system`; percentages snap to sum to 100 with an aria-label.
-Source: `frontend/pages/cross-bank.tsx`, `backend/app/services/cross_bank_snapshot.py`. PR #663 lands the inline bar; PR #0512493 snaps percentages.
+**FR-40. Cross-bank stance mix surface.** Priority: should. Status: `[Implemented]`. Cross-bank page renders an inline stance-mix bar across the 30-row cross-bank slice from `gtfintechlab/federal_reserve_system`. Percentages snap to sum to 100 with an aria-label.
+Source: `frontend/pages/cross-bank.tsx`, `backend/app/services/cross_bank_snapshot.py`. PR #663 lands the inline bar. PR #0512493 snaps percentages.
 
-**FR-41. FOMC calendar with replay-mode deep-links.** Priority: should. Status: `[Implemented]`. Calendar page surfaces upcoming and historical FOMC events; historical entries open the workspace in replay mode pinned to the matching fold.
+**FR-41. FOMC calendar with replay-mode deep-links.** Priority: should. Status: `[Implemented]`. Calendar page surfaces upcoming and historical FOMC events. Historical entries open the workspace in replay mode pinned to the matching fold.
 Source: `frontend/pages/calendar.tsx`, `backend/app/services/fomc_calendar.py`.
 
-**FR-42. Eager-pull checkpoint sync on boot.** Priority: must. Status: `[Implemented]`. Backend boot pulls the latest per-symbol checkpoint set from HF and overwrites any local drift; atomic rename guards partial writes.
+**FR-42. Eager-pull checkpoint sync on boot.** Priority: must. Status: `[Implemented]`. Backend boot pulls the latest per-symbol checkpoint set from HF and overwrites any local drift. Atomic rename guards partial writes.
 Source: `backend/app/boot/`. PR #661 fixes the previous drift-preservation behaviour.
 
 **FR-43. Pseudo-labelling of scraped FOMC text.** Priority: was should. Status: `[Out of scope]`. Pseudo-labelling was killed in the 2026-05-12 pivot in favour of real multi-axis labels.
 
 **FR-44. Phillips-curve auxiliary targets.** Priority: could. Status: `[Out of scope]`. Auxiliary heads predicting CPI and unemployment were dropped after the headline regime classification became the canonical target.
 
-**FR-45. On-demand model registry persistence.** Priority: could. Status: `[Planned]`. The `model_registry` and `experiment_runs` schemas exist on paper; promotion to a managed database is on the backlog.
+**FR-45. On-demand model registry persistence.** Priority: could. Status: `[Planned]`. The `model_registry` and `experiment_runs` schemas exist on paper. Promotion to a managed database is on the backlog.
 
 **FR-46. Side-by-side model comparison panel.** Priority: should. Status: `[Implemented]`. The `compare` page renders pooled-fold metrics across architectures and encoders.
 Source: `frontend/pages/compare.tsx`, `tests/frontend/compare.test.tsx`.
@@ -330,7 +330,7 @@ Source: `frontend/pages/compare.tsx`, `tests/frontend/compare.test.tsx`.
 
 **NFR-04. Sentiment inference throughput.** Target: ≥ 16 texts per second on the GPU profile at Phase-3 runner batch size. `[Implemented]`.
 
-**NFR-05. Reliability under data gaps.** The system degrades gracefully when upstream market or text sources return empty: 7-calendar-day lookback for market data, structured HTTP 500 with a clear message rather than a silent bad forecast. `[Implemented]`.
+**NFR-05. Reliability under data gaps.** The system degrades gracefully when upstream market or text sources return empty. 7-calendar-day lookback for market data; structured HTTP 500 with a clear message rather than a silent bad forecast. `[Implemented]`.
 
 **NFR-06. Usability.** A demo viewer can go from cold start to a rendered forecast in under two minutes following the README. `[Implemented]`.
 
@@ -338,20 +338,20 @@ Source: `frontend/pages/compare.tsx`, `tests/frontend/compare.test.tsx`.
 
 **NFR-08. Portability.** Same Docker Compose file runs on macOS (CPU) and Linux (GPU); the live deployment uses the same image as local development. `[Implemented]`.
 
-**NFR-09. Reproducibility.** Every published run stores the five version IDs defined in `benchmark-policy.md §Versioning`; published run ids are immutable. `[Implemented]`.
+**NFR-09. Reproducibility.** Every published run stores the five version IDs defined in `benchmark-policy.md §Versioning`. Published run ids are immutable. `[Implemented]`.
 
 **NFR-10. Data integrity.** Quality pipeline enforces dedup, near-dup (≥ 0.97), chronological splits, train-only scaler fit. `[Implemented]`.
 
 **NFR-11. Security / privacy.** No user accounts, no credentials, no PII ingested. All data sources are public. `[Implemented]`.
 
-**NFR-12. Observability.** Phase-3 runs write `metrics.json` per run and a top-level `summary.json`. Data-prep writes a timestamped log file per run. Runtime API logs go through uvicorn. Audit log captures inference inputs and outputs.
+**NFR-12. Observability.** Phase-3 runs write `metrics.json` per run and a top-level `summary.json`. Data-prep writes a timestamped log file per run. Runtime API logs go through uvicorn. An audit log captures inference inputs and outputs.
 Source: `backend/app/audit.py`, `backend/app/logging.py`. `[Implemented]`.
 
 **NFR-13. Licence compliance.** `hf_fomc_communication` marked research-only; citation enforced in the contract. Cross-bank corpora carry their upstream licence tags. `[Implemented]`.
 
 **NFR-14. Calibration of conformal bands.** Empirical coverage of the conformal bands matches nominal within ±5 percentage points on the reporting holdout. `[Implemented]`.
 
-**NFR-15. Deterministic seed control.** Per-seed runs are byte-reproducible at ±1e-4 on the LSTM regression path; the regression test pins this contract. `[Implemented]`.
+**NFR-15. Deterministic seed control.** Per-seed runs are byte-reproducible at ±1e-4 on the LSTM regression path. The regression test pins this contract. `[Implemented]`.
 
 **NFR-16. Test suite size and shape.** ~1102 passing tests across unit, property, contract, and regression buckets. `[Implemented]`.
 
@@ -371,7 +371,7 @@ Source: `backend/app/audit.py`, `backend/app/logging.py`. `[Implemented]`.
 
 ## 4. Verification
 
-Per-requirement verification plan. Detailed protocol in `08_Test_and_Verification_Plan.md`.
+Detailed protocol in `08_Test_and_Verification_Plan.md`.
 
 | Requirement | Method | Evidence |
 |---|---|---|
@@ -414,8 +414,8 @@ Per-requirement verification plan. Detailed protocol in `08_Test_and_Verificatio
 
 ### Appendix A. Glossary extension
 
-- **Close scale.** A fixed divisor (10 000) applied to `market_close` before feeding it to recurrent architectures. Chosen to keep feature magnitudes below 1 for all in-scope tickers.
-- **Combined RMSE.** Scalar `sqrt((∑(Δclose² + Δvol²))/(2n))` reported by the legacy regression head. Retained as a regression-mode diagnostic; the canonical target is the vol-regime classification head.
+- **Close scale.** A fixed divisor (10 000) applied to `market_close` before feeding it to recurrent architectures. Keeps feature magnitudes below 1 for all in-scope tickers.
+- **Combined RMSE.** Scalar `sqrt((∑(Δclose² + Δvol²))/(2n))` reported by the legacy regression head. Retained as a regression-mode diagnostic. The canonical target is the vol-regime classification head.
 - **Adaptive lookback.** Market history fetch extends the request window by `max(lookback_days, history_length * 2.2 + 20)` calendar days to survive holidays and early-month gaps.
 - **Eager-pull overwrite.** Boot-time checkpoint sync overwrites drift rather than preserving a stale local copy.
 - **Aria-label snap.** Cross-bank stance-mix percentages are post-processed to sum to exactly 100 for screen-reader correctness.

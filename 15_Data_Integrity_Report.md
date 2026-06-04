@@ -8,7 +8,7 @@ Generated: 2026-05-19.
 
 The headline 3-tier classification leaderboard (`06_Models_and_Methods.md` §6.3) and the Tier 3 capacity sweep below it rely on three assumptions:
 
-1. The per-fold vol-regime quantile cutoffs are fitted on training rows only — no look-ahead leakage.
+1. The per-fold vol-regime quantile cutoffs are fitted on training rows only, no look-ahead leakage.
 2. Each walk-forward fold's test partition is large enough and class-balanced enough to make the macro-F1 number meaningful.
 3. The 6-source labelled corpus is wide enough that no single source dominates the supervised signal.
 
@@ -23,7 +23,7 @@ This page audits each assumption against the parquet on disk so every number in 
 
 ## Per-source row counts
 
-The supervised corpus is assembled from six labelled sources. Counts are at the package's full event-row population (i.e. after horizon expansion, before walk-forward filtering):
+The supervised corpus is assembled from six labelled sources. Counts are at the package's full event-row population, after horizon expansion and before walk-forward filtering:
 
 | Source | Rows | Share | Notes |
 | --- | ---: | ---: | --- |
@@ -50,7 +50,7 @@ Each fold defines explicit `train_start`/`train_end`/`val_start`/`val_end`/`test
 
 The expanding-window contract is intact. Every fold's training partition includes every prior fold's training partition (counts are monotonically non-decreasing), and the per-fold test partitions are non-overlapping in time. Total partition rows per fold sit below the package's 4 103 row count because the prior-bar lookback drops the earliest 20 trading days of every event window.
 
-## Per-fold quantile cutoffs (the regime boundary fit)
+## Per-fold quantile cutoffs
 
 The vol-regime classifier fits its 33/67 quantile cutoffs on each fold's train slice only. The audit recovers the same cutoffs the training loop would use:
 
@@ -62,9 +62,7 @@ The vol-regime classifier fits its 33/67 quantile cutoffs on each fold's train s
 | `wf_fold_4` | 0.006343 | 0.010253 |
 | `wf_fold_5` | 0.006324 | 0.010169 |
 
-The cutoffs are stable across folds. The q33 boundary moves by ~7% relative across the five folds, the q67 boundary by ~4%. A regime classifier trained against one fold's boundary would assign roughly the same class labels under any other fold's boundary; the leakage-clean per-fold fit is not painting itself into a corner.
-
-Interpretation: the regime axis is a property of the volatility distribution itself, not a per-fold artefact. The classifier is learning a stable concept.
+The q33 boundary moves by ~7% relative across the five folds, the q67 boundary by ~4%. A regime classifier trained against one fold's boundary would assign roughly the same class labels under any other fold's boundary. The regime axis is a property of the volatility distribution itself, not a per-fold artefact.
 
 ## Class balance per fold × partition
 
@@ -80,15 +78,15 @@ Per-fold per-partition class membership (class 0 = calm, class 1 = normal, class
 
 ### The wf_fold_4 finding
 
-`wf_fold_4`'s test partition contains zero "calm" class events — only classes 1 (normal, 108 events) and 2 (high, 164 events). This is the data-coverage reason Tier 1 (Market-Only) collapsed to 0% accuracy across all 5 seeds on `wf_fold_4` in the §6.3 leaderboard: the model predicted class 0 ("calm") as the majority class on training distribution, but no class-0 ground-truth event existed in the test slice for that prediction to ever be correct.
+`wf_fold_4`'s test partition contains zero calm-class events, only 108 normal and 164 high. This is the data-coverage reason Tier 1 (Market-Only) collapsed to 0% accuracy across all 5 seeds on `wf_fold_4` in the §6.3 leaderboard. The model predicted class 0 ("calm") as the majority class on training distribution, but no class-0 ground-truth event existed in the test slice for that prediction to ever be correct.
 
-The walk-forward window for `wf_fold_4` covers 2022, the start of the Fed's hike cycle. The realised forward 10-day volatility in that period sat above the quantile cutoffs the model was trained against on prior, lower-volatility data; every event got labelled as "normal" or "high" by the boundary fit, and the calm class genuinely vanished from the held-out slice.
+The walk-forward window for `wf_fold_4` covers 2022, the start of the Fed's hike cycle. Realised forward 10-day volatility in that period sat above the quantile cutoffs the model was trained against on prior, lower-volatility data. Every event got labelled normal or high by the boundary fit, and the calm class vanished from the held-out slice.
 
 This is a defensible finding for the report:
 
 - It is a real macroeconomic regime shift, not a code defect.
-- It explains why structural features (Tier 2 / Tier 3 in §6.3) hold non-zero accuracy on the same fold: the rich-feature block carries enough signal to distinguish classes 1 and 2 even without the class-0 anchor.
-- It motivates the per-fold quantile fit. A global quantile fit on the pooled distribution would not have shown this regime collapse; the per-fold fit makes the 2022 regime shift legible.
+- It explains why structural features (Tier 2 / Tier 3 in §6.3) hold non-zero accuracy on the same fold. The rich-feature block carries enough signal to distinguish classes 1 and 2 even without the class-0 anchor.
+- It motivates the per-fold quantile fit. A global quantile fit on the pooled distribution would not have shown this regime collapse.
 
 `wf_fold_5`'s val partition has the same shape: zero class-0 events, 104 class-1, 168 class-2. The pattern repeats once the walk passes 2022. The headline sweeps use folds 1–4 only, but fold 5's coverage gap matters for the broader regime-coverage discussion in the project's risk register.
 
@@ -112,7 +110,7 @@ Per-column non-null coverage on the analysis-relevant axes (4 103 row population
 | `volatility_shift` | 0.000 | 10d-post minus 10d-pre realised-vol delta |
 | `direction_t1d` | 0.000 | Directional label for the legacy regression view |
 
-The only column with a non-trivial null fraction is `axis_stance`, which is structural: cross-bank rows in the gtfintechlab subset carry their own multi-axis labels but the FOMC stance column stays null. The rich-feature block reads stance via the multi-axis lift in `_attach_rich_features`, so the model never sees a null stance; it sees a `stance_missing=1.0` flag in the multi-axis slot. The 62% null fraction is not a data quality issue, it is a deliberate cross-source signal.
+The only column with a non-trivial null fraction is `axis_stance`, which is structural. Cross-bank rows in the gtfintechlab subset carry their own multi-axis labels but the FOMC stance column stays null. The rich-feature block reads stance via the multi-axis lift in `_attach_rich_features`, so the model never sees a null stance. It sees a `stance_missing=1.0` flag in the multi-axis slot. The 62% null fraction is a deliberate cross-source signal, not a data quality issue.
 
 ## Event-date coverage timeline
 
@@ -146,20 +144,20 @@ Per-year event counts:
 
 (Exact counts via `data/artifacts/eda/<pkg>/data_integrity.json`, key `event_date_timeline`.)
 
-Pre-1995 coverage is sparse (~25–50 rows / year) because the labelled corpus there leans on Op-Fed only. From 1995 onward every year carries 50+ events, with 2015–2022 peaking above 100 events / year as multiple labelled sources overlap. The pandemic and hike-cycle years (2020–2022) carry the heaviest coverage at 134–165 events / year, which matters because those are the regimes the held-out test slices of folds 4 and 5 cover.
+Pre-1995 coverage is sparse (~25–50 rows / year) because the labelled corpus there leans on Op-Fed only. From 1995 onward every year carries 50+ events, with 2015–2022 peaking above 100 events / year as multiple labelled sources overlap. The pandemic and hike-cycle years (2020–2022) carry the heaviest coverage at 134–165 events / year. Those are the regimes the held-out test slices of folds 4 and 5 cover.
 
 ## What this audit closes
 
-- The wf_fold_4 collapse is explained, not pathological. Calm-class events do not exist in that fold's test partition; a model that learns the calm-class prior on training data has nothing to predict against.
+- The wf_fold_4 collapse is explained, not pathological. Calm-class events do not exist in that fold's test partition. A model that learns the calm-class prior on training data has nothing to predict against.
 - Per-fold quantile cutoffs are stable across folds. The regime axis is a property of the volatility distribution, not of the fold split.
-- Class balance on the train partitions is roughly even (within ±0.5 percentage points of the 33/33/33 target). The per-fold quantile fit is doing exactly what the design called for.
+- Class balance on the train partitions is roughly even (within ±0.5 percentage points of the 33/33/33 target). The per-fold quantile fit is doing what the design called for.
 - The labelled corpus is broad enough that no source dominates. Six sources contribute, top source at 38%.
 - Every analysis-relevant column has zero null fraction except `axis_stance`, whose null structure is documented and deliberate.
 
 ## What this audit flags
 
 - **Wf_fold_4 test partition is class-imbalanced by macroeconomic accident.** The headline tables for the 3-tier sweep are still readable, but a future re-evaluation could either (a) skip fold 4 from the headline mean and report it separately as a regime-shift stress test, or (b) introduce a synthetic-balance row by upweighting cross-bank events the supervised harness currently excludes (`sample_weight=0`).
-- **Pre-1995 coverage is thin.** The expanding-window walk-forward design uses early years for training only, so this does not bias the held-out test surface, but it does mean the model's earliest representations are learned from a smaller event population than the late-corpus regions.
+- **Pre-1995 coverage is thin.** The expanding-window walk-forward design uses early years for training only, so this does not bias the held-out test surface. The model's earliest representations are learned from a smaller event population than the late-corpus regions.
 - **Wf_fold_5 val partition shares the wf_fold_4 test partition shape** (zero calm events). When the headline sweeps extend to fold 5 in a future report, the val-side metric on that fold will need the same regime-shift caveat the fold-4 test metric does.
 
 ## Reproducing this report
