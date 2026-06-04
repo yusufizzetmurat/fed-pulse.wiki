@@ -15,7 +15,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 | ✓ | Op-Fed (Keith et al. 2025) | github_repo | stance, opinion, monetary-policy | 1,044 sentences (159 stance-labelled) | mit | [link](https://github.com/kakeith/op-fed) |
 | ✓ | Gürkaynak–Sack–Swanson (GSS) factor decomposition | paper_replication | factor | 138 FOMC meetings (1990-02-08 to 2004-12-14); 60 with explanatory statements | research_only | IJCB 2005 data appendix PDF (manual download) |
 | ⬇ | Financial PhraseBank | hf_dataset | sentiment (positive/negative/neutral on company news, NOT FOMC) | 4,846 / 4,217 / 3,453 / 2,264 sentences across four agreement thresholds | cc-by-nc-sa-3.0 | [link](https://huggingface.co/datasets/takala/financial_phrasebank) |
-| ⊘ | Swanson three-factor update | paper_replication | factor | n/a | unknown | Probed 2026-05-14: JME 2021 supplement is a 3-page formula PDF with no per-meeting series. Abandoned. The 2005 GSS data appendix above is the canonical source — modern factors can be added later if Swanson publishes them. |
+| ⊘ | Swanson three-factor update | paper_replication | factor | n/a | unknown | Probed 2026-05-14: JME 2021 supplement is a 3-page formula PDF with no per-meeting series. Abandoned. The 2005 GSS data appendix above is the canonical source; modern factors can be added later if Swanson publishes them. |
 | ⊘ | Lucca–Trebbi communication index | paper_replication | stance | n/a | unknown | Probed 2026-05-14: paper PDF + methodology appendix together have zero data tables. Series exists only as plotted figures. Abandoned. |
 | ✗ | Hansen–McMahon topic shares | paper_replication | topic | n/a | unknown | Hansen's Google Site requires login; Imperial Spiral 404s; not yet abandoned but no public download |
 | ✗ | Aruoba–Drechsel narrative shocks | paper_replication | factor | n/a | unknown | DNS resolution fails on `aruoba.econ.umd.edu` |
@@ -51,14 +51,14 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Status:** ingestion-ready 2026-05-15 for the five-bank pilot (ECB, BoJ, BoE, BoC, RBA). The remaining ~25 banks are inventoried but not yet routed through a loader.
 - **Loader:** `backend/app/data/ingest_sources.py::_iter_gtfintechlab_cross_bank_records` walks the `GTFINTECHLAB_CROSS_BANK_DATASETS` tuple of `(bank_key, hf_id, document_type)` triples and routes each through the generic `_iter_gtfintechlab_records(...)`. Enabled via `python -m app.data.ingest_sources --include-gtfintechlab-cross-bank`.
 - **Pilot banks:** `gtfintechlab/european_central_bank`, `gtfintechlab/bank_of_japan`, `gtfintechlab/bank_of_england`, `gtfintechlab/bank_of_canada`, `gtfintechlab/reserve_bank_of_australia` (3,000 sentences each = 15,000 multi-axis labels).
-- **Remaining inventory:** `gtfintechlab/peoples_bank_of_china`, `gtfintechlab/swiss_national_bank`, `gtfintechlab/reserve_bank_of_india`, `gtfintechlab/bank_of_mexico`, `gtfintechlab/central_reserve_bank_of_peru`, `central_bank_of_china_taiwan`, `bank_negara_malaysia`, `bank_of_thailand`, `central_bank_of_the_russian_federation`, `central_bank_of_brazil`, `bank_of_israel`, `central_bank_republic_of_turkey`, `bank_of_the_republic_colombia`, `central_bank_of_egypt`, `central_bank_of_chile`, `central_bank_of_the_philippines`, etc. — adding any of these is a one-line append to `GTFINTECHLAB_CROSS_BANK_DATASETS`.
+- **Remaining inventory:** `gtfintechlab/peoples_bank_of_china`, `gtfintechlab/swiss_national_bank`, `gtfintechlab/reserve_bank_of_india`, `gtfintechlab/bank_of_mexico`, `gtfintechlab/central_reserve_bank_of_peru`, `central_bank_of_china_taiwan`, `bank_negara_malaysia`, `bank_of_thailand`, `central_bank_of_the_russian_federation`, `central_bank_of_brazil`, `bank_of_israel`, `central_bank_republic_of_turkey`, `bank_of_the_republic_colombia`, `central_bank_of_egypt`, `central_bank_of_chile`, `central_bank_of_the_philippines`, etc. Adding any of these is a one-line append to `GTFINTECHLAB_CROSS_BANK_DATASETS`.
 - **Schema:** identical to `federal_reserve_system` (sentences + stance + time + certain + year).
-- **Provenance:** `peer_reviewed_cross_bank` (new class, weight 0.0 in `data/schema/labels.yaml`). Cross-bank rows enter the source registry but are *excluded from the FOMC training loss* by sample_weight=0. The cross-CB evaluation harness (sprint 3) opts them in explicitly.
+- **Provenance:** `peer_reviewed_cross_bank` (new class, weight 0.0 in `data/schema/labels.yaml`). Cross-bank rows enter the source registry but are excluded from the FOMC training loss by sample_weight=0. The cross-CB evaluation harness (sprint 3) opts them in explicitly.
 
 ### samchain/BIS_speeches_97_23_MLM
 
 - **Kind:** hf_dataset
-- **Status:** inventoried 2026-05-15, **continued-pretraining ingestion pending** (sprint 1B).
+- **Status:** inventoried 2026-05-15, continued-pretraining ingestion pending (sprint 1B).
 - **URL:** https://huggingface.co/datasets/samchain/BIS_speeches_97_23_MLM
 - **Schema:** NSP-formatted pairs `sequenceA, sequenceB, next_sentence_label`. Pre-chunked, pre-tokenized for MLM+NSP continued pretraining.
 - **Size:** 909,877 rows / 365 MB. The MLM-substrate ceiling jumps from the previous 5.8M tokens (44 local docs) to ~365M tokens of central-bank-speech language. Closes the corpus-scale gap with Araci's original FinBERT substrate (4.9B tokens) within ~2 orders of magnitude.
@@ -67,10 +67,10 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 ### alea-institute/kl3m-data-dotgov-www.federalreserve.gov — ABANDONED 2026-05-15
 
 - **Kind:** hf_dataset (web-scrape archive)
-- **Status:** abandoned 2026-05-15. The dataset payload is `{identifier, dataset, mime_type, tokens}` — `tokens` is a pre-tokenized integer array under a KL3M-specific tokenizer (`alea-institute/kl3m-001-32k`, `kl3m-003-64k`, `kl3m-004-128k-cased`, etc.; all show 0 downloads on the Hub and are not AutoTokenizer-validated). Recovering raw text requires probing which tokenizer was used per row and decoding tokens with that tokenizer, then re-tokenizing for FinBERT. That's a fragile dependency chain.
+- **Status:** abandoned 2026-05-15. The dataset payload is `{identifier, dataset, mime_type, tokens}`; `tokens` is a pre-tokenized integer array under a KL3M-specific tokenizer (`alea-institute/kl3m-001-32k`, `kl3m-003-64k`, `kl3m-004-128k-cased`, etc.; all show 0 downloads on the Hub and are not AutoTokenizer-validated). Recovering raw text requires probing which tokenizer was used per row, decoding tokens with that tokenizer, then re-tokenizing for FinBERT. That dependency chain is fragile.
 - **URL:** https://huggingface.co/datasets/alea-institute/kl3m-data-dotgov-www.federalreserve.gov
 - **Size:** 169,279 rows / 3.15 GB (in tokens, not text).
-- **Replacement:** `vtasca/fomc-statements-minutes` ships 463 whole-document FOMC texts as plain text — exactly the credibility-module input we needed, no decoding required.
+- **Replacement:** `vtasca/fomc-statements-minutes` ships 463 whole-document FOMC texts as plain text, which matches the credibility-module input requirement without any decoding step.
 
 ### vtasca/fomc-statements-minutes
 
@@ -90,7 +90,7 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **URL:** https://github.com/kakeith/op-fed
 - **Citation:** Keith, K. A. et al. (2025). "Op-Fed: Opinion, Stance, and Monetary Policy Annotations on FOMC Transcripts Using Active Learning." arXiv:2509.13539.
 - **Axes covered:** stance (NLI-framed: entailment → hawkish, contradiction → dovish, neutral → neutral), opinion (yes/no/ambiguous), monetary-policy (yes/no/ambiguous), context-level annotations for both stance and MP.
-- **Notes:** Sentence-level annotations on FOMC **meeting transcripts** (not statements/minutes/press-conferences) covering 1977–2008. 159 of 1,044 sentences carry a non-ambiguous stance label; the remaining 885 still carry opinion + MP annotations (1,042 opinion, 486 MP-yes/no), useful for the multi-axis schema's secondary axes. Downloaded as `data/external/op_fed/opfed_v1.csv` (SHA-256 5e0ebc11…21adf) under MIT licence. Ingested via `python -m app.data.ingest_sources --include-op-fed`.
+- **Notes:** Sentence-level annotations on FOMC meeting transcripts (not statements/minutes/press-conferences) covering 1977–2008. 159 of 1,044 sentences carry a non-ambiguous stance label; the remaining 885 still carry opinion + MP annotations (1,042 opinion, 486 MP-yes/no), useful for the multi-axis schema's secondary axes. Downloaded as `data/external/op_fed/opfed_v1.csv` (SHA-256 5e0ebc11…21adf) under MIT licence. Ingested via `python -m app.data.ingest_sources --include-op-fed`.
 - **Provenance:** peer_reviewed.
 
 ### Financial PhraseBank
@@ -98,8 +98,8 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Kind:** hf_dataset
 - **URL:** https://huggingface.co/datasets/takala/financial_phrasebank
 - **Citation:** Malo et al. (2014). 4,846 finance news sentences labelled positive / negative / neutral across four annotator-agreement thresholds (50/66/75/100%).
-- **Axes covered:** sentiment on **company news**, NOT monetary-policy stance.
-- **Notes:** Downloaded as `data/external/financial_phrasebank/FinancialPhraseBank-v1.0/` from the HF resolve endpoint (SHA-256 of all four .txt files recorded in `SOURCES.lock`). Not routed to the source registry: the positive/negative/neutral labels are about company commercial news, mostly Finnish corporates ("GAAP earnings rose 5%", "Company X laid off employees"). Mapping positive → dovish or positive → hawkish has no academic basis. The corpus is reserved for **continued-pretraining of the FinBERT-FedAdjacent checkpoint** (Araci recipe, §2 Lever 3 in `06_Deep_Learning_Roadmap.md`).
+- **Axes covered:** sentiment on company news, NOT monetary-policy stance.
+- **Notes:** Downloaded as `data/external/financial_phrasebank/FinancialPhraseBank-v1.0/` from the HF resolve endpoint (SHA-256 of all four .txt files recorded in `SOURCES.lock`). Not routed to the source registry: the positive/negative/neutral labels are about company commercial news, mostly Finnish corporates ("GAAP earnings rose 5%", "Company X laid off employees"). Mapping positive → dovish or positive → hawkish has no academic basis. The corpus is reserved for continued-pretraining of the FinBERT-FedAdjacent checkpoint (Araci recipe, §2 Lever 3 in `06_Models_and_Methods.md`).
 - **Last-modified:** 2025-12-15T05:51:57.000Z
 
 ### Gürkaynak–Sack–Swanson factor decomposition (IJCB 2005)
@@ -108,9 +108,9 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Status:** downloaded + ingestion-ready 2026-05-14.
 - **Files:** `data/external/gss/gss_ijcb_2005.pdf` (data appendix, 7 pages, SHA-256 `a98d5c9b…`), `gss_factors.csv` (138 rows, target/path factors per FOMC meeting 1990-02-08 → 2004-12-14, 60 with FOMC statement flag), `gss_surprises.csv` (139 rows, 30-min / 1-hour / 1-day monetary-policy surprise windows per FOMC meeting). All SHA-256s and row counts recorded in `data/external/gss/SOURCES.lock`.
 - **Citation:** Gürkaynak, R. S., Sack, B., Swanson, E. T. (2005). 'Do Actions Speak Louder Than Words? The Response of Asset Prices to Monetary Policy Actions and Statements.' IJCB 1(1), 55–93.
-- **Axes covered:** factor (target-rate vs forward-guidance shocks per FOMC meeting). Stance-unlabelled — the factor decomposition is continuous, not categorical, so rows populate `multi_axis_extras` only and do NOT enter the hawkish/dovish/neutral training pool.
+- **Axes covered:** factor (target-rate vs forward-guidance shocks per FOMC meeting). Stance-unlabelled: the factor decomposition is continuous, not categorical, so rows populate `multi_axis_extras` only and do not enter the hawkish/dovish/neutral training pool.
 - **Pipeline:** `scripts/extract_gss_factors.py` parses the IJCB PDF's Table 2 (pages 4-6) and Table 3 (page 7) into the two CSVs. `_iter_gss_factors_records` in `backend/app/data/ingest_sources.py` loads both, joins the surprise window onto each meeting, and emits one registry row per FOMC date with `{gss_target_factor, gss_path_factor, gss_fomc_statement, surprise_30min_bp, surprise_1hour_bp, surprise_1day_bp, diff_wide_minus_tight, diff_daily_minus_tight}` on `multi_axis_extras`. Ingested via `python -m app.data.ingest_sources --include-gss-factors`.
-- **Caveats:** coverage stops at 2004-12-14 (the cutoff of the IJCB 2005 appendix). The 17-Sep-01 surprise row is marked `omitted` per the paper (intraday futures quotes were unavailable that morning); the loader maps it to `None` so downstream consumers skip it without error. A modern continuation of the factor series (Swanson 2021 JME) would extend through 2020+ but the JME supplement is methodology-only, so the modern extension stays out of reach until the author publishes data.
+- **Caveats:** coverage stops at 2004-12-14 (the cutoff of the IJCB 2005 appendix). The 17-Sep-01 surprise row is marked `omitted` per the paper (intraday futures quotes were unavailable that morning); the loader maps it to `None` so downstream consumers skip it without error. A modern continuation of the factor series (Swanson 2021 JME) would extend through 2020+, but the JME supplement is methodology-only, so the modern extension stays out of reach until the author publishes data.
 
 ### Swanson three-factor update — ABANDONED 2026-05-14
 
@@ -183,4 +183,3 @@ Status legend: ✓ downloaded and ingestion-ready · ⬇ downloaded, ingestion p
 - **Citation:** Bauer, Bernanke & Milstein (NBER 2023). Risk-appetite channel of monetary policy; FOMC-day shock decomposition.
 - **Axes covered:** factor
 - **Notes:** Posted on Bauer's UC Irvine page.
-

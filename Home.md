@@ -1,62 +1,85 @@
 # Fed Pulse
 
-Short-horizon market forecasting from FOMC communication and market history. SWE 599 project at Boğaziçi University.
+Fed Pulse forecasts short-horizon equity-volatility regimes from FOMC communication and market history. The project is an SWE 599 study at Boğaziçi University and runs live at [fedpulse.yusufizzetmurat.com](https://fedpulse.yusufizzetmurat.com/). The code repository is [yusufizzetmurat/fed-pulse](https://github.com/yusufizzetmurat/fed-pulse); this wiki holds the design, research, and engineering documentation.
 
-Code: [yusufizzetmurat/fed-pulse](https://github.com/yusufizzetmurat/fed-pulse). This wiki holds the planning, design, and research docs; the code repo holds the executable contracts (`benchmark-policy`, `data-and-training-contracts`, `run-templates`).
+The system fuses a 77-dimensional input vector (credibility scores, monetary-policy surprise components, multi-axis stance, realised-volatility horizons, cross-asset close levels, linguistic and LLM-extracted features) with eight registered forecaster architectures (`lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`). The headline target is a three-class volatility-regime classifier on `forward_realized_vol_10d` with per-fold quantile cutoffs; an ensembled QLIKE-DLq head provides the RV point forecast.
 
-## Objective
+## Headline result
 
-Evaluate whether FOMC-text signals improve short-horizon market forecasts, and whether runtime adaptation is worth its latency / compute cost.
+Across walk-forward splits and the corner ablations logged in pages 16–26, a HAR-tercile classifier on past realised volatility beats every text+market fusion model evaluated so far at the 10-day horizon. FOMC text is descriptive of policy stance and credibility but is not predictive of short-horizon vol regimes under the current supervision regime. The repository ships the negative result with full reproducibility artefacts rather than overclaiming a text edge that does not generalise.
+
+## Live system
+
+- Deployment: [fedpulse.yusufizzetmurat.com](https://fedpulse.yusufizzetmurat.com/)
+- Eight frontend pages: workspace (index), decisions, cross-bank, history, calendar, performance, research (Labs), settings
+- Per-fold replay-mode pinned checkpoints with conformal prediction bands
+- About 1,102 passing tests (unit, property, contract, regression)
 
 ## Research questions
 
-1. Does adaptation outperform static inference under the same split protocol?
-2. What is the runtime cost (`p50`, `p95`, adaptation time)?
-3. Is forecast quality stable across different market regimes?
-
-## Scope
-
-- **In scope:** forecasting pipeline, adaptation policy, evaluation, reproducibility, text + market feature integration.
-- **Out of scope:** macroeconomic theory as a primary contribution.
-
-## Runtime modes
-
-- `fast` — checkpoint inference.
-- `quick_train` — short bounded adaptation before inference.
-- `real_train` — asynchronous training with longer history (252 trading days).
+1. Does FOMC-text fusion improve short-horizon volatility forecasts beyond a HAR baseline on the same split protocol?
+2. Is forecast quality stable across volatility regimes and across central banks?
+3. What is the latency cost of runtime adaptation versus checkpoint inference?
 
 ## Done criteria
 
-- Every compared model uses the same official split + seed policy.
-- Reports include quality and latency metrics with the version IDs declared in [Benchmark policy](https://github.com/yusufizzetmurat/fed-pulse/blob/dev/docs/benchmark-policy.md).
-- Artifacts are versioned and reproducible.
+- Every compared model uses the same official split and seed policy.
+- Reports carry quality and latency metrics tagged with the version IDs declared in [`benchmark-policy`](https://github.com/yusufizzetmurat/fed-pulse/blob/dev/docs/benchmark-policy.md).
+- Artefacts are versioned and reproducible from the pinned canonical DAPT encoder revision.
 
-## Start here
+## Read the wiki
 
-- [Pipelines at a Glance](14_Pipelines_at_a_Glance) — focused diagrams (online inference, offline training, forecaster internals, data structure on disk). Read this first if you want to grasp the system in five minutes.
-- [Progress Snapshot](01_Progress_Snapshot) — current status, latest results, open risks.
-- [Project Plan](05_Project_Plan) — phase roadmap and milestones.
-- [Finalization Roadmap](16_Finalization_Roadmap) — four-panel dashboard plan from 2026-05-25 to 2026-06-05 submission.
-- [Deep Learning Roadmap](06_Deep_Learning_Roadmap) — technical backlog.
-- [ML Lifecycle](11_ML_Lifecycle) — strategic-scope view of data, training, evaluation (planning-era detail).
+### Current state
 
-## Specification
+| Page | Scope |
+| --- | --- |
+| [01 Progress Snapshot](01_Progress_Snapshot) | Latest status, results, and open risks |
 
-- [Requirements](02_Software_Requirements_Specification) — functional + non-functional, each tagged Implemented / Planned / Stretch.
-- [System Architecture](03_System_Architecture) — three-tier view, component boundaries, data flow.
-- [Software Design Document](04_Software_Design_Document) — service-level design matching the reference commit.
-- [Data Schema](07_Data_Schema) — target eight-table schema, filesystem layout.
+### Specification
 
-## Verification, risk, decisions
+| Page | Scope |
+| --- | --- |
+| [02 Software Requirements Specification](02_Software_Requirements_Specification) | Functional and non-functional requirements with Implemented / Planned / Stretch tags |
+| [03 System Architecture](03_System_Architecture) | Three-tier view, component boundaries, data flow |
+| [04 Software Design Document](04_Software_Design_Document) | Service-level design against the reference commit |
+| [07 Data Schema](07_Data_Schema) | Eight-table target schema and filesystem layout |
+| [12 Architecture Decision Records](12_Architecture_Decision_Records) | Accepted decisions from ADR-0001 onward |
 
-- [Test and Verification Plan](08_Test_and_Verification_Plan) — evaluation protocol, walk-forward splits, regime windows.
-- [Risk Register](09_Risk_Register) — IEEE-style risk table with mitigations.
-- [Architecture Decision Records](12_Architecture_Decision_Records) — accepted decisions from 0001 onward.
+### Engineering
 
-## Research artefacts
+| Page | Scope |
+| --- | --- |
+| [08 Test and Verification Plan](08_Test_and_Verification_Plan) | Walk-forward splits, regime windows, contract tests |
+| [11 ML Lifecycle](11_ML_Lifecycle) | Data, training, and evaluation lifecycle |
+| [14 Pipelines at a Glance](14_Pipelines_at_a_Glance) | Online inference, offline training, forecaster internals, on-disk layout |
+| [15 Data Integrity Report](15_Data_Integrity_Report) | Leakage audits, fold-boundary checks, parquet schema drift |
 
-- [External Corpora Inventory](13_External_Corpora_Inventory) — catalogue of candidate labelled sources (TDW, GSS, Aruoba-Drechsel, Cieslak-Schrimpf, Hansen-McMahon, Lucca-Trebbi, Shapiro-Wilson, Bauer-Bernanke-Milstein) with accessibility status.
+### Models and methods
 
-## References
+| Page | Scope |
+| --- | --- |
+| [06 Models and Methods](06_Models_and_Methods) | Forecaster backlog, encoder choices, head architectures |
 
-- [References and Citations](10_References_and_Citations) — bibliography with BibTeX and dataset access terms.
+### Risk, references, corpora
+
+| Page | Scope |
+| --- | --- |
+| [09 Risk Register](09_Risk_Register) | IEEE-style risk table with mitigations |
+| [10 References and Citations](10_References_and_Citations) | Bibliography with BibTeX and dataset access terms |
+| [13 External Corpora Inventory](13_External_Corpora_Inventory) | Catalogue of candidate labelled sources |
+
+### Research findings
+
+| Page | Scope |
+| --- | --- |
+| [16 Intraday Pivot Negative Result](16_Intraday_Pivot_Negative_Result) | Intraday-horizon experiment outcome |
+| [17 Dense Forecasting and FOMC Text Verdict](17_Dense_Forecasting_and_FOMC_Text_Verdict) | Dense-forecast head and text-channel verdict |
+| [18 Related Work: Text-Market Fusion](18_Related_Work_Text_Market_Fusion) | Literature comparison for text+market fusion |
+| [19 Project History](19_Project_History) | Long-form record of the experimental arc |
+| [20 Gated Fusion + InfoNCE Null](20_Gated_Fusion_InfoNCE_Comprehensive_Null) | Gated fusion and contrastive-objective ablations |
+| [21 QLIKE Beats HAR Production Forecaster](21_QLIKE_Beats_HAR_Production_Forecaster) | QLIKE-DLq head selection and HAR comparison |
+| [22 Follow-up Ablations: Surprise, Drift, Architecture](22_Followup_Ablations_Surprise_Drift_and_Architecture) | MP-surprise and architecture sweeps |
+| [23 Late-Fusion Rebuild Null Confirmation](23_LateFusion_Rebuild_Null_Confirmation) | Late-fusion re-baseline result |
+| [24 Volume Head and Stance Resolution](24_Volume_Head_and_Stance_Resolution) | Volume-target head and stance-axis resolution |
+| [25 Text Alpha Search: Corners A, B](25_Text_Alpha_Search_Corners_A_B) | Targeted corner ablations for text alpha |
+| [26 Edge Pushes: Reverse Direction and Stance Validity](26_Edge_Pushes_Reverse_Direction_and_Stance_Validity) | Reverse-direction probe and stance-validity check |

@@ -1,20 +1,20 @@
 # Project History — Chronological Trial Catalog
 
-Compiled 2026-05-31 from the dev commit log (452 commits), the per-section roadmap (§§ 6.0–6.45), the ADR set, and the artefact tree under `backend/artifacts/experiments/`. Intended as a reference doc, not a narrative — entries are dense and cite the wiki section / artefact path where the full read lives.
+Compiled 2026-05-31 from the dev commit log (452 commits), the per-section roadmap (§§ 6.0–6.45), the ADR set, and the artefact tree under `backend/artifacts/experiments/`. Reference document. Entries are dense and cite the wiki section or artefact path where the full read lives.
 
 ## A. Phase chronology
 
 ### Phase 0 — Scaffolding and infrastructure (2026-03-15 → 2026-04-05)
-Initial repo setup through ADR 0002. Baseline LSTM forecaster on a 6-feature market input; walk-forward fold protocol; time-decay attention foundations. LSTM baseline achieves combined RMSE 0.00132 on fold-2 (bullish COVID-recovery slice). Variant A (elapsed-time decay on sentiment column) reduces RMSE by 32% to 0.00090 (`data/artifacts/phase4_attention/ablation_20260504T112714Z_s11/`). Variant B (chunk-attention) fails at data scale.
+Initial repo setup through ADR 0002. Baseline LSTM forecaster on a 6-feature market input; walk-forward fold protocol; time-decay attention. The LSTM baseline reaches combined RMSE 0.00132 on fold-2 (bullish COVID-recovery slice). Variant A (elapsed-time decay on the sentiment column) reduces RMSE by 32% to 0.00090 (`data/artifacts/phase4_attention/ablation_20260504T112714Z_s11/`). Variant B (chunk-attention) fails at data scale.
 
 ### Phase 1 — NLP baseline battery (2026-04-05 → 2026-05-04)
-PRs #67–#71 plus the Phase-3 fine-tune batch. FinBERT-FOMC fine-tuned 3 epochs on fold-2 train (2,116 rows) achieves macro-F1 = 0.6192 ± 0.0192 on fold-2 test (167 rows, seeds {11, 29, 47, 71, 97}). Outpaces BERT-base (0.6002) and vanilla FinBERT (0.5963). Frozen-embedding lower bound from all-MiniLM: 0.543. Artefact: `data/artifacts/phase3/finetune_batch_20260504T101548Z/`.
+PRs #67–#71 plus the Phase-3 fine-tune batch. FinBERT-FOMC fine-tuned for 3 epochs on the fold-2 train split (2,116 rows) reaches macro-F1 = 0.6192 ± 0.0192 on fold-2 test (167 rows, seeds {11, 29, 47, 71, 97}). This is ahead of BERT-base (0.6002) and vanilla FinBERT (0.5963). The frozen-embedding lower bound from all-MiniLM is 0.543. Artefact: `data/artifacts/phase3/finetune_batch_20260504T101548Z/`.
 
 ### Phase 2 — Multi-source corpus + feature engineering (2026-05-04 → 2026-05-19)
-PRs #106–#110 (embedding adapter, conformal bands, credibility module), #120–#129 (LLM judge + pseudo-label audit). Corpus grows to 4,103 event rows across six sources (38% FOMC archive, 24% TDW, 19% Op-Fed, 9% GSS, 8% scraped, 3% GTFinTechLab cross-bank). Multi-axis label schema (stance / factor / certainty / topic) lands. LLM-as-judge precision audit returns Cohen's κ = 0.00 vs human labels → ADR 0006 abandons pseudo-labels in favour of continued-pretraining (FinBERT-FedAdjacent on 9.7k unlabelled FOMC corpus).
+PRs #106–#110 (embedding adapter, conformal bands, credibility module), #120–#129 (LLM judge + pseudo-label audit). The corpus grows to 4,103 event rows across six sources (38% FOMC archive, 24% TDW, 19% Op-Fed, 9% GSS, 8% scraped, 3% GTFinTechLab cross-bank). The multi-axis label schema (stance / factor / certainty / topic) lands. An LLM-as-judge precision audit returns Cohen's κ = 0.00 against human labels. ADR 0006 then abandons pseudo-labels in favour of continued-pretraining (FinBERT-FedAdjacent on the 9.7k unlabelled FOMC corpus).
 
 ### Phase 3 — Vol-regime classification pivot + tier table (2026-05-19 → 2026-05-26)
-PR #193 (target pivot ADR 0007), #195–#199 (data diagnostic), #208–#211 (tier-table construction). Daily-regression target was noise-saturated (Welch p = 0.63 on volatility_shift, KS p = 0.11). Pivot to 10-day forward-vol 3-class regime classification (calm / normal / high via per-fold q33 / q67). Headline tier table:
+PR #193 (target pivot ADR 0007), #195–#199 (data diagnostic), #208–#211 (tier-table construction). The daily-regression target was noise-saturated (Welch p = 0.63 on volatility_shift, KS p = 0.11). Pivot to 10-day forward-vol 3-class regime classification (calm / normal / high via per-fold q33 / q67). Headline tier table:
 
 | tier | features | pooled macro-F1 |
 |---|---|---:|
@@ -24,16 +24,16 @@ PR #193 (target pivot ADR 0007), #195–#199 (data diagnostic), #208–#211 (tie
 | 4 | + frontier-LLM embeddings | 0.4257 (**−0.030 vs Tier 3 — negative interaction**) |
 | 5 | LLM only (no NLP) | 0.4427 |
 
-The Tier 2→3 NLP lift (+0.038) is inside CI half-width on this sample size.
+The Tier 2→3 NLP lift (+0.038) sits inside the CI half-width at this sample size.
 
 ### Phase 4 — Architecture + methodology sweeps (2026-05-26 → 2026-05-31)
-PRs #322–#342 (methodology hardening), #470–#541 (loss kernels + HP plumbing), Runpod batches #503–#510. Audits and fixes leakage / wiring paths; locks canonical training objective (regression → classification flip via #322); composes feature-ablation matrix; solves the mp_surprise data-presence phantom (§6.32); runs focal-γ inverted-U; cross-axis 2³ composition matrix; encoder bake-off salvage; dual-head re-baseline.
+PRs #322–#342 (methodology hardening), #470–#541 (loss kernels + HP plumbing), Runpod batches #503–#510. Leakage and wiring paths are audited and patched; the canonical training objective is locked (regression → classification flip via #322); the feature-ablation matrix is composed; the mp_surprise data-presence issue is resolved (§6.32); focal-γ is run as an inverted-U sweep; the 2³ cross-axis composition matrix lands; the encoder bake-off is re-run after the wiring fix; the dual head is re-baselined.
 
 ### Phase 5 — Dashboard + finalization (2026-05-26 → 2026-05-31, ongoing)
-Frontend Waves 1–3 (#458–#461), research endpoint layer (#562–#564, #571–#572). Statement decomposition panel already shipped. Market reaction, historical-analog retrieval, trajectory, and XAI panels at various stages. `/research/registry` endpoint (§6.41 manifest) + hybrid console terminal at `/pages/console.tsx`. HF Hub mirrors landed for canonical encoder, LoRA-bearing forecaster, multi-axis text classifier, training packages, and embedding caches.
+Frontend Waves 1–3 (#458–#461), research endpoint layer (#562–#564, #571–#572). The statement decomposition panel is shipped. Market reaction, historical-analog retrieval, trajectory, and XAI panels are at varying stages. The `/research/registry` endpoint (§6.41 manifest) and the hybrid console terminal at `/pages/console.tsx` are live. HF Hub mirrors are published for the canonical encoder, the LoRA-bearing forecaster, the multi-axis text classifier, training packages, and embedding caches.
 
 ### Phase 6 — Strong-baseline controls + final null (2026-05-31)
-§6.41 / §6.45. VIX-on event-framework control + moving-block bootstrap + transformer text-stripped run. Dual residual collapses (Δ CI straddles 0); transformer cls headline reproducible without text given VIX-on baseline. Joint claim locked: FOMC text carries no statistically significant incremental information over a market baseline that encodes vol persistence.
+§6.41 / §6.45. VIX-on event-framework control, moving-block bootstrap, and a transformer text-stripped run. The dual residual collapses (Δ CI straddles 0); the transformer cls headline reproduces without text once the VIX-on baseline is in place. Joint reading: FOMC text carries no statistically significant incremental information over a market baseline that encodes vol persistence.
 
 ## B. Trial catalog
 
@@ -157,15 +157,15 @@ backend/artifacts/experiments/
 | metric | weak-baseline value | post-control value | comment |
 |---|---:|---:|---|
 | Classification macro-F1 strict-forward (canonical baseline, no text, no VIX) | 0.3934 | 0.4522 (with VIX) | The "weak baseline" the §6 lifts were measured against |
-| Dual-head macro-F1 strict-forward (canonical baseline, no text, no VIX) | 0.3773 | 0.4890 (with VIX, multi-fold pooled) | Same shape: VIX persistence is the actual lift |
+| Dual-head macro-F1 strict-forward (canonical baseline, no text, no VIX) | 0.3773 | 0.4890 (with VIX, multi-fold pooled) | Same shape; VIX persistence is the actual lift |
 | Tier 1 (Market-only LSTM) | 0.2647 | — | Below chance floor |
-| Tier 2 (Market + rich features) | 0.4178 | — | +15pp largest single contribution (this is the rich-feature block, not text) |
+| Tier 2 (Market + rich features) | 0.4178 | — | +15pp largest single contribution (rich-feature block, not text) |
 | Tier 3 (+ NLP) | 0.4553 | — | +0.038 over Tier 2, inside CI half-width |
-| Tier 4 (+ NLP + LLM) | 0.4257 | — | −0.030 vs Tier 3 — negative interaction |
-| Encoder bake-off best (bge dual) | 0.4347 (+0.057 vs baseline) | +0.024 vs VIX-on baseline (n=5); +0.0070 pooled block-bootstrap | Lift collapses ~3× under proper bootstrap; CI straddles 0 |
-| Stage-2 F2 best (bge + tuned HP) | 0.4698 dual (+0.094 vs weak baseline) | not separately re-tested under VIX-on; inferable ~0.45 dual after VIX-on substitution | The +0.094 is text-as-vol-proxy + HP refinement against a vol-feature-stripped baseline |
+| Tier 4 (+ NLP + LLM) | 0.4257 | — | −0.030 vs Tier 3 (negative interaction) |
+| Encoder bake-off best (bge dual) | 0.4347 (+0.057 vs baseline) | +0.024 vs VIX-on baseline (n=5); +0.0070 pooled block-bootstrap | Lift collapses ~3× under block bootstrap; CI straddles 0 |
+| Stage-2 F2 best (bge + tuned HP) | 0.4698 dual (+0.094 vs weak baseline) | not separately re-tested under VIX-on; inferable ~0.45 dual after VIX-on substitution | The +0.094 is text-as-vol-proxy plus HP refinement against a vol-feature-stripped baseline |
 | §6.44 transformer headline | 0.5147 cls | 0.5111 cls under VIX-on + text-off (Run A) | Text is interchangeable with VIX; either alone suffices |
-| Cross-bank transfer (BoE in-domain) | 0.694 | — | +0.057 vs FOMC self-test 0.637 (real cross-language register transfer) |
+| Cross-bank transfer (BoE in-domain) | 0.694 | — | +0.057 vs FOMC self-test 0.637 (cross-language register transfer) |
 | Cross-bank transfer (BoJ) | 0.559 | — | −0.078 vs FOMC self-test (English-translation register mismatch) |
 | Intraday text vs market-only | text degrades R² | — | full-model R² = −0.062 vs market-only +0.080 |
 
@@ -178,6 +178,6 @@ backend/artifacts/experiments/
 - 4 walk-forward production folds evaluated (fold 5 deferred for class-imbalance regime shift)
 - 240–272 test rows per fold (fold 4 special case: zero calm-class events during 2022 Fed-hike cycle)
 - 5 central-bank corpora tested for cross-language transfer
-- 3 major wiring defects discovered + fixed: mp_surprise file-presence phantom, encoder bake-off text_embedding_dim=0 no-op, strict-forward target leakage
+- 3 wiring defects discovered and fixed: mp_surprise file-presence issue, encoder bake-off text_embedding_dim=0 no-op, strict-forward target leakage
 - 10+ documented null findings: Tier 4 NLP+LLM stacking, multi-task auxiliary loss, gated InfoNCE, intraday pivot, absolute-regime cutoffs, multi-horizon-aux, ordinal-CE, sequence-length-60, cross-bank auxiliary supervision, dual residual under block bootstrap, transformer text contribution under VIX-on
-- Real positive lifts: rich-feature block (+15pp Tier 1→2), focal-γ=2.0 (+0.011 cls / +0.019 dual at γ=1.0), bge encoder (+0.057 dual on weak baseline), VIX persistence (+0.046 dual / +0.059 cls), BoE cross-language transfer (+0.057)
+- Positive lifts: rich-feature block (+15pp Tier 1→2), focal-γ=2.0 (+0.011 cls / +0.019 dual at γ=1.0), bge encoder (+0.057 dual on weak baseline), VIX persistence (+0.046 dual / +0.059 cls), BoE cross-language transfer (+0.057)

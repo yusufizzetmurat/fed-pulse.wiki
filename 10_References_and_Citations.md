@@ -56,7 +56,7 @@ Scraper source (`backend/app/services/scraper.py`). Public content.
 }
 ```
 
-Reduced-form evidence that FOMC tone (especially forward-guidance-related language) moves market and real variables. Motivates the project at the macro-impact level without pulling the bibliography into economics territory.
+Reduced-form evidence that FOMC tone (especially forward-guidance-related language) moves market and real variables. Anchors the macro-impact motivation without expanding the bibliography into economics.
 
 ## 2. Pretrained models used in-system
 
@@ -73,7 +73,7 @@ Reduced-form evidence that FOMC tone (especially forward-guidance-related langua
 }
 ```
 
-Pre-trained on financial text; fine-tuned for sentence-level sentiment. Used in Fed Pulse as a comparator in `phase3_training_execution.py::MODEL_SPECS`. Original venue is the arXiv preprint, not a peer-reviewed conference. Cite as such.
+Pre-trained on financial text; fine-tuned for sentence-level sentiment. Used as a comparator in `phase3_training_execution.py::MODEL_SPECS`. Original venue is the arXiv preprint, not a peer-reviewed conference; cite accordingly.
 
 ### GT FinTech Lab. FOMC-RoBERTa (model card)
 
@@ -86,7 +86,7 @@ Pre-trained on financial text; fine-tuned for sentence-level sentiment. Used in 
 }
 ```
 
-Paired with Shah et al. 2023. The earlier `fomc-roberta-any-exp` mirror is dead on HF Hub; the working canonical id is `gtfintechlab/FOMC-RoBERTa`. Fed Pulse pins the canonical id in the registry; the encoder is excluded from the primary NLP table under R-13 (contamination against the TDW corpus this project ingests).
+Paired with Shah et al. 2023. The earlier `fomc-roberta-any-exp` mirror no longer resolves on HF Hub; the working canonical id is `gtfintechlab/FOMC-RoBERTa`. The registry pins the canonical id; the encoder is excluded from the primary NLP table under R-13 (contamination against the ingested TDW corpus).
 
 ### ZiweiChen. FinBERT-FOMC (model card)
 
@@ -130,7 +130,7 @@ Needed because the control baseline in `phase3_training_execution.py` is `bert-b
 }
 ```
 
-Direct prior art. Reports 5% overall accuracy improvement over vanilla FinBERT and a 17.4% margin on complex sentences with contradictory conjunctions. Fed Pulse's NLP comparison should include both FinBERT-FOMC and GT FinTech Lab's FOMC-RoBERTa.
+Direct prior art. Reports 5% overall accuracy improvement over vanilla FinBERT and a 17.4% margin on complex sentences with contradictory conjunctions. The NLP comparison includes both FinBERT-FOMC and GT FinTech Lab's FOMC-RoBERTa.
 
 ### Kim, Niklaus, Lee, Handschuh 2025. DisSim-FinBERT (arXiv)
 
@@ -145,7 +145,7 @@ Direct prior art. Reports 5% overall accuracy improvement over vanilla FinBERT a
 }
 ```
 
-Adds a discourse-simplification preprocessing step before aspect-based sentiment analysis on FOMC minutes. Improves aspect-selection accuracy and pulls the sentiment distribution closer to human labels. A pre-processing neighbour to Fed Pulse's attention-over-chunks design.
+Adds a discourse-simplification preprocessing step before aspect-based sentiment analysis on FOMC minutes. Improves aspect-selection accuracy and pulls the sentiment distribution closer to human labels. Pre-processing neighbour to the attention-over-chunks design.
 
 ### ICAIF 2024, "Is Small Really Beautiful for Central Bank Communication?"
 
@@ -159,7 +159,7 @@ Adds a discourse-simplification preprocessing step before aspect-based sentiment
 }
 ```
 
-This is the exact comparison Fed Pulse's LLM zero-shot benchmark (FR-26) reproduces: Llama-3-70B, GPT-4, FinBERT-FOMC, FinBERT, VADER on labelled FOMC passages. Published accuracies: Llama-3-70B 79.3% (F1 0.784), GPT-4 68.2% (F1 0.627), FinBERT-FOMC 63.8% (F1 0.639), FinBERT 59.7% (F1 0.600), VADER 44.3% (F1 0.440). The project's Results chapter should sit its numbers next to these.
+The LLM zero-shot benchmark (FR-26) reproduces this exact comparison: Llama-3-70B, GPT-4, FinBERT-FOMC, FinBERT, VADER on labelled FOMC passages. Published accuracies: Llama-3-70B 79.3% (F1 0.784), GPT-4 68.2% (F1 0.627), FinBERT-FOMC 63.8% (F1 0.639), FinBERT 59.7% (F1 0.600), VADER 44.3% (F1 0.440). Results in this project are reported alongside these numbers.
 
 ### Kim & Lee 2024. Bounded Rationality in Central Bank Communication (arXiv)
 
@@ -174,7 +174,7 @@ This is the exact comparison Fed Pulse's LLM zero-shot benchmark (FR-26) reprodu
 }
 ```
 
-Combines FOMC-minutes sentiment with a bounded-rationality model of expectation formation. Relevant for the project framing of who the dashboard serves (researcher vs. retail).
+Combines FOMC-minutes sentiment with a bounded-rationality model of expectation formation. Relevant to the framing of who the dashboard serves (researcher vs. retail).
 
 ### Jiang & Zeng 2023. FinBERT + LSTM for stock movement (arXiv)
 
@@ -189,7 +189,7 @@ Combines FOMC-minutes sentiment with a bounded-rationality model of expectation 
 }
 ```
 
-Couples FinBERT sentence embeddings with an LSTM to predict stock movements; benchmarks against BERT, pure LSTM, and ARIMA. Design pattern closest to the Fed Pulse sentiment-plus-LSTM fusion (though Fed Pulse fuses FOMC text, not news).
+Couples FinBERT sentence embeddings with an LSTM to predict stock movements; benchmarks against BERT, pure LSTM, and ARIMA. Closest design pattern to the sentiment-plus-LSTM fusion used here, though the fusion here is over FOMC text rather than news.
 
 ### Wu et al. 2023. BloombergGPT (arXiv)
 
@@ -204,7 +204,7 @@ Couples FinBERT sentence embeddings with an LSTM to predict stock movements; ben
 }
 ```
 
-50-billion-parameter LM trained on 363B tokens of Bloomberg financial text plus 345B general tokens. Outperforms similarly sized open models on finance tasks while holding parity on general NLP. Used as a reference point for what domain-scale pretraining buys when the target corpus is much smaller than Bloomberg's.
+50-billion-parameter LM trained on 363B tokens of Bloomberg financial text plus 345B general tokens. Outperforms similarly sized open models on finance tasks while holding parity on general NLP. Reference point for what domain-scale pretraining yields when the target corpus is much smaller than Bloomberg's.
 
 ### Xie et al. 2023. PIXIU / FinMA (NeurIPS Datasets & Benchmarks)
 
@@ -237,7 +237,7 @@ Open instruction-tuned financial LLM (FinMA), 136K instruction samples, and an e
 }
 ```
 
-The definitive 2024 benchmark spanning information extraction, textual analysis, QA, generation, risk management, forecasting, and decision-making. The Fed Pulse LLM zero-shot comparison should reuse the textual-analysis sentiment protocol from FinBen so its numbers are directly comparable.
+2024 benchmark spanning information extraction, textual analysis, QA, generation, risk management, forecasting, and decision-making. The LLM zero-shot comparison reuses the textual-analysis sentiment protocol from FinBen so its numbers are directly comparable.
 
 ### Open FinLLM Leaderboard 2025 (arXiv)
 
@@ -252,7 +252,7 @@ The definitive 2024 benchmark spanning information extraction, textual analysis,
 }
 ```
 
-Standing evaluation platform hosted by FinOS and Hugging Face, zero-shot across seven task categories. Useful as a live reference while the project is written: a model's public ranking there is a fair sanity check on the Phase-3 evaluation numbers.
+Standing evaluation platform hosted by FinOS and Hugging Face, zero-shot across seven task categories. Live reference for cross-checking Phase-3 evaluation numbers against a model's public ranking.
 
 ### Kraus & Feuerriegel 2017. DSS
 
@@ -283,7 +283,7 @@ Early demonstration that deep NN + transfer learning on financial-disclosure tex
 }
 ```
 
-Foundational reference for the planned attention-over-chunks module (FR-24, `06_Deep_Learning_Roadmap.md §1`).
+Foundational reference for the planned attention-over-chunks module (FR-24, `06_Models_and_Methods.md §1`).
 
 ### Beltagy, Peters, Cohan 2020. Longformer (EMNLP)
 
@@ -344,7 +344,7 @@ Theoretical neighbour of the elapsed-time exponential-decay proposal. Cited brie
 }
 ```
 
-Basis for the Phase 6 pseudo-labelling pipeline in `06_Deep_Learning_Roadmap.md §2`.
+Basis for the Phase 6 pseudo-labelling pipeline in `06_Models_and_Methods.md §2`.
 
 ### Hochreiter & Schmidhuber 1997. LSTM
 

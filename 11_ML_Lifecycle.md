@@ -1,6 +1,6 @@
 # ML Lifecycle
 
-End-to-end view of the data, training, and evaluation flow as of the 2026-05-05 scope extension. This page is the single overview that ties together the offline pipeline (`03_System_Architecture.md` §6), the deep-learning workstreams (`06_Deep_Learning_Roadmap.md`), and the evaluation surface (`08_Test_and_Verification_Plan.md`).
+End-to-end view of the data, training, and evaluation flow as of the 2026-05-05 scope extension. This page ties together the offline pipeline (`03_System_Architecture.md` §6), the deep-learning workstreams (`06_Models_and_Methods.md`), and the evaluation surface (`08_Test_and_Verification_Plan.md`).
 
 ## Diagram
 
@@ -116,7 +116,7 @@ flowchart TB
 
 ## How to read it
 
-1. **Data acquisition.** Three parallel source streams: FOMC and Fed-adjacent text scraped from `federalreserve.gov`, market history from Yahoo Finance, and labelled FOMC sentiment corpora from Kaggle / Hugging Face. Financial PhraseBank and similar labelled financial-sentiment corpora feed the optional domain-adaptive pretraining branch only — they do not appear in the evaluation surface.
+1. **Data acquisition.** Three parallel source streams: FOMC and Fed-adjacent text scraped from `federalreserve.gov`, market history from Yahoo Finance, and labelled FOMC sentiment corpora from Kaggle / Hugging Face. Financial PhraseBank and similar labelled financial-sentiment corpora feed the optional domain-adaptive pretraining branch only; they do not appear in the evaluation surface.
 2. **Ingestion and normalisation.** All scraped and labelled rows land in `source_registry.jsonl` with a `source_type` tag. `label_normalization` and `quality_validation` keep the registry the single source of truth; the near-dup filter runs on every change.
 3. **Pseudo-labelling and audit.** The teacher (FinBERT-FOMC seed 71) and the judge (Gemini 2.5 Pro) score every unlabelled registry row independently. Three gating policies produce three candidate pseudo sets. A 100-row audit (human gold + judge double-annotation) gates the policy that goes into training; ≥0.90 teacher precision is the publication gate.
 4. **Training package.** `training_package_builder` cuts versioned packages from the registry. Pseudo rows are tagged `label_origin = "pseudo"` and excluded from the reporting holdout per `benchmark-policy.md`. The optional domain-adaptive pretraining produces an alternative encoder checkpoint that fine-tuning can start from.
@@ -145,6 +145,6 @@ flowchart TB
 ## Reference
 
 - Architecture and component boundaries: `03_System_Architecture.md`.
-- Workstream-level technical backlog with hyperparameters and risks: `06_Deep_Learning_Roadmap.md`.
+- Workstream-level technical backlog with hyperparameters and risks: `06_Models_and_Methods.md`.
 - Evaluation protocol, walk-forward folds, regime windows: `08_Test_and_Verification_Plan.md`.
 - Risk register: `09_Risk_Register.md`.
