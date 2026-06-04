@@ -46,11 +46,12 @@ flowchart LR
     OUT -->|JSON| UI
 ```
 
-Three runtime modes select the path through `forecaster`:
+Two runtime modes select the path through `forecaster`:
 
 - `fast`: checkpoint inference (cold start triggers a 252-day bootstrap once).
-- `quick_train`: short bounded adaptation (history 30) before inference. Does not persist.
-- `real_train`: async path. The endpoint enqueues a daemon thread, returns `{job_id, status: "queued"}`, and the client polls `GET /train-jobs/{job_id}`.
+- `replay`: re-runs `/analyze` as of a past date, swaps in the walk-forward fold whose `train_end` precedes that date, filters analog retrieval to `event_date <= as_of_date`. PR #657 wired it; PR #666 routed the manifest path through `DATA_DIR`.
+
+The `quick_train` and `real_train` runtime modes plus the `/train-jobs/{job_id}` queue were retired in PR #268; encoder fine-tuning and forecaster sweeps moved offline through `make train-*` targets.
 
 Each request gets a fresh `run_id` (UUID) bound to a structlog `ContextVar` by `RunIdMiddleware`. The same `run_id` appears in every log line, error response, and audit-log entry.
 
@@ -70,9 +71,9 @@ flowchart TB
 
     subgraph A["A. Approved sources"]
         direction TB
-        HF[/Hugging Face<br/>gtfintechlab/fomc_communication<br/>2,476 sentences/]:::src
-        KG[/Kaggle<br/>drlexus/fed-statements-and-minutes<br/>9,648 docs unlabelled/]:::src
-        SCR[/Scraped Fed JSON<br/>92 rows across 8 source types/]:::src
+        HF[/Hugging Face<br/>gtfintechlab/fomc_communication<br/>2,480 sentences/]:::src
+        KG[/Kaggle<br/>drlexus/fed-statements-and-minutes<br/>9,949 docs unlabelled/]:::src
+        SCR[/Scraped Fed JSON<br/>1,019 rows across 8 source types/]:::src
         OP[/Op-Fed<br/>Keith et al. 2025 — 1,044 sentences<br/>159 stance, 486 MP, 1,042 opinion/]:::src
         GSS[/GSS factors<br/>Gurkaynak-Sack-Swanson IJCB 2005<br/>138 FOMC meetings, factor axis only/]:::src
     end
@@ -247,8 +248,8 @@ flowchart TB
     classDef live fill:#f0fdf4,stroke:#16a34a,color:#111
 
     subgraph RAW["data/ root"]
-        JSONS[/per-source JSON<br/>fomc_statements 6<br/>fomc_minutes 42<br/>chair_speeches 5<br/>governor_speeches 23<br/>congressional_testimonies 5<br/>press_conferences 3<br/>beige_book 3<br/>regional_research 5/]:::raw
-        PHASE2[/data/raw/phase2/<br/>source_registry.jsonl<br/>92 rows unlabelled today/]:::raw
+        JSONS[/per-source JSON<br/>fomc_statements 144<br/>fomc_minutes 148<br/>chair_speeches 173<br/>governor_speeches 553<br/>congressional_testimonies 64<br/>press_conferences 90<br/>beige_book 74<br/>regional_research 17/]:::raw
+        PHASE2[/data/raw/phase2/<br/>source_registry.jsonl<br/>21,304 rows ingested across all sources (~92 unlabelled)/]:::raw
     end
 
     subgraph INTERIM["data/interim/"]
@@ -318,7 +319,7 @@ The `data/` volume root is mounted as `/data` inside the backend container via `
 | Observability | structlog with `run_id` ContextVar. Typed error middleware. Append-only JSONL audit log. |
 | CI | lint + typecheck + pytest + frontend + vuln-python + vuln-npm jobs. Dependabot weekly. Conventional Commits via gitlint. git-cliff CHANGELOG. |
 
-Open items: GPU re-runs (forecaster alternatives benchmark, Variant C 6-cell ablation, regime-stratified eval, stronger LLM rerun), the multi-axis backend pipeline (#4.7 + #4.8), forecaster decomposition (#7.1), phase-named module cleanup (#7.2), full mypy strict (#7.3), Pandera boundaries (#7.9), arq worker for real_train (#7.12), Lighthouse + a11y pass (#6.14).
+Open items: GPU re-runs (forecaster alternatives benchmark, Variant C 6-cell ablation, regime-stratified eval, stronger LLM rerun), the multi-axis backend pipeline (#4.7 + #4.8), forecaster decomposition (#7.1), phase-named module cleanup (#7.2), full mypy strict (#7.3), Pandera boundaries (#7.9), Lighthouse + a11y pass (#6.14).
 
 ---
 

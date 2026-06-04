@@ -227,7 +227,7 @@ Filesystem layout, not a database. Each package directory under `data/processed/
 
 - `registry_normalized.parquet` and `registry_normalized.jsonl`.
 - `splits_train_val_test.parquet`, per-event split tag (`train` / `val` / `test` / `excluded_from_training`).
-- `fold_manifest_expanding_walk_forward.json`, with `wf_fold_{1..4}` and explicit `train_end`, `val_start`, `val_end`, `test_start`, `test_end` boundaries. An optional per-fold `rates_quantile_edges` block maps each mounted rates head (`2y` / `5y` / `terminal`) to its train-fitted tertile cutoffs (`{lower, upper, n_train_rows}`). It is populated by the rates-heads sweep runner after each trial and left `null` at data-prep time. The inference path reads this dict back to label a live event with the same bucket cutoffs the model trained against.
+- `fold_manifest_expanding_walk_forward.json`, with `wf_fold_{1..5}` and explicit `train_end`, `val_start`, `val_end`, `test_start`, `test_end` boundaries. An optional per-fold `rates_quantile_edges` block maps each mounted rates head (`2y` / `5y` / `terminal`) to its train-fitted tertile cutoffs (`{lower, upper, n_train_rows}`). It is populated by the rates-heads sweep runner after each trial and left `null` at data-prep time. The inference path reads this dict back to label a live event with the same bucket cutoffs the model trained against.
 - `dataset_metadata.json`.
 - `quality_reports/`.
 

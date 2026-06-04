@@ -65,7 +65,7 @@ flowchart TB
 
     subgraph EV["6. Evaluation"]
         direction TB
-        HO[Forecaster holdout<br/>fast / quick_train / real_train<br/>× 5 seeds]:::eval
+        HO[Forecaster holdout<br/>fast / replay<br/>× 5 seeds]:::eval
         REG_E[Regime-stratified eval<br/>calm / shock / hike windows]:::eval
         CAL[80% band calibration<br/>+ λ sweep + learnable λ]:::eval
         SRC[Source-type stratified<br/>analysis on the expanded<br/>fine-tune batch]:::eval

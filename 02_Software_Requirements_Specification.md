@@ -103,7 +103,7 @@ Full list in §3.2.
 - Score FOMC and Fed-adjacent text on six stance axes with calibrated probabilities.
 - Compute the credibility 4-vec, MP-surprise 4-vec, and linguistic feature block per event.
 - Fetch market history and realised-volatility series for a selectable asset.
-- Build the 77-dim per-event rich feature vector that fuses text-derived and market-derived signals.
+- Build the 87-dim per-event rich feature vector that fuses text-derived and market-derived signals.
 - Classify forward 10-day realised volatility into a three-class regime with calibrated probabilities and a confusion-matrix diagnostic.
 - Produce a realised-vol point forecast under QLIKE-DLq with split-conformal bands.
 - Serve a HAR-tercile baseline that beats the text+market fusion at every horizon on the canonical reporting holdout.
@@ -154,9 +154,9 @@ Provided via `fed-pulse/README.md`, the `docs/` folder inside `fed-pulse/`, and 
 #### 3.1.1 User Interface
 
 - `IF-UI-1` Dashboard renders eight pages: workspace (`/`), decisions, cross-bank, history, calendar, performance, research (Labs), settings. `[Implemented]`
-- `IF-UI-2` Workspace form: FOMC text (textarea or document picker), document date (ISO-date picker), asset selector (10 tickers including `^GSPC`, `^NDX`, `^DJI`), forecast horizon (`1d`/`3d`/`5d`/`10d`), runtime mode (`fast`/`quick_train`/`real_train`), realised-overlay toggle. `[Implemented]`
+- `IF-UI-2` Workspace form: FOMC text (textarea or document picker), document date (ISO-date picker), asset selector (16 tickers including `^GSPC`, `^NDX`, `^DJI`, the cross-bank flagship indices, FX and commodities), forecast horizon (`1d`/`3d`/`5d`/`10d`), replay-mode toggle with as-of date picker, realised-overlay toggle. Runtime mode is `fast` (single forward pass on the warm checkpoint); `quick_train`/`real_train` were retired in PR #268. `[Implemented]`
 - `IF-UI-3` Result layout: multi-axis stance card (six axes), credibility card with `market_implied_gap`, MP-surprise card, vol-regime card with three-class probabilities, RV point-forecast card with conformal bands, HAR-tercile baseline card, XAI attribution panel, history overlay charts. `[Implemented]`
-- `IF-UI-4` Async jobs (`real_train`) show status transitions `queued → running → succeeded | failed` with poll interval ≤ 5 s. `[Implemented]`
+- `IF-UI-4` Replay-mode toast surfaces a structured 422 reason (`fold_manifest_missing`, `no_fold_before_as_of`, etc.) when the per-fold artefact is not on the host. The path serves either a real prediction with a `replay` block carrying `fold_id` + `train_end` + `forecaster_checkpoint_rewound`, or a friendly toast. `[Implemented]`
 - `IF-UI-5` Cross-bank page with an inline stance mix bar across central banks. Percentages snap to sum to 100. `[Implemented]` (PR #663)
 - `IF-UI-6` FOMC calendar page with replay-mode entry points for historical events. `[Implemented]`
 - `IF-UI-7` Performance page surfacing pooled-fold metrics with block-bootstrap CI bars per architecture. `[Implemented]`
@@ -168,7 +168,7 @@ Provided via `fed-pulse/README.md`, the `docs/` folder inside `fed-pulse/`, and 
 
 #### 3.1.3 Software Interface
 
-- `IF-SW-1` REST API exposes `GET /health`, `GET /documents`, `POST /analyze`, `GET /train-jobs/{job_id}`, `GET /forecast/rv-backtest`, plus cross-bank, calendar, credibility, and analogs endpoints. `[Implemented]` (`backend/app/main.py`)
+- `IF-SW-1` REST API exposes `GET /health`, `GET /documents`, `POST /analyze`, `GET /forecast/rv-backtest`, `GET /forecast/realized-vol`, `GET /forecast/regime/baselines`, `GET /forecast/abnormal-volume`, `GET /forecast/har-tercile-backtest`, plus cross-bank, calendar, credibility, history, retrieval, and analogs endpoints. `[Implemented]` (`backend/app/main.py`)
 - `IF-SW-2` `POST /analyze` request: `text`, `date`, `symbol` (default `^GSPC`, also accepts `^NDX`, `^DJI`), `horizon` (default `3d`), `forecast_mode` (default `fast`), `include_realized` (default `false`). `[Implemented]`
 - `IF-SW-3` `POST /analyze` response: stance block, credibility block, MP-surprise block, vol-regime block, RV point + conformal-band block, model-diagnostics block. `[Implemented]`
 - `IF-SW-4` `GET /forecast/rv-backtest` returns per-symbol historical RV bands for `^GSPC`, `^NDX`, `^DJI`. `[Implemented]` (PR #660)
@@ -215,7 +215,7 @@ Source: `backend/app/services/market_data.py`.
 **FR-10. Fetch realised forward series for overlay.** Priority: should. Status: `[Implemented]`. Triggered when `include_realized=true` with a historical `target_date`; returns the forward `{date, close, volatility_5d}` series up to `horizon_steps`.
 Source: `backend/app/services/market_data.py`.
 
-**FR-11. Build the 77-dim rich feature vector.** Priority: must. Status: `[Implemented]`. Per-event vector composed of the credibility 4-vec, MP-surprise 4-vec, multi-axis stance 6-vec, axis_stance scalar, realised-vol horizons, cross-asset close levels, linguistic features, and the LLM-extracted categorical feature block with explicit missing-value flags.
+**FR-11. Build the 87-dim rich feature vector.** Priority: must. Status: `[Implemented]`. Per-event vector composed of the credibility 4-vec, MP-surprise 4-vec, multi-axis stance 6-vec, axis_stance scalar, realised-vol horizons, cross-asset close levels, linguistic features, and the LLM-extracted categorical feature block with explicit missing-value flags.
 Source: `backend/app/models/config.py` (`RICH_*_DIM` constants), `backend/app/training/loaders.py`.
 
 **FR-12. Eight forecaster architectures registered behind one factory.** Priority: must. Status: `[Implemented]`. Supported: `lstm`, `lstm_attn`, `gru`, `tcn`, `transformer`, `dlinear`, `informer`, `tft`. `tft` is checkpoint-loadable but excluded from canonical sweeps via `DeprecationWarning`.
@@ -242,14 +242,12 @@ Source: `backend/app/services/replay.py`, `backend/app/training/checkpoint.py`. 
 **FR-19. Fast-mode inference.** Priority: must. Status: `[Implemented]`. Single forward pass on a warm checkpoint; no in-request adaptation.
 Source: `backend/app/services/forecaster.py`, `backend/app/main.py`.
 
-**FR-20. Quick-train in-request adaptation.** Priority: should. Status: `[Implemented]`. 18-epoch bounded adaptation on a deep-copy of the base model, 32 batch, 5e-4 LR, 0.25 validation split, patience 4. The checkpoint is not persisted.
-Source: `backend/app/services/forecaster.py`.
+**FR-20. Replay-mode pinned-checkpoint inference.** Priority: should. Status: `[Implemented]`. The workspace supports re-running `/analyze` as of a past date with the walk-forward fold whose `train_end` precedes that date; the forecaster swaps in the per-fold checkpoint and the analog retrieval filters to `event_date <= as_of_date`. PR #657 wired the path; PR #666 routed manifest resolution through `DATA_DIR` so the production container at `/data` resolves correctly.
+Source: `backend/app/services/replay.py`, `backend/app/main.py`.
 
-**FR-21. Real-train async job.** Priority: should. Status: `[Implemented]`. 252-day history, 120 epochs, 64 batch, 3e-4 LR, patience 12. Runs on a daemon thread with a UUID job id and persists the checkpoint. Clients poll `GET /train-jobs/{job_id}`.
-Source: `backend/app/main.py`.
+**FR-21. Retired — quick-train in-request adaptation.** Status: `[Retired in PR #268]`. The 18-epoch bounded adaptation path was removed; the only runtime mode that ships now is `fast`.
 
-**FR-22. Train-job lifecycle reporting.** Priority: should. Status: `[Implemented]`. States `queued → running → succeeded | failed` with `created_at`, `started_at`, `finished_at` (when set), symbol, date, history length, and either `result` or `error`.
-Source: `backend/app/main.py`.
+**FR-22. Retired — async real-train job + train-job lifecycle.** Status: `[Retired in PR #268]`. The 252-day adaptation thread and the `/train-jobs/{job_id}` polling endpoint were removed alongside `quick_train`. The arq worker that backed the queue was also removed.
 
 **FR-23. Return model diagnostics with every forecast.** Priority: should. Status: `[Implemented]`. Diagnostics include checkpoint path, loaded flag, runtime mode, hidden size, num layers, dropout, sequence length, best loss, training metrics, and adaptation telemetry when present.
 Source: `backend/app/services/forecaster.py`.
@@ -353,7 +351,7 @@ Source: `backend/app/audit.py`, `backend/app/logging.py`. `[Implemented]`.
 
 **NFR-15. Deterministic seed control.** Per-seed runs are byte-reproducible at ±1e-4 on the LSTM regression path. The regression test pins this contract. `[Implemented]`.
 
-**NFR-16. Test suite size and shape.** ~1102 passing tests across unit, property, contract, and regression buckets. `[Implemented]`.
+**NFR-16. Test suite size and shape.** ~3061 passing tests across unit, property, contract, and regression buckets. `[Implemented]`.
 
 **NFR-17. Deploy-wait deadline on boot.** Backend boot waits for the HF checkpoint pull within a bounded deadline before serving; missed deadlines are logged and surface a degraded-mode banner. `[Implemented]` (PR #652 / #658).
 

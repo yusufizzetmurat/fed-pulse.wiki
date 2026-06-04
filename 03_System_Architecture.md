@@ -124,7 +124,7 @@ Boundaries:
 
 ## 4. Runtime-mode state diagram
 
-`/analyze` always runs against the cached checkpoint. The runtime-adaptation modes (`quick_train`, `real_train`) and the `/train-jobs` polling surface were retired in #265 once the encoder fine-tune surface moved off the live request path. A fresh host with no checkpoint on disk gets a one-shot cold-start bootstrap before the first inference. Every later request hits the warm cache directly.
+`/analyze` always runs against the cached checkpoint. The runtime-adaptation modes (`quick_train`, `real_train`) and the `/train-jobs` polling surface were retired in #268 once the encoder fine-tune surface moved off the live request path. A fresh host with no checkpoint on disk gets a one-shot cold-start bootstrap before the first inference. Every later request hits the warm cache directly.
 
 ```mermaid
 stateDiagram-v2
@@ -194,7 +194,7 @@ flowchart LR
 
 ## 7. Sequence: `POST /analyze` (cold-start path)
 
-When the local checkpoint is missing (the first request on a fresh host), `/analyze` runs a one-shot 252-day bootstrap before inference. Every later request skips the bootstrap branch and hits the cached checkpoint directly. The runtime-adaptation queue and the `/train-jobs` polling surface that lived here before #265 are retired. Encoder fine-tuning runs offline through the dedicated training scripts.
+When the local checkpoint is missing (the first request on a fresh host), `/analyze` runs a one-shot 252-day bootstrap before inference. Every later request skips the bootstrap branch and hits the cached checkpoint directly. The runtime-adaptation queue and the `/train-jobs` polling surface that lived here before #268 are retired. Encoder fine-tuning runs offline through the dedicated training scripts.
 
 ```mermaid
 sequenceDiagram

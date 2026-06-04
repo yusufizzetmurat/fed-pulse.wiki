@@ -52,7 +52,7 @@ forecast cards run on market features alone.
 ## Model registry
 
 Eight forecaster architectures registered in `app.models.factory`: `lstm`, `lstm_attn`, `gru`,
-`tcn`, `transformer`, `dlinear`, `informer`, `tft`. Input feature vector is 77-dimensional and
+`tcn`, `transformer`, `dlinear`, `informer`, `tft`. Input feature vector is 87-dimensional and
 combines:
 
 - Credibility 4-vector (drift, months-since-reversal, realised-vs-stated gap, market-implied gap)
@@ -137,7 +137,7 @@ Pre-2007 minutes are partially reachable for the same reason.
 
 ## Test coverage
 
-~1102 passing tests across unit, property, contract, and regression suites. Determinism
+~3061 passing tests across unit, property, contract, and regression suites. Determinism
 regression on the concat-fusion path stays byte-identical across the listed PRs.
 
 ## History

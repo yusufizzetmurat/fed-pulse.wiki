@@ -68,7 +68,7 @@ The `flat_mlp` variant (research-only, issue #327 Arm B) drops the sequence wrap
 
 ### 2.2 Architecture sweep results
 
-100 cells (5 encoders × 4 walk-forward folds × 5 seeds) at the canonical training package `tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0`. Random-search HP subset (M = 50, seed 42).
+100 cells (5 encoders × 5 walk-forward folds × 5 seeds) at the canonical training package `tp_v2_sprint1_2026_05_15_sentiment_market_core_v1.0`. Random-search HP subset (M = 50, seed 42).
 
 Best single-architecture pooled classification macro-F1 (n = 2205), from the #217 D2 ensemble sweep (`backend/artifacts/experiments/job2_arch_20260531T160054Z/`):
 
