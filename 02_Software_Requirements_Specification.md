@@ -316,6 +316,9 @@ Source: `backend/app/boot/`. PR #661 fixes the previous drift-preservation behav
 **FR-45. On-demand model registry persistence.** Priority: could. Status: `[Planned]`. The `model_registry` and `experiment_runs` schemas exist on paper. Promotion to a managed database is on the backlog.
 
 **FR-46. Side-by-side model comparison panel.** Priority: should. Status: `[Implemented]`. The `compare` page renders pooled-fold metrics across architectures and encoders.
+
+**FR-47. Out-of-distribution detection on the sentiment classifier.** Priority: should. Status: `[Implemented]`. The `/analyze` sentiment block carries `ood_energy`, `ood_threshold`, and `is_in_distribution` so callers can tell when the input text lies outside the FOMC distribution the classifier was trained on. The shipped detector is Mahalanobis distance in the encoder's CLS embedding space (Lee, Lee, Lee, Shin, NeurIPS 2018). It picks `min_c (z(x) − μ_c)ᵀ Σ⁻¹ (z(x) − μ_c)` against per-class centroids fit on the training corpus, with a tied shrunk covariance, gated at the 95th percentile of training-set distances. The energy-based detector from Liu et al. NeurIPS 2020 ships as a fallback but does not separate FOMC from non-FOMC text on the FinBERT-FOMC head and is not the active path when both manifests are on disk.
+Source: `backend/app/evaluation/ood_mahalanobis.py`, `backend/app/evaluation/ood.py`, `backend/app/services/text_encoder.py::classify_text`. Calibration via `scripts/calibrate_ood_mahalanobis.py`; manifest at `data/artifacts/phase3/pilot_finetune_20260505T142652Z/hf_checkpoints/forecaster_best.ood_mahalanobis.json`. Reference calibration uses a 5,000-row slice of the training corpus, threshold = 1,542.2 in the local run.
 Source: `frontend/pages/compare.tsx`, `tests/frontend/compare.test.tsx`.
 
 ### 3.3 Non-Functional Requirements

@@ -79,6 +79,18 @@ PR #597 and the forward-looking axis wired in its place. FOMC-RoBERTa (PR #591) 
 baseline only. These labels are descriptive. They render on the sentiment, multi-axis, and XAI
 panels and do not feed the regime card or the RV ensemble.
 
+## Out-of-distribution detection
+
+`/analyze` carries `ood_energy`, `ood_threshold`, and `is_in_distribution` on the sentiment block.
+The shipped detector is Mahalanobis distance in the encoder's CLS embedding space (Lee, Lee, Lee,
+Shin, NeurIPS 2018). Per-class centroids and a tied shrunk covariance are fit over a 5,000-row
+slice of the training corpus; the threshold sits at the 95th percentile of training-set
+distances. Reference calibration: threshold 1,542 with training-set distance mean 887 ± 390.
+The energy-based detector from Liu et al. NeurIPS 2020 ships as a fallback but is not active
+when the embedding manifest is present; it failed to separate off-domain inputs on the
+confidently miscalibrated FinBERT-FOMC head. Detail and the smoke-test numbers in §6 §8 of the
+Models and Methods page; the Lee et al. citation lives at §10 §4.
+
 ## Frontend (what ships at https://fedpulse.yusufizzetmurat.com/)
 
 Eight pages. Per-fold replay-mode pinned checkpoints and conformal bands ship with the workspace.
