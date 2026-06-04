@@ -4,7 +4,7 @@ Traces every requirement in `02_Software_Requirements_Specification.md` to a tes
 
 Headline evaluation is a 3-class vol-regime classifier on `forward_realized_vol_10d`, with per-fold quantile cutoffs fitted on the train slice. Metric: macro-F1 across 5 official seeds × 4 walk-forward folds, pooled with a block-bootstrap CI (`block_size=20`, `n_resamples=1000`, 95% coverage). Aggregator: `backend/app/evaluation/regime_pooled_aggregator.py`. Bootstrap kernel: `backend/app/evaluation/bootstrap.py::block_bootstrap_ci`.
 
-Forecasting deliverable: a QLIKE-DLq realised-volatility ensemble across multiple assets, with a HAR-tercile classifier as the baseline. Text+market fusion has not beaten HAR at any horizon. See `21_QLIKE_Beats_HAR_Production_Forecaster.md`.
+Forecasting deliverable: a QLIKE-DLq realised-volatility ensemble across multiple assets, with a HAR-tercile classifier as the baseline. Text+market fusion has not beaten HAR at any horizon. See `17_Production_Forecaster.md`.
 
 ## 1. Current test inventory
 
@@ -44,7 +44,7 @@ Coverage gate on the backend is `--cov-fail-under=65`. Coverage on the typed cor
 
 ### 2.2 RV forecast
 
-The production RV forecaster is a QLIKE-DLq ensemble across multiple assets, evaluated against a HAR-tercile baseline. HAR-tercile beats text+market fusion at every horizon under the current feature stack. The verdict is recorded in `21_QLIKE_Beats_HAR_Production_Forecaster.md`. The QLIKE-DLq pipeline and the HAR-tercile backtest each carry unit + regression tests (`test_rv_forecaster.py`, `test_har_tercile.py`, `test_har_tercile_backtest.py`, `test_rv_backtest.py`).
+The production RV forecaster is a QLIKE-DLq ensemble across multiple assets, evaluated against a HAR-tercile baseline. HAR-tercile beats text+market fusion at every horizon under the current feature stack. The verdict is recorded in `17_Production_Forecaster.md`. The QLIKE-DLq pipeline and the HAR-tercile backtest each carry unit + regression tests (`test_rv_forecaster.py`, `test_har_tercile.py`, `test_har_tercile_backtest.py`, `test_rv_backtest.py`).
 
 ### 2.3 Feature-family ablation
 

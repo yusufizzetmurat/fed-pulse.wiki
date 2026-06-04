@@ -72,14 +72,7 @@ Across walk-forward splits and the corner ablations logged in pages 16–26, a H
 
 | Page | Scope |
 | --- | --- |
-| [16 Intraday Pivot Negative Result](16_Intraday_Pivot_Negative_Result) | Intraday-horizon experiment outcome |
-| [17 Dense Forecasting and FOMC Text Verdict](17_Dense_Forecasting_and_FOMC_Text_Verdict) | Dense-forecast head and text-channel verdict |
-| [18 Related Work: Text-Market Fusion](18_Related_Work_Text_Market_Fusion) | Literature comparison for text+market fusion |
-| [19 Project History](19_Project_History) | Long-form record of the experimental arc |
-| [20 Gated Fusion + InfoNCE Null](20_Gated_Fusion_InfoNCE_Comprehensive_Null) | Gated fusion and contrastive-objective ablations |
-| [21 QLIKE Beats HAR Production Forecaster](21_QLIKE_Beats_HAR_Production_Forecaster) | QLIKE-DLq head selection and HAR comparison |
-| [22 Follow-up Ablations: Surprise, Drift, Architecture](22_Followup_Ablations_Surprise_Drift_and_Architecture) | MP-surprise and architecture sweeps |
-| [23 Late-Fusion Rebuild Null Confirmation](23_LateFusion_Rebuild_Null_Confirmation) | Late-fusion re-baseline result |
-| [24 Volume Head and Stance Resolution](24_Volume_Head_and_Stance_Resolution) | Volume-target head and stance-axis resolution |
-| [25 Text Alpha Search: Corners A, B](25_Text_Alpha_Search_Corners_A_B) | Targeted corner ablations for text alpha |
-| [26 Edge Pushes: Reverse Direction and Stance Validity](26_Edge_Pushes_Reverse_Direction_and_Stance_Validity) | Reverse-direction probe and stance-validity check |
+| [16 Text-as-Forecast: the Comprehensive Null](16_Text_Forecasting_Null) | Every channel measured for FOMC text as a forecast input. Six independent tests, all null. |
+| [17 Production Forecaster: What Works](17_Production_Forecaster) | The dense daily reframe, QLIKE-DLq beating HAR, the conformal-banded ensemble, volume head, stance-classifier resolution. |
+| [18 Related Work: Text + Market Fusion](18_Related_Work_Text_Market_Fusion) | Literature comparison: where the field's text wins do and do not generalise to this corpus. |
+| [19 Project History](19_Project_History) | Long-form trial chronicle from the start of the project. |
